@@ -12,12 +12,15 @@ examples per input instead of shipping the whole pool. Set `retriever` to enable
 """
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass
 
 from ..config import PROMPTS
 from ..data.loaders import Example
 from ..llm import LLMClient
 from .vocab import oov_tokens
+
+_WORD = re.compile(r"[A-Za-z]+")
 
 
 @dataclass
@@ -41,18 +44,30 @@ def format_shots(examples: list[Example]) -> str:
 class GlossGenerator:
     def __init__(self, llm: LLMClient, static_shots: list[Example] | None = None,
                  retriever=None, context_builder=None, vocab: set[str] | None = None,
+                 glossary: dict[str, list[str]] | None = None,
                  prompt_file: str = "baseline_gloss.md"):
         """Assemble the generator. `retriever` and `context_builder` are the pluggable
         extension points: both None reproduces the paper-faithful, sentence-isolated baseline;
         supplying a retriever enables Contribution 1 (RAG) and a context_builder enables
         Contribution 2 (paragraph context). `vocab`, when given, is used to flag OOV output.
+        `glossary` (word -> permitted gloss tokens) injects per-sentence dictionary hints into
+        the prompt — our stand-in for the paper's "limited vocabulary" condition.
         """
         self.llm = llm
         self.static_shots = static_shots or []
         self.retriever = retriever              # contribution 1 — None => paper-style static
         self.context_builder = context_builder  # contribution 2 — None => sentence-isolated
         self.vocab = vocab
+        self.glossary = glossary
         self.system = (PROMPTS / prompt_file).read_text()
+
+    def _glossary_block(self, text: str) -> str | None:
+        """Word->gloss dictionary lines for the words of this sentence (first-seen order)."""
+        if not self.glossary:
+            return None
+        words = dict.fromkeys(w.lower() for w in _WORD.findall(text))
+        lines = [f"{w} -> {' | '.join(self.glossary[w])}" for w in words if w in self.glossary]
+        return "\n".join(lines) or None
 
     def _shots(self, text: str) -> list[Example]:
         """Pick the in-context examples: retrieved top-k if a retriever is set, else the static set."""
@@ -75,6 +90,10 @@ class GlossGenerator:
             context_block = self.context_builder.build(example, prior_glosses=prior_glosses)
 
         parts = [f"### Examples\n{format_shots(shots)}"]
+        glossary_block = self._glossary_block(example.text)
+        if glossary_block:
+            parts.append("### Dictionary (known signs for words in this sentence — prefer these "
+                         f"tokens; fingerspell fs-WORD if no sign exists)\n{glossary_block}")
         if context_block:
             parts.append(f"### Surrounding discourse (for disambiguation only — do NOT gloss this)\n{context_block}")
         parts.append(f"### Translate this sentence\nEnglish: {example.text}\nGloss:")

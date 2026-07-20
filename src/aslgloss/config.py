@@ -53,10 +53,11 @@ class ExperimentConfig:
     name: str = "baseline"
     dataset: str = "aslg_pc12"         # aslg_pc12 | ncslgr | asllrp | isl
     data_dir: str = "data/processed"   # holds example_pool.jsonl + test.jsonl; per-dataset subdir avoids clobbering
-    split: str = "test"
     n_examples: int | None = 200       # None = full split
     static_shots: int = 8              # used when retrieval is disabled
-    constrain_vocab: bool = True       # paper constrains output to the word-gloss dictionary
+    constrain_vocab: bool = True       # flag OOV output against the pool's gloss vocabulary
+    gloss_dictionary: str | None = None  # path to gloss_dictionary.json -> inject per-sentence
+                                         # word->gloss prompt hints (paper's "limited vocab" condition)
     gloss_prompt: str = "baseline_gloss.md"
     nmm_prompt: str = "baseline_nmm.md"
     llm: LLMConfig = field(default_factory=LLMConfig)

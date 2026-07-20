@@ -1,4 +1,4 @@
-.PHONY: setup data index baseline rag eval test lint clean
+.PHONY: setup data index baseline rag all-conditions asllrp-data asllrp-index asllrp-dictionary asllrp-conditions eval test lint clean
 
 setup:
 	pip install -r requirements.txt && pip install -e .
@@ -20,6 +20,22 @@ all-conditions:
 	python scripts/run_experiment.py --config configs/rag_only.yaml
 	python scripts/run_experiment.py --config configs/context_only.yaml
 	python scripts/run_experiment.py --config configs/context_plus_rag.yaml
+
+# Real-ASL (ASLLRP) track — needs DAI collection zips in gitignored data/dai/ first.
+asllrp-data:
+	python scripts/download_data.py --dataset asllrp
+
+asllrp-index:
+	python scripts/build_index.py --config configs/asllrp_rag.yaml
+
+asllrp-dictionary:
+	python scripts/build_gloss_dictionary.py --data-dir data/processed/asllrp
+
+asllrp-conditions:
+	python scripts/run_experiment.py --config configs/asllrp_baseline.yaml --no-nmm
+	python scripts/run_experiment.py --config configs/asllrp_rag.yaml --no-nmm
+	python scripts/run_experiment.py --config configs/asllrp_context.yaml --no-nmm
+	python scripts/run_experiment.py --config configs/asllrp_context_rag.yaml --no-nmm
 
 eval:
 	python scripts/evaluate.py --results-dir results/ --out results/summary.csv

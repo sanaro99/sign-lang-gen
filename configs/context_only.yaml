@@ -1,7 +1,6 @@
 # CONTRIBUTION 2 in isolation: paragraph context, static examples.
 name: context_only
 dataset: aslg_pc12
-split: test
 n_examples: 200
 static_shots: 8
 constrain_vocab: true

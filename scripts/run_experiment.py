@@ -9,9 +9,8 @@ import hashlib
 import json
 import subprocess
 from datetime import datetime, timezone
-from pathlib import Path
 
-from aslgloss.baseline import GlossGenerator, NMMClassifier, build_gloss_vocab
+from aslgloss.baseline import GlossGenerator, NMMClassifier, build_gloss_vocab, load_gloss_dictionary
 from aslgloss.config import PROMPTS, RESULTS, ExperimentConfig
 from aslgloss.context import ParagraphContextBuffer
 from aslgloss.data import build_paragraphs, load_example_pool
@@ -61,6 +60,7 @@ def main():
 
     paragraphs = build_paragraphs(test, size=5)  # assigns doc_id / sent_idx in place
     vocab = build_gloss_vocab(pool) if cfg.constrain_vocab else None
+    glossary = load_gloss_dictionary(cfg.gloss_dictionary) if cfg.gloss_dictionary else None
 
     llm = LLMClient(**dataclasses.asdict(cfg.llm))
 
@@ -89,6 +89,7 @@ def main():
         retriever=retriever,
         context_builder=context_builder,
         vocab=vocab,
+        glossary=glossary,
         prompt_file=cfg.gloss_prompt,
     )
     nmm = None if args.no_nmm else NMMClassifier(llm, prompt_file=cfg.nmm_prompt)
@@ -124,6 +125,7 @@ def main():
         "config": dataclasses.asdict(cfg),
         "gloss_prompt_hash": _prompt_hash(cfg.gloss_prompt),
         "nmm_prompt_hash": _prompt_hash(cfg.nmm_prompt),
+        "nmm_skipped": nmm is None,
         "n": len(rows),
         "total_cost_usd": sum(r["cost_usd"] for r in rows),
         "total_prompt_tokens": sum(r["prompt_tokens"] for r in rows),

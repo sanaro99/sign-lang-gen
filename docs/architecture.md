@@ -112,10 +112,10 @@ This is why the team rule is *"a result without a manifest is not a result."*
 
 ## Known gaps (tracked in `ROADMAP.md`)
 
-- `evaluation/metrics.py::summarize_run` references a `reference` attribute that `GlossResult` does not
-  have — it is currently dead/broken; `scripts/evaluate.py` does the real aggregation. To be fixed.
 - Several values are hardcoded rather than config-driven: `build_paragraphs(size=5)` in
   `run_experiment.py`, the pool size and tail-slice test split in `download_data.py`, and the
   `data/processed/*.jsonl` paths.
-- Test coverage is limited to pure-logic modules; the LLM/retrieval/loader paths are untested.
-- ROUGE / exact-match metrics and the ISL config are mentioned but not yet wired in.
+- The retrieval path (`ExampleRetriever` against a real FAISS index) is untested;
+  `GlossGenerator` and the corpus loaders now have unit tests.
+- The ISL config is mentioned but not yet wired in. (Exact-match is wired into `evaluate.py`;
+  ROUGE was dropped deliberately — see `docs/decision_log.md` 2026-07-19.)

@@ -6,7 +6,6 @@
 name: ncslgr_rag
 dataset: ncslgr
 data_dir: data/processed/ncslgr   # built by: python scripts/download_data.py --dataset ncslgr
-split: test
 n_examples: 50           # NCSLGR is small; keep runs cheap
 static_shots: 8
 constrain_vocab: false   # no 3,915-entry dictionary yet (that is the gated-ASLLRP Phase A4 step)

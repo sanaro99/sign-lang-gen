@@ -26,7 +26,8 @@ def _nmm_row(preds: list[dict], gold: dict[str, dict]) -> tuple[dict, dict]:
     matched = [
         (p["nmm"], gold[" ".join(p["source"].split())])
         for p in preds
-        if " ".join(p["source"].split()) in gold
+        # p["nmm"] is {} when the run skipped NMM (--no-nmm); scoring that as all-False would lie.
+        if p["nmm"] and " ".join(p["source"].split()) in gold
     ]
     if not matched:
         return {"nmm_n": 0}, {}
@@ -53,7 +54,7 @@ def main():
     rows, nmm_rows = [], []
     for run in sorted(Path(args.results_dir).glob("*/manifest.json")):
         manifest = json.loads(run.read_text())
-        preds = [json.loads(l) for l in (run.parent / "predictions.jsonl").read_text().splitlines() if l]
+        preds = [json.loads(line) for line in (run.parent / "predictions.jsonl").read_text().splitlines() if line]
         lat = sorted(p["latency_s"] for p in preds)
         tags = Counter(t for p in preds for t in p["error_tags"])
 
@@ -66,6 +67,8 @@ def main():
             "n": len(preds),
             "bleu4": round(corpus_bleu([p["hypothesis"] for p in preds],
                                        [p["reference"] for p in preds]), 4),
+            "exact_match": round(
+                sum(p["hypothesis"].split() == p["reference"].split() for p in preds) / len(preds), 3),
             "avg_prompt_tokens": round(sum(p["prompt_tokens"] for p in preds) / len(preds)),
             "latency_p50_s": round(lat[len(lat) // 2], 2),
             "latency_p95_s": round(lat[int(len(lat) * 0.95)], 2),
@@ -102,8 +105,8 @@ def main():
         nmm_out = Path(args.out).parent / "nmm_summary.csv"
         nmm_df = pd.DataFrame(nmm_rows)
         nmm_df.to_csv(nmm_out, index=False)
-        print(f"\nPer-label NMM scores (paper per-label targets: y/n-Q .98/.93, wh-Q .93/.98, "
-              f"negation .79/1.00, conditional .95/~.95):")
+        print("\nPer-label NMM scores (paper per-label targets: y/n-Q .98/.93, wh-Q .93/.98, "
+              "negation .79/1.00, conditional .95/~.95):")
         print(nmm_df.to_string(index=False))
         print(f"-> {nmm_out}")
 

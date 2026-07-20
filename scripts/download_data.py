@@ -57,37 +57,15 @@ def _split_aslg_pc12(args):
     return pool_candidates, test
 
 
-def _split_ncslgr(args):
-    """Document-level split: hold out whole stories as test so no document straddles pool/test."""
-    full = _dedup_exact(load_ncslgr())
-    print(f"NCSLGR real-ASL pairs (exact-deduped): {len(full)}")
-    # Group by document, preserving order; last docs (up to ~test-size sentences) become test.
-    docs: dict[str, list] = {}
-    for e in full:
-        docs.setdefault(e.doc_id, []).append(e)
-    doc_ids = list(docs)
-    test, test_docs = [], []
-    for doc_id in reversed(doc_ids):
-        if len(test) >= args.test_size:
-            break
-        test = docs[doc_id] + test
-        test_docs.append(doc_id)
-    test_doc_set = set(test_docs)
-    pool_candidates = [e for e in full if e.doc_id not in test_doc_set]
-    print(f"Held-out test documents: {len(test_docs)} stories -> {len(test)} sentences; "
-          f"pool documents: {len(doc_ids) - len(test_docs)} stories -> {len(pool_candidates)} sentences")
-    return pool_candidates, test
+def _split_by_document(full, args, kind: str):
+    """Document-level split: hold out whole documents (stories / DAI collections) as test so
+    no document straddles pool/test. Last documents (up to ~test-size sentences) become test.
 
-
-def _split_asllrp(args):
-    """Document-level split for the ASLLRP DAI export (same rationale as NCSLGR).
-
-    This is the paper's real source. NOTE: this produces the Step-1 pairs only — the faithful
+    For asllrp (the paper's real source) this produces the Step-1 pairs only — the faithful
     reproduction still needs the later preprocessing (clean to ~1,843; Sign Bank dictionary;
     the paper's own 80/20 split). See docs/faithful_reproduction_plan.md Phase A.
     """
-    full = _dedup_exact(load_asllrp())
-    print(f"ASLLRP real-ASL pairs (exact-deduped): {len(full)}")
+    print(f"{kind} real-ASL pairs (exact-deduped): {len(full)}")
     docs: dict[str, list] = {}
     for e in full:
         docs.setdefault(e.doc_id, []).append(e)
@@ -100,13 +78,15 @@ def _split_asllrp(args):
         test_docs.append(doc_id)
     test_doc_set = set(test_docs)
     pool_candidates = [e for e in full if e.doc_id not in test_doc_set]
-    print(f"Held-out test collections: {len(test_docs)} -> {len(test)} sentences; "
-          f"pool collections: {len(doc_ids) - len(test_docs)} -> {len(pool_candidates)} sentences")
+    print(f"Held-out test documents: {len(test_docs)} -> {len(test)} sentences; "
+          f"pool documents: {len(doc_ids) - len(test_docs)} -> {len(pool_candidates)} sentences")
     return pool_candidates, test
 
 
 _SPLITTERS = {
-    "aslg_pc12": _split_aslg_pc12, "ncslgr": _split_ncslgr, "asllrp": _split_asllrp,
+    "aslg_pc12": _split_aslg_pc12,
+    "ncslgr": lambda args: _split_by_document(_dedup_exact(load_ncslgr()), args, "NCSLGR"),
+    "asllrp": lambda args: _split_by_document(_dedup_exact(load_asllrp()), args, "ASLLRP"),
 }
 
 

@@ -142,7 +142,7 @@ This is the core experimental design (proposal Week 6). Everything in `configs/`
 | `context_only` | static few-shot set | paragraph buffer (±*n* sentences) | Isolate the effect of discourse context |
 | `context_plus_rag` | top-*k* retrieved | paragraph buffer | Our full proposed system |
 
-Measured for each: **gloss quality** (BLEU-4, plus ROUGE / exact-match), **latency** (p50/p95), **estimated API cost** (prompt + completion tokens × price), and **structured error analysis** on discourse-sensitive cases.
+Measured for each: **gloss quality** (BLEU-4 plus exact-match), **latency** (p50/p95), **estimated API cost** (prompt + completion tokens × price), and **structured error analysis** on discourse-sensitive cases.
 
 **Error taxonomy** (see `docs/error_taxonomy.md`) — the categories BLEU hides:
 - pronoun / referent resolution across sentences

@@ -181,16 +181,16 @@ These are code-quality items surfaced during the codebase review. None change re
 each needs its own small PR + test.
 
 - [x] **Function-level docstrings** added across `src/aslgloss/**` (this pass).
-- [ ] **Fix `evaluation/metrics.py::summarize_run`** — it reads `r.reference`, which `GlossResult`
-      does not have, so it is currently dead/broken. Either give it the right inputs or remove it and
-      rely on `scripts/evaluate.py`. **Add a test.**
+- [x] **Fix `evaluation/metrics.py::summarize_run`** — removed 2026-07-19 (was dead/broken since the
+      scaffold); `scripts/evaluate.py` is the single aggregator.
 - [ ] **Move hardcoded values into config:** `build_paragraphs(size=5)` and the `data/processed/*.jsonl`
       paths in `run_experiment.py`; pool size + tail-slice split in `download_data.py`.
-- [ ] **Widen test coverage:** `GlossGenerator`, `NMMClassifier` (with a mocked LLM), `retrieval/`,
-      `data/loaders.py`, `data/paragraphs.py`.
-- [ ] **Wire ROUGE + exact-match** metrics (README promises them; only BLEU is implemented).
-- [ ] **Harden output parsing:** `GlossGenerator.generate` assumes single-line output;
-      `NMMClassifier.classify` silently returns all-False on malformed JSON — at least log these.
+- [ ] **Widen test coverage:** `retrieval/` (against a real FAISS index) and `NMMClassifier` remain.
+      `GlossGenerator` (mocked LLM), `data/loaders.py` parsers, and `data/paragraphs.py` are covered.
+- [x] **Exact-match wired** into `evaluate.py` (2026-07-19); ROUGE deliberately dropped
+      (see `docs/decision_log.md`) and its dependency removed.
+- [ ] **Harden output parsing:** `GlossGenerator.generate` assumes single-line output (still open);
+      `NMMClassifier.classify` now logs a warning on malformed JSON before degrading to all-False.
 - [ ] **Update / extend the `PRICING` table** in `llm/client.py` when models change (unknown model →
       cost silently 0.0).
 - [x] **Implement `load_asllrp`** — done 2026-07-16 (DAI access granted; parses DAI 2 XML exports;

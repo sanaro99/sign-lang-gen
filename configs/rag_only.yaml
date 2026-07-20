@@ -1,7 +1,6 @@
 # CONTRIBUTION 1 in isolation: retrieved examples, still sentence-isolated.
 name: rag_only
 dataset: aslg_pc12
-split: test
 n_examples: 200
 constrain_vocab: true
 gloss_prompt: baseline_gloss.md

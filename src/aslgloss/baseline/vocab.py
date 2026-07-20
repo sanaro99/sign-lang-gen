@@ -1,16 +1,27 @@
 """Gloss vocabulary constraint.
 
 Zhang et al. constrained Module 1's output to the vocabulary of their word-gloss
-dictionary (3,915 entries derived from ASLLRP). We approximate that by building a
-vocabulary from our example pool, and we FLAG out-of-vocabulary glosses rather than
-silently dropping them — the paper handled 43 OOV words via fingerspelling, and OOV
-handling is one of our error-analysis categories.
+dictionary (3,915 entries derived from ASLLRP). We approximate that with the
+corpus-derived dictionary (`scripts/build_gloss_dictionary.py`) when one exists,
+falling back to a vocabulary built from the example pool, and we FLAG
+out-of-vocabulary glosses rather than silently dropping them — the paper handled
+43 OOV words via fingerspelling, and OOV handling is one of our error-analysis
+categories.
 """
 from __future__ import annotations
 
+import json
 from collections import Counter
+from pathlib import Path
 
 from ..data.loaders import Example
+
+
+def load_gloss_dictionary(path: str | Path) -> dict[str, list[str]]:
+    """Load the word->gloss `entries` from a `gloss_dictionary.json` written by
+    `scripts/build_gloss_dictionary.py` (its `vocab` field equals the pool token set,
+    so `build_gloss_vocab` stays the single source for OOV flagging)."""
+    return json.loads(Path(path).read_text(encoding="utf-8"))["entries"]
 
 
 def build_gloss_vocab(examples: list[Example], min_count: int = 1) -> set[str]:

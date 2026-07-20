@@ -31,6 +31,7 @@ class NMMClassifier:
         try:
             parsed = json.loads(raw)
         except json.JSONDecodeError:
+            print(f"WARNING: NMM output was not valid JSON (treating as all-False): {raw[:120]!r}")
             parsed = {}
         out = {label: bool(parsed.get(label, False)) for label in NMM_LABELS}
         out["_latency_s"] = r.latency_s

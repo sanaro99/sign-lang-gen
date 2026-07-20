@@ -1,0 +1,64 @@
+"""GlossGenerator prompt assembly and output parsing, with a stubbed LLM (no API calls)."""
+import json
+from types import SimpleNamespace
+
+from aslgloss.baseline import GlossGenerator, load_gloss_dictionary
+from aslgloss.data.loaders import Example
+
+
+class StubLLM:
+    """Records the prompts it receives and returns a canned completion."""
+
+    def __init__(self, text="Gloss: HELLO WORLD"):
+        self.text = text
+        self.calls = []
+
+    def complete(self, system, user):
+        self.calls.append((system, user))
+        return SimpleNamespace(text=self.text, prompt_tokens=10, completion_tokens=2,
+                               latency_s=0.0, cost_usd=0.0, model="stub")
+
+
+SHOTS = [Example(text="I sleep.", gloss="X-I SLEEP .")]
+
+
+def test_generate_parses_gloss_and_flags_oov():
+    llm = StubLLM()
+    gen = GlossGenerator(llm, static_shots=SHOTS, vocab={"HELLO"})
+    result = gen.generate(Example(text="Hello world.", gloss=""))
+    assert result.gloss == "HELLO WORLD"
+    assert result.oov == ["WORLD"]
+    assert result.n_shots == 1
+    system, user = llm.calls[0]
+    assert "### Examples" in user and "X-I SLEEP ." in user
+    assert "English: Hello world." in user
+
+
+def test_glossary_hints_injected_only_for_sentence_words():
+    llm = StubLLM()
+    glossary = {"hello": ["HELLO"], "world": ["WORLD", "EARTH"], "cat": ["CAT"]}
+    gen = GlossGenerator(llm, static_shots=SHOTS, glossary=glossary)
+    gen.generate(Example(text="Hello world.", gloss=""))
+    _system, user = llm.calls[0]
+    assert "### Dictionary" in user
+    assert "hello -> HELLO" in user
+    assert "world -> WORLD | EARTH" in user
+    assert "cat" not in user  # not in the sentence -> no hint
+
+
+def test_no_glossary_block_when_disabled_or_no_matches():
+    llm = StubLLM()
+    gen = GlossGenerator(llm, static_shots=SHOTS)
+    gen.generate(Example(text="Hello world.", gloss=""))
+    assert "### Dictionary" not in llm.calls[0][1]
+
+    llm2 = StubLLM()
+    gen2 = GlossGenerator(llm2, static_shots=SHOTS, glossary={"cat": ["CAT"]})
+    gen2.generate(Example(text="Hello world.", gloss=""))
+    assert "### Dictionary" not in llm2.calls[0][1]
+
+
+def test_load_gloss_dictionary(tmp_path):
+    path = tmp_path / "gloss_dictionary.json"
+    path.write_text(json.dumps({"entries": {"cat": ["CAT"]}, "vocab": ["CAT"], "meta": {}}))
+    assert load_gloss_dictionary(path) == {"cat": ["CAT"]}

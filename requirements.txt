@@ -1,14 +1,13 @@
 # core
 openai>=1.40
 python-dotenv>=1.0
-pydantic>=2.7
 pyyaml>=6.0
 tenacity>=8.3
 
 # data
 datasets>=2.20
 pandas>=2.2
-nltk>=3.8
+defusedxml>=0.7   # hardened XML parsing for NCSLGR/ASLLRP ELAN + DAI exports
 
 # retrieval
 sentence-transformers>=3.0
@@ -17,7 +16,6 @@ faiss-cpu>=1.8
 # evaluation
 sacrebleu>=2.4
 scikit-learn>=1.5
-rouge-score>=0.1.2
 
 # dev
 pytest>=8.0

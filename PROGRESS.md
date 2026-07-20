@@ -17,8 +17,8 @@ read this one, then `ROADMAP.md`.
 ## Current status
 
 **Phase:** Faithful-reproduction prep (plan M1) — Phase A0 complete; NMM evaluation track built;
-ASLLRP access requested and pending.
-**Last updated:** 2026-07-16.
+ASLLRP partial corpus in hand (51/84 collections); four-condition full-test-set pilot done.
+**Last updated:** 2026-07-19.
 
 - Code scaffolding is complete and modular: all `src/aslgloss/` modules, four scripts, four condition
   configs, and four prompt templates are in place.
@@ -156,6 +156,17 @@ ASLLRP access requested and pending.
 
 Newest first. One entry per meaningful change; keep it short.
 
+- **2026-07-19** — **Audit & simplification pass** (branch `feat/audit-simplify`). Closed real gaps:
+  (1) the corpus-derived gloss dictionary is now *usable* — new `gloss_dictionary:` config key injects
+  per-sentence word→gloss prompt hints (the paper's "limited vocab" condition; OFF by default,
+  honoring the 2026-07-17 HOLD; ready config: `configs/asllrp_dict.yaml`); (2) manifests record
+  `nmm_skipped`, and `evaluate.py` refuses to score empty NMM predictions against gold; (3)
+  `exact_match` column added to the summary (ROUGE promise dropped + dep removed). Simplified:
+  removed dead `summarize_run()` and the unused `split:` config key; merged the duplicated
+  NCSLGR/ASLLRP document-split code; pruned unused deps (`pydantic`, `nltk`, `rouge-score`) and added
+  the actually-used `defusedxml`. Hardening: NMM classifier warns on malformed JSON. New
+  `tests/test_gloss_generator.py` (stubbed LLM; prompt assembly, glossary injection, OOV flagging).
+  **20 tests pass; ruff clean** (fixed all pre-existing lint). Makefile: `asllrp-*` targets added.
 - **2026-07-17** — **Four-condition ASLLRP pilot, FULL 220-sentence test set** (51 collections, local
   gemma4). BLEU-4: baseline 0.043 / rag 0.042 / context 0.041 / context+rag 0.042 — **all tied; neither
   contribution moved BLEU.** Overturns the earlier n=50 "RAG dominates" (small-sample artifact). Verdict:
