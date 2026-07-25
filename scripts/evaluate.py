@@ -58,16 +58,22 @@ def _nmm_row(preds: list[dict], gold: dict[str, dict]) -> tuple[dict, dict]:
 
 
 def _significance_cols(rows: list[dict], run_preds: dict[int, list[dict]]) -> None:
-    """Attach paired-bootstrap delta / CI / p-value vs. the same-dataset baseline, in place.
+    """Attach paired-bootstrap delta / CI / p-value vs. the baseline of the SAME (dataset, model).
+
+    Grouping on dataset alone would silently compare arms across models: once the ASLLRP
+    conditions existed on both gemma4 and Azure gpt-5-mini, every Azure arm was being scored
+    against the *gemma4* baseline, so the "delta" mixed a model change into a condition change.
+    Each (dataset, model) is its own comparison family -- which is also what
+    docs/decision_log.md 2026-07-25 pre-registers.
 
     Pairing is by source sentence (intersection), so runs on partially different slices are
     compared only on shared items; `sig_n` records how many. Baseline rows get blank cells.
     """
-    by_dataset: dict[str, list[int]] = {}
+    by_dataset: dict[tuple[str, str], list[int]] = {}
     for i, row in enumerate(rows):
-        by_dataset.setdefault(row["dataset"], []).append(i)
+        by_dataset.setdefault((row["dataset"], row.get("model", "")), []).append(i)
 
-    for dataset, idxs in by_dataset.items():
+    for (dataset, _model), idxs in by_dataset.items():
         base_i = next((i for i in idxs if "baseline" in rows[i]["condition"]), None)
         if base_i is None:
             continue
