@@ -166,8 +166,8 @@ def main() -> None:
     args = ap.parse_args()
     d = Path(args.data_dir)
 
-    pool = [json.loads(line) for line in (d / "example_pool.jsonl").read_text(encoding="utf-8").splitlines() if line.strip()]
-    test = [json.loads(line) for line in (d / "test.jsonl").read_text(encoding="utf-8").splitlines() if line.strip()]
+    pool = [json.loads(ln) for ln in (d / "example_pool.jsonl").read_text(encoding="utf-8").splitlines() if ln.strip()]
+    test = [json.loads(ln) for ln in (d / "test.jsonl").read_text(encoding="utf-8").splitlines() if ln.strip()]
 
     word2gloss, gloss_freq = build(pool)
     pool_entries = {

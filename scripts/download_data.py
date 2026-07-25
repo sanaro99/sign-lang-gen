@@ -27,6 +27,7 @@ import re
 from pathlib import Path
 
 from aslgloss.config import DATA_PROCESSED
+from aslgloss.data.asllrp_clean import clean_examples
 from aslgloss.data.loaders import (
     clean_text,
     load_aslg_pc12,
@@ -64,14 +65,23 @@ def _split_aslg_pc12(args):
     return pool_candidates, test
 
 
-def _split_by_document(full, args, kind: str):
+def _split_by_document(load, args, kind: str):
     """Document-level split: hold out whole documents (stories / DAI collections) as test so
     no document straddles pool/test. Last documents (up to ~test-size sentences) become test.
 
-    For asllrp (the paper's real source) this produces the Step-1 pairs only — the faithful
-    reproduction still needs the later preprocessing (clean to ~1,843; Sign Bank dictionary;
-    the paper's own 80/20 split). See docs/faithful_reproduction_plan.md Phase A.
+    `load` is the loader callable (not the loaded list) so the paper's Step-2 cleaning can be
+    applied to the raw pairs *before* exact-dedup -- cleaning merges gloss variants, so dedup
+    must run after it or the merged duplicates survive.
+
+    Without --faithful-clean this produces the Step-1 pairs only; the faithful reproduction
+    still needs the Sign Bank dictionary and the paper's own 80/20 split.
+    See docs/faithful_reproduction_plan.md Phase A.
     """
+    raw = load()
+    if args.faithful_clean:
+        raw = clean_examples(raw)
+        print("Step-2 faithful cleaning applied (paper Appendix B; see data/asllrp_clean.py)")
+    full = _dedup_exact(raw)
     print(f"{kind} real-ASL pairs (exact-deduped): {len(full)}")
     docs: dict[str, list] = {}
     for e in full:
@@ -92,8 +102,8 @@ def _split_by_document(full, args, kind: str):
 
 _SPLITTERS = {
     "aslg_pc12": _split_aslg_pc12,
-    "ncslgr": lambda args: _split_by_document(_dedup_exact(load_ncslgr()), args, "NCSLGR"),
-    "asllrp": lambda args: _split_by_document(_dedup_exact(load_asllrp()), args, "ASLLRP"),
+    "ncslgr": lambda args: _split_by_document(load_ncslgr, args, "NCSLGR"),
+    "asllrp": lambda args: _split_by_document(load_asllrp, args, "ASLLRP"),
 }
 
 
@@ -105,6 +115,10 @@ def main():
     ap.add_argument("--dedup-sim", type=float, default=0.9,
                     help="drop pool items with cosine >= this to ANY test item (leakage guard)")
     ap.add_argument("--embedding-model", default="sentence-transformers/all-MiniLM-L6-v2")
+    ap.add_argument("--faithful-clean", action="store_true",
+                    help="apply the paper's Step-2 gloss cleaning (ncslgr/asllrp only): drop "
+                         "classifiers + hand markers + repetition '+', expand fingerspelling, "
+                         "unify spatial loci. See src/aslgloss/data/asllrp_clean.py (PROVISIONAL).")
     ap.add_argument("--out-dir", default=None,
                     help="where to write example_pool.jsonl/test.jsonl "
                          "(default: data/processed/ for aslg_pc12, data/processed/<dataset>/ otherwise, "

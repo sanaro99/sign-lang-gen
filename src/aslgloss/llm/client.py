@@ -134,8 +134,13 @@ class LLMClient:
         retry=retry_if_exception(is_transient),
         reraise=True,
     )
-    def complete(self, system: str, user: str) -> LLMResponse:
-        """Run one chat completion and return text plus token/latency/cost accounting.
+    def complete_messages(self, messages: list[dict]) -> LLMResponse:
+        """Run one chat completion over an explicit message list, with token/latency/cost accounting.
+
+        This is the entry point for the paper's "multi-prompting" structure (gap G4): Phase A0
+        recovered that Zhang et al. inject their ~1,474 in-context examples as a SEQUENCE OF
+        REPEATED ASSISTANT MESSAGES, one per batch — not by iterative re-querying. See
+        docs/primary_source_findings.md §2.
 
         Retries transient API errors up to 4 times with exponential backoff; permanent errors
         raise immediately. The returned LLMResponse carries everything a run manifest needs
@@ -150,8 +155,7 @@ class LLMClient:
         t0 = time.perf_counter()
         r = self.client.chat.completions.create(
             model=self.model,
-            messages=[{"role": "system", "content": system},
-                      {"role": "user", "content": user}],
+            messages=messages,
             temperature=self.temperature,
             max_tokens=self.max_tokens,
             seed=self.seed,
@@ -164,3 +168,8 @@ class LLMClient:
             latency_s=time.perf_counter() - t0,
             model=self.model,
         )
+
+    def complete(self, system: str, user: str) -> LLMResponse:
+        """Convenience wrapper: one system + one user message (retry lives in complete_messages)."""
+        return self.complete_messages([{"role": "system", "content": system},
+                                       {"role": "user", "content": user}])
