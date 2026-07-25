@@ -67,3 +67,28 @@ def test_merge_respects_top_k_and_dedupes():
     pool = {"a": ["A1", "A2"]}
     sb = {"a": ["A2", "A3", "A4"]}
     assert bgd.merge_entries(pool, sb, top_k=3)["a"] == ["A1", "A2", "A3"]
+
+
+def test_placebo_preserves_shape_but_destroys_every_mapping():
+    """The placebo is only a valid control if it holds prompt size constant per sentence while
+    carrying no real lexical information. Both halves must hold, or the control proves nothing."""
+    entries = {
+        "college": ["COLLEGE", "COLLEGE-pl"],
+        "deaf": ["DEAF", "deaf", "DEAF_2"],
+        "mother": ["MOTHER", "MOTHER+", "MOTHER+FATHER"],
+        "book": ["BOOK", "BOOK+"],
+        "learn": ["LEARN"],
+        "walk": ["WALK"],
+    }
+    placebo = bgd.derange_entries(entries)
+
+    assert set(placebo) == set(entries)                       # same words match the same sentences
+    for w in entries:
+        assert len(placebo[w]) == len(entries[w])             # same block size, per word
+        assert placebo[w] != entries[w]                       # no word keeps its own candidates
+
+
+def test_placebo_is_deterministic_for_a_given_seed():
+    entries = {f"w{i}": [f"G{i}", f"G{i}b"] for i in range(20)}
+    assert bgd.derange_entries(entries, seed=7) == bgd.derange_entries(entries, seed=7)
+    assert bgd.derange_entries(entries, seed=7) != bgd.derange_entries(entries, seed=8)

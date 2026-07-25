@@ -1,0 +1,24 @@
+# DICT + RAG. Crosses the dictionary with retrieval; compare against asllrp_dict (not baseline).
+#
+# INTERPRETATION CONSTRAINT: the dictionary's pool-derived half is built from the SAME
+# example_pool.jsonl the retriever draws its top-k from (984 of the merged 2,345 word entries;
+# the Sign Bank supplies the rest). The two factors therefore share a source by construction.
+# If this shows no gain over asllrp_dict, the supported claim is "retrieval adds nothing beyond
+# what the dictionary already extracted from the same pool" -- NOT "retrieval does not help".
+name: asllrp_dict_rag
+dataset: asllrp
+data_dir: data/processed/asllrp
+n_examples: 220
+constrain_vocab: true   # OOV flagging only (pool vocab); does not alter the prompt
+gloss_dictionary: data/processed/asllrp/gloss_dictionary.json
+gloss_prompt: asllrp_gloss.md
+nmm_prompt: baseline_nmm.md
+llm: {provider: open, model: gemma4:latest, temperature: 0.0, seed: 7}
+retrieval:
+  enabled: true
+  embedding_model: sentence-transformers/all-MiniLM-L6-v2
+  k: 8
+  index_path: data/processed/asllrp/example_pool.faiss
+  pool_path: data/processed/asllrp/example_pool.jsonl
+  order: similarity_desc
+context: {enabled: false}

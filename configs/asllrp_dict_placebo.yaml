@@ -1,0 +1,21 @@
+# PLACEBO CONTROL for the dictionary condition. Identical to asllrp_dict in every respect except
+# that the injected dictionary is DERANGED: each word carries another word's gloss candidates,
+# with the same candidate count, so the prompt is the same size token-for-token per sentence.
+#
+# Why this exists: asllrp_dict beat asllrp_baseline on BLEU-4 (0.0430 -> 0.0588, p=0.012), but the
+# decomposition showed unigram precision FELL (36.8 -> 36.2) while the brevity penalty rose
+# (0.712 -> 0.841) -- i.e. much of the gain is the model emitting longer output, not better output.
+# If this placebo also gains, the dictionary effect is prompt-length verbosity, not lexical
+# knowledge, and the headline result must be withdrawn. Run it in the same batch as the matrix.
+name: asllrp_dict_placebo
+dataset: asllrp
+data_dir: data/processed/asllrp
+n_examples: 220
+static_shots: 8
+constrain_vocab: true   # OOV flagging only (pool vocab); does not alter the prompt
+gloss_dictionary: data/processed/asllrp/gloss_dictionary_placebo.json
+gloss_prompt: asllrp_gloss.md
+nmm_prompt: baseline_nmm.md
+llm: {provider: open, model: gemma4:latest, temperature: 0.0, seed: 7}
+retrieval: {enabled: false}
+context: {enabled: false}

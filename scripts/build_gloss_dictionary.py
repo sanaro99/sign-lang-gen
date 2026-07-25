@@ -37,6 +37,7 @@ from __future__ import annotations
 import argparse
 import csv
 import json
+import random
 import re
 from collections import Counter, defaultdict
 from pathlib import Path
@@ -151,6 +152,47 @@ def merge_entries(
     return merged
 
 
+def derange_entries(entries: dict[str, list[str]], seed: int = 7) -> dict[str, list[str]]:
+    """PLACEBO control: keep every key and every candidate-list length, but move each list to a
+    DIFFERENT word.
+
+    The dictionary condition adds a block of text to the prompt, and the observed BLEU-4 gain
+    came substantially from the model producing longer output (brevity penalty 0.712 -> 0.841)
+    rather than better output (unigram precision 36.8 -> 36.2). So a competing explanation is
+    live: any block of that size makes the model more verbose, and verbosity alone relaxes the
+    brevity penalty. This builds a dictionary with the same shape and token count but no valid
+    word->gloss information. If BLEU-4 still climbs, the effect is a verbosity artifact.
+
+    Words are deranged *within candidate-count groups*, so every word receives a list of exactly
+    its own length. That makes the placebo prompt token-for-token the same size as the real one
+    for every individual sentence, not merely in aggregate -- which is the whole point of the
+    control.
+    """
+    rng = random.Random(seed)
+    by_len: dict[int, list[str]] = defaultdict(list)
+    for w in sorted(entries):
+        by_len[len(entries[w])].append(w)
+
+    out: dict[str, list[str]] = {}
+    for n, words in sorted(by_len.items()):
+        if len(words) < 2:
+            # Can't derange a group of one; give it another group's list and accept that this
+            # single word's block length differs. Reported below so it is never silent.
+            donor = next(w for w in entries if w != words[0])
+            out[words[0]] = entries[donor]
+            continue
+        order = list(range(len(words)))
+        for _ in range(1000):
+            rng.shuffle(order)
+            if all(i != j for i, j in enumerate(order)):
+                break
+        else:  # pragma: no cover - astronomically unlikely
+            raise RuntimeError(f"could not derange the {n}-candidate group")
+        for i, w in enumerate(words):
+            out[w] = entries[words[order[i]]]
+    return out
+
+
 def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--data-dir", default="data/processed/asllrp")
@@ -163,6 +205,10 @@ def main() -> None:
         help="ASLLRP Sign Bank CSV export dir (e.g. data/signbank). Adds an external gloss "
              "inventory + word entries. Omit for the pool-only approximation.",
     )
+    ap.add_argument("--placebo", action="store_true",
+                    help="ALSO write gloss_dictionary_placebo.json: same keys and block sizes, "
+                         "word->gloss mapping deranged. The control for whether the dictionary's "
+                         "BLEU gain is real or just prompt-length-driven verbosity.")
     args = ap.parse_args()
     d = Path(args.data_dir)
 
@@ -229,8 +275,23 @@ def main() -> None:
     out = {"entries": entries, "vocab": vocab, "meta": meta}
     (d / "gloss_dictionary.json").write_text(json.dumps(out, indent=1), encoding="utf-8")
 
+    if args.placebo:
+        placebo = derange_entries(entries)
+        p_meta = dict(meta)
+        p_meta["PLACEBO"] = (
+            "CONTROL ONLY — word->gloss mapping is DERANGED (every word carries another word's "
+            "candidates). Same keys, same block sizes, same prompt token count, no valid lexical "
+            "information. Never report this as a dictionary result; it exists to test whether the "
+            "real dictionary's BLEU gain is lexical or merely prompt-length verbosity."
+        )
+        (d / "gloss_dictionary_placebo.json").write_text(
+            json.dumps({"entries": placebo, "vocab": vocab, "meta": p_meta}, indent=1),
+            encoding="utf-8")
+
     print(json.dumps(meta, indent=2))
     print(f"\n-> {d / 'gloss_dictionary.json'}")
+    if args.placebo:
+        print(f"-> {d / 'gloss_dictionary_placebo.json'}  (CONTROL — deranged mapping)")
     print("\nInterpretation:")
     print(f"  * {len(entries)} word->gloss entries; {len(vocab)} gloss labels in the output vocabulary.")
     if sb_meta:

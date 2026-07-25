@@ -1,4 +1,4 @@
-.PHONY: setup data index baseline rag all-conditions asllrp-data asllrp-index asllrp-dictionary asllrp-dict-run asllrp-conditions eval test lint clean
+.PHONY: setup data index baseline rag all-conditions asllrp-data asllrp-index asllrp-dictionary asllrp-dict-run asllrp-dict-matrix asllrp-conditions eval test lint clean
 
 setup:
 	pip install -r requirements.txt && pip install -e .
@@ -31,10 +31,20 @@ asllrp-index:
 # Merges the pool-derived map with the ASLLRP Sign Bank labels (ASLLVD + RIT CSVs in
 # gitignored data/signbank/). Drop --signbank for the pool-only approximation.
 asllrp-dictionary:
-	python scripts/build_gloss_dictionary.py --data-dir data/processed/asllrp --signbank data/signbank
+	python scripts/build_gloss_dictionary.py --data-dir data/processed/asllrp --signbank data/signbank --placebo
 
 asllrp-dict-run:
 	python scripts/run_experiment.py --config configs/asllrp_dict.yaml --no-nmm
+
+# The dictionary matrix: three arms crossed with the dictionary, plus the placebo control.
+# Compare all four against asllrp_dict (NOT asllrp_baseline) -- pre-registered family of 4,
+# Bonferroni threshold 0.0125. See docs/decision_log.md 2026-07-25.
+# Run asllrp-dictionary first: dict-matrix needs gloss_dictionary_placebo.json.
+asllrp-dict-matrix:
+	python scripts/run_experiment.py --config configs/asllrp_dict_placebo.yaml --no-nmm
+	python scripts/run_experiment.py --config configs/asllrp_dict_rag.yaml --no-nmm
+	python scripts/run_experiment.py --config configs/asllrp_dict_context.yaml --no-nmm
+	python scripts/run_experiment.py --config configs/asllrp_dict_context_rag.yaml --no-nmm
 
 asllrp-conditions:
 	python scripts/run_experiment.py --config configs/asllrp_baseline.yaml --no-nmm
