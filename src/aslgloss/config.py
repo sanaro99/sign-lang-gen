@@ -45,11 +45,14 @@ class ContextConfig:
 
 @dataclass
 class LLMConfig:
-    provider: str = "openai"           # openai | mistral | nvidia | deepseek | open (self-hosted)
-    model: str = "gpt-4o-2024-05-13"   # paper's exact snapshot; pin it, it may be deprecated
-    temperature: float = 0.0
+    provider: str = "openai"           # openai | mistral | nvidia | deepseek | azure | open
+    model: str = "gpt-4o-2024-05-13"   # paper's snapshot -- UNDEPLOYABLE on Azure since 2026-07
+    temperature: float = 0.0           # IGNORED by reasoning models (gpt-5/o-series): they
+                                       # accept only 1.0, so those runs are non-deterministic
     max_tokens: int = 512
     seed: int | None = 7
+    reasoning_effort: str | None = "minimal"  # reasoning models only; "minimal" => 0 reasoning
+                                              # tokens, which cuts billed output and variance
 
 
 @dataclass

@@ -43,6 +43,7 @@ class ProviderSpec:
     base_url: str | None
     key_env: str
     local: bool = False
+    azure: bool = False   # needs the AzureOpenAI client (endpoint + api_version, deployment != model)
 
 
 # Mistral, NVIDIA NIM and DeepSeek all expose OpenAI-compatible /chat/completions endpoints,
@@ -56,7 +57,25 @@ PROVIDERS = {
     "deepseek": ProviderSpec("https://api.deepseek.com/v1", "DEEPSEEK_API_KEY"),
     # Self-hosted / local: vLLM, Ollama, TGI. Base URL overridable for any other endpoint.
     "open": ProviderSpec(None, "OPENAI_API_KEY", local=True),
+    # Azure OpenAI. `model` in the config is the DEPLOYMENT name, not the model name -- keep the
+    # two identical (deploy `gpt-5-mini` as `gpt-5-mini`) or PRICING lookup silently misses and
+    # every call records $0.00. Endpoint/version come from AZURE_OPENAI_ENDPOINT / _API_VERSION.
+    "azure": ProviderSpec(None, "AZURE_OPENAI_API_KEY", azure=True),
 }
+
+# The gpt-5 and o-series families are reasoning models and diverge from the classic
+# chat-completions surface. Verified against Azure gpt-5-mini (2025-08-07) on 2026-07-25:
+#   * `max_tokens` is rejected outright -> must send `max_completion_tokens`
+#   * `temperature` accepts ONLY the default 1.0 -- 0.0 is a 400. Runs therefore cannot be
+#     made deterministic the way every prior run in this project was; see docs/decision_log.md.
+#   * `reasoning_effort="minimal"` is accepted and drives reasoning tokens to 0, which both
+#     cuts billed output tokens and reduces run-to-run variance on a translation task.
+_REASONING_PREFIXES = ("gpt-5", "o1", "o3", "o4")
+
+
+def is_reasoning_model(model: str) -> bool:
+    """True if `model` needs the reasoning-family request shape rather than the classic one."""
+    return model.startswith(_REASONING_PREFIXES)
 
 
 @dataclass
@@ -78,21 +97,24 @@ class LLMResponse:
 class LLMClient:
     def __init__(self, provider: str = "openai", model: str = "gpt-4o-2024-05-13",
                  temperature: float = 0.0, max_tokens: int = 512, seed: int | None = 7,
-                 max_rpm: float | None = None):
+                 max_rpm: float | None = None, reasoning_effort: str | None = "minimal"):
         """Build a client for one model.
 
-        `provider` is a key of PROVIDERS: openai | mistral | nvidia | deepseek | open. All of
-        them speak the OpenAI chat-completions API, so only the base URL and key env var
-        differ. "open" targets a self-hosted endpoint (vLLM / Ollama / TGI) via
-        OPEN_MODEL_BASE_URL, preserving reproducibility if the paper's pinned snapshot is
-        deprecated. `openai` is imported lazily so the pure-logic modules stay importable
-        without the API dependency installed.
+        `provider` is a key of PROVIDERS: openai | mistral | nvidia | deepseek | azure | open.
+        All of them speak the OpenAI chat-completions API, so mostly only the base URL and key
+        env var differ. "open" targets a self-hosted endpoint (vLLM / Ollama / TGI) via
+        OPEN_MODEL_BASE_URL, and "azure" targets an Azure OpenAI deployment — both preserve
+        reproducibility now that the paper's pinned gpt-4o snapshot is undeployable. `openai`
+        is imported lazily so the pure-logic modules stay importable without the API dependency.
 
         `max_rpm` caps outgoing requests (None/0 = uncapped). The run loop is sequential, so
         this is a minimum-interval sleep before each attempt — retries included, since a retry
         is another request against the same quota.
+
+        `reasoning_effort` applies only to reasoning models (see `is_reasoning_model`); it is
+        dropped for classic models, which reject it.
         """
-        from openai import OpenAI
+        from openai import AzureOpenAI, OpenAI
 
         if provider not in PROVIDERS:
             raise ValueError(
@@ -101,6 +123,17 @@ class LLMClient:
         spec = PROVIDERS[provider]
         self.provider, self.spec = provider, spec
         self.model, self.temperature, self.max_tokens, self.seed = model, temperature, max_tokens, seed
+        self.reasoning = is_reasoning_model(model)
+        self.reasoning_effort = reasoning_effort
+        if self.reasoning and temperature not in (None, 1.0):
+            # Silently running at temperature 1 when the config asked for 0.0 would make every
+            # downstream "seed 7, temperature 0.0" claim in the manifests false.
+            warnings.warn(
+                f"{model!r} is a reasoning model and accepts only the default temperature (1.0); "
+                f"the configured temperature={temperature} is being IGNORED. Runs with this model "
+                f"are NOT deterministic — do not compare them to temperature-0 runs as if they were.",
+                stacklevel=2,
+            )
 
         if spec.local:
             base_url = os.getenv("OPEN_MODEL_BASE_URL", "http://localhost:11434/v1")
@@ -123,8 +156,31 @@ class LLMClient:
                     f"aslgloss.llm.client.PRICING from the provider's pricing page.",
                     stacklevel=2,
                 )
-        self.client = OpenAI(base_url=base_url, api_key=api_key)
+        if spec.azure:
+            endpoint = os.getenv("AZURE_OPENAI_ENDPOINT")
+            if not endpoint:
+                raise RuntimeError(
+                    "provider 'azure' needs AZURE_OPENAI_ENDPOINT in your environment or .env "
+                    "(e.g. https://<account>.cognitiveservices.azure.com/)"
+                )
+            self.client = AzureOpenAI(
+                azure_endpoint=endpoint,
+                api_key=api_key,
+                api_version=os.getenv("AZURE_OPENAI_API_VERSION", "2024-12-01-preview"),
+            )
+        else:
+            self.client = OpenAI(base_url=base_url, api_key=api_key)
         self.limiter = RateLimiter(max_rpm)
+
+    def _request_params(self) -> dict:
+        """Per-family request parameters. Reasoning models reject `max_tokens` and any
+        non-default `temperature`; classic models reject `reasoning_effort`."""
+        if self.reasoning:
+            p: dict = {"max_completion_tokens": self.max_tokens}
+            if self.reasoning_effort:
+                p["reasoning_effort"] = self.reasoning_effort
+            return p
+        return {"max_tokens": self.max_tokens, "temperature": self.temperature}
 
     @retry(
         stop=stop_after_attempt(4),
@@ -156,9 +212,8 @@ class LLMClient:
         r = self.client.chat.completions.create(
             model=self.model,
             messages=messages,
-            temperature=self.temperature,
-            max_tokens=self.max_tokens,
             seed=self.seed,
+            **self._request_params(),
             **extra,
         )
         return LLMResponse(

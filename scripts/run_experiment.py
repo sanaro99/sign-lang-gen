@@ -15,7 +15,7 @@ from aslgloss.config import RESULTS, ExperimentConfig
 from aslgloss.context import ParagraphContextBuffer
 from aslgloss.data import build_paragraphs, load_example_pool
 from aslgloss.evaluation import tag_errors
-from aslgloss.llm import BudgetExceeded, BudgetGuard, LLMClient
+from aslgloss.llm import PRICING, BudgetExceeded, BudgetGuard, LLMClient
 from aslgloss.retrieval import ExampleRetriever
 
 
@@ -115,6 +115,17 @@ def main():
         shot_batch_size=cfg.shot_batch_size,
     )
     nmm = None if args.no_nmm else NMMClassifier(llm, prompt_file=cfg.nmm_prompt)
+
+    # A cost cap on a model with no PRICING entry is worse than no cap: every call scores $0.00,
+    # the guard never trips, and the run looks protected while it isn't. Refuse the combination.
+    # (Unpriced runs WITHOUT a cap are still allowed -- they just warn, as before.)
+    if args.max_cost_usd and not llm.spec.local and cfg.llm.model not in PRICING:
+        raise SystemExit(
+            f"--max-cost-usd {args.max_cost_usd} was requested, but {cfg.llm.model!r} has no "
+            f"PRICING entry, so every call would record $0.00 and the cap could never trigger.\n"
+            f"Add per-1M-token rates to aslgloss.llm.client.PRICING (see the Azure/OpenAI pricing "
+            f"page for this deployment), or drop --max-cost-usd to run uncapped and unmetered."
+        )
 
     budget = BudgetGuard(max_usd=args.max_cost_usd)
     budget_stopped = None
