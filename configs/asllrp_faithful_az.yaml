@@ -1,0 +1,31 @@
+# CLOSEST APPROACH TO THE PAPER'S BEST-REPORTED CONFIGURATION (BLEU-4 0.276).
+#
+# Three changes from our other arms, all of them things the paper actually did and we never had:
+#   1. k=50 retrieved examples, not 8. The paper's own appendix reports BLEU-4 ~0.279 from 50
+#      retrieved examples -- more examples than we have ever fed the model by a factor of 6.
+#   2. The paper's MINIMAL system prompt (one sentence), not our elaborate conventions block.
+#      Their design leans on the examples to teach notation; ours leant on instructions. The
+#      wording lives in gitignored data/paper_src/prompts/ and is loaded via resolve_prompt, so
+#      no paper text enters a tracked file (open team decision #6 stays untouched).
+#   3. Dictionary ON -- the paper's winning row is "Limited Vocab: Yes, Grammar Rules: No".
+#
+# Still NOT faithful in: model (gpt-5-mini, not the undeployable gpt-4o), the Step-1/2 cleaning
+# (our reimplementation removes only 0.7% of tokens -- measured 2026-07-25), their 80/20 split,
+# and their embedding model. Do not call any result from this "a reproduction".
+name: asllrp_faithful_az
+dataset: asllrp
+data_dir: data/processed/asllrp
+n_examples: 220
+constrain_vocab: true
+gloss_dictionary: data/processed/asllrp/gloss_dictionary.json
+gloss_prompt: data/paper_src/prompts/gloss_faithful.md
+nmm_prompt: baseline_nmm.md
+llm: {provider: azure, model: gpt-5-mini, temperature: 0.0, seed: 7, reasoning_effort: minimal}
+retrieval:
+  enabled: true
+  embedding_model: sentence-transformers/all-MiniLM-L6-v2
+  k: 50
+  index_path: data/processed/asllrp/example_pool.faiss
+  pool_path: data/processed/asllrp/example_pool.jsonl
+  order: similarity_desc
+context: {enabled: false}
