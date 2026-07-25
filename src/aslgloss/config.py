@@ -41,7 +41,7 @@ class ContextConfig:
 
 @dataclass
 class LLMConfig:
-    provider: str = "openai"           # openai | open
+    provider: str = "openai"           # openai | mistral | nvidia | deepseek | open (self-hosted)
     model: str = "gpt-4o-2024-05-13"   # paper's exact snapshot; pin it, it may be deprecated
     temperature: float = 0.0
     max_tokens: int = 512

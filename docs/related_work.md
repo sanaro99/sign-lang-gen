@@ -13,7 +13,7 @@ full citations and licenses in `../ATTRIBUTION.md`.
 | **Othman & Jemni, LREC 2012** | `src/aslgloss/data/loaders.py`. ASLG-PC12. **Synthetic, rule-generated glosses.** Our biggest evaluation limitation. |
 | **Yin et al., ACL 2021** | The strongest critique of *our own design choice* (gloss as intermediate). Cite it and answer it. |
 | **Desai et al., LREC-COLING 2024** | The Deaf-led critique our Week 9 reflection must answer. Our dataset has exactly the annotation problems it describes. |
-| **Joshi et al., ISLTranslate (2023) / iSign (2024)** | Week 7. No ISL gloss annotations exist anywhere — this constrains what the feasibility test can even claim. |
+| **Joshi et al., ISLTranslate (2023) / iSign (2024)** | Week 7. Neither corpus has a gloss layer, and no large, public, Deaf-produced ISL gloss corpus exists — this constrains what the feasibility test can even claim. |
 | **Bragg et al., ASSETS 2019** | Predicted our two biggest risks (gloss is lossy; eval datasets are tiny). Limitations section. |
 | **Moryossef et al., AT4SSL 2023** (`spoken-to-signed-translation`) | Structural inspiration for repo layout only. Nothing vendored. |
 | **Thomas, arXiv 2408.09311** (`kevinjosethomas/sign-language-processing`) | Reference implementation for GPT-4o gloss + MiniLM semantic retrieval. |

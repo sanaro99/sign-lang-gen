@@ -15,7 +15,7 @@ from aslgloss.config import PROMPTS, RESULTS, ExperimentConfig
 from aslgloss.context import ParagraphContextBuffer
 from aslgloss.data import build_paragraphs, load_example_pool
 from aslgloss.evaluation import tag_errors
-from aslgloss.llm import LLMClient
+from aslgloss.llm import BudgetExceeded, BudgetGuard, LLMClient
 from aslgloss.retrieval import ExampleRetriever
 
 
@@ -40,6 +40,15 @@ def main():
     ap.add_argument("--no-nmm", action="store_true",
                     help="skip the NMM classifier call (halves LLM calls; NMM is not scored without "
                          "gold labels anyway). Use for cheap/low-thermal gloss-only runs.")
+    ap.add_argument("--max-cost-usd", type=float, default=5.0,
+                    help="hard spend cap for paid providers (default $5). The run stops and keeps "
+                         "partial results rather than exceeding it. 0 disables (local models cost 0).")
+    ap.add_argument("--max-rpm", type=float, default=None,
+                    help="cap outgoing requests per minute (e.g. 3 for a tight free-tier limit). "
+                         "Retries count against it. Default: uncapped.")
+    ap.add_argument("--dry-run", action="store_true",
+                    help="price the run from a single sentence, print the projected total, and exit "
+                         "without spending the rest. Use before any paid run.")
     args = ap.parse_args()
 
     cfg = ExperimentConfig.from_yaml(args.config)
@@ -62,7 +71,14 @@ def main():
     vocab = build_gloss_vocab(pool) if cfg.constrain_vocab else None
     glossary = load_gloss_dictionary(cfg.gloss_dictionary) if cfg.gloss_dictionary else None
 
-    llm = LLMClient(**dataclasses.asdict(cfg.llm))
+    llm = LLMClient(**dataclasses.asdict(cfg.llm), max_rpm=args.max_rpm)
+    if llm.limiter.enabled:
+        # Two calls per sentence unless --no-nmm, and the throttle dominates wall time — say
+        # up front how long this will actually take rather than letting it look hung.
+        calls = len(test) * (1 if args.no_nmm else 2)
+        print(f"Rate limit {args.max_rpm}/min -> {calls} calls "
+              f"~= {calls / args.max_rpm:.1f} min of throttling for this condition "
+              f"(plus generation time)")
 
     retriever = None
     if cfg.retrieval.enabled:
@@ -94,6 +110,9 @@ def main():
     )
     nmm = None if args.no_nmm else NMMClassifier(llm, prompt_file=cfg.nmm_prompt)
 
+    budget = BudgetGuard(max_usd=args.max_cost_usd)
+    budget_stopped = None
+
     rows, prior_glosses = [], {}
     for i, ex in enumerate(test, 1):
         g = generator.generate(ex, prior_glosses=prior_glosses)
@@ -112,8 +131,32 @@ def main():
             "oov": g.oov,
             "error_tags": tag_errors(ex.text, g.gloss, ex.gloss, g.context_used, g.oov),
         })
+
+        # Price the whole run off the first item before committing to the rest.
+        if i == 1:
+            budget.add(rows[0]["cost_usd"])
+            projected = budget.project(len(test) - 1)
+            print(f"  1 sentence cost ${budget.spent_usd:.4f} -> projected "
+                  f"${projected:.2f} for {len(test)} (cap ${args.max_cost_usd:.2f})")
+            if args.dry_run:
+                print("  --dry-run: stopping before the remaining sentences.")
+                budget_stopped = "dry_run"
+                break
+            if (warning := budget.check_projection(len(test) - 1)):
+                print(f"  ABORT: {warning}")
+                budget_stopped = "projection_over_cap"
+                break
+            continue
+
+        try:
+            budget.add(rows[-1]["cost_usd"])
+        except BudgetExceeded as e:
+            print(f"  ABORT: {e}")
+            budget_stopped = "cap_exceeded"
+            break
+
         if i % 25 == 0:
-            print(f"  {i}/{len(test)}  running cost ${sum(r['cost_usd'] for r in rows):.3f}")
+            print(f"  {i}/{len(test)}  running cost ${budget.spent_usd:.3f}")
 
     (out_dir / "predictions.jsonl").write_text(
         "\n".join(json.dumps(r) for r in rows)
@@ -126,6 +169,10 @@ def main():
         "gloss_prompt_hash": _prompt_hash(cfg.gloss_prompt),
         "nmm_prompt_hash": _prompt_hash(cfg.nmm_prompt),
         "nmm_skipped": nmm is None,
+        # Non-null means the run did NOT cover the full test set — never compare a stopped
+        # run's scores against a complete one.
+        "budget_stopped": budget_stopped,
+        "max_cost_usd": args.max_cost_usd,
         "n": len(rows),
         "total_cost_usd": sum(r["cost_usd"] for r in rows),
         "total_prompt_tokens": sum(r["prompt_tokens"] for r in rows),

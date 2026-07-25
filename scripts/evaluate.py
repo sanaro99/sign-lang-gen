@@ -54,6 +54,13 @@ def main():
     rows, nmm_rows = [], []
     for run in sorted(Path(args.results_dir).glob("*/manifest.json")):
         manifest = json.loads(run.read_text())
+        # A budget-stopped run (--dry-run, or a cap hit mid-loop) covers only part of the test
+        # set. Its BLEU is not comparable to a complete run's, so keep it out of the summary
+        # rather than letting a 1-row probe sit next to a 220-row result.
+        if manifest.get("budget_stopped"):
+            print(f"  skipping {manifest['run_id']}: partial run "
+                  f"({manifest['budget_stopped']}, n={manifest['n']})")
+            continue
         preds = [json.loads(line) for line in (run.parent / "predictions.jsonl").read_text().splitlines() if line]
         lat = sorted(p["latency_s"] for p in preds)
         tags = Counter(t for p in preds for t in p["error_tags"])

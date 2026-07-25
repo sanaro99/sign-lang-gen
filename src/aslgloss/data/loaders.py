@@ -21,6 +21,7 @@ only and MAY NOT BE REDISTRIBUTED — never commit it to this repo.
 from __future__ import annotations
 
 import json
+import re
 import xml.etree.ElementTree as ET
 from dataclasses import dataclass, asdict
 from pathlib import Path
@@ -31,6 +32,19 @@ try:  # harden XML parsing against XXE / billion-laughs (EAF files are trusted, 
     from defusedxml.ElementTree import fromstring as _xml_fromstring
 except ImportError:  # pragma: no cover - fallback if defusedxml is not installed
     _xml_fromstring = ET.fromstring
+
+
+# BOM + zero-width marks. `.strip()` does not remove them, so they survive into the split as
+# invisible characters that (a) make an otherwise identical sentence a distinct string, defeating
+# exact-dedup, and (b) corrupt the first gloss token so exact-token BLEU can never match it.
+# Observed for real: the HF ASLG-PC12 export's first row carries a UTF-8 BOM, and its clean
+# duplicate then survived dedup into data/processed/example_pool.jsonl.
+_INVISIBLE = re.compile(r"[\ufeff\u200b-\u200d\u2060]")  # BOM, ZWSP, ZWNJ, ZWJ, word-joiner
+
+
+def clean_text(s: str) -> str:
+    """Strip BOM/zero-width marks and surrounding whitespace. Use for every loaded field."""
+    return _INVISIBLE.sub("", s).strip()
 
 
 @dataclass
@@ -55,7 +69,7 @@ def load_aslg_pc12(split: str = "train", limit: int | None = None) -> list[Examp
     if limit:
         ds = ds.select(range(min(limit, len(ds))))
     return [
-        Example(text=r["text"].strip(), gloss=r["gloss"].strip(), source="aslg_pc12")
+        Example(text=clean_text(r["text"]), gloss=clean_text(r["gloss"]), source="aslg_pc12")
         for r in ds
     ]
 
@@ -171,7 +185,7 @@ def load_ncslgr(include_nmm: bool = False, cache_dir: Path | None = None) -> lis
         xml_text = eaf.read_text(encoding="utf-8")
         for sent_idx, rec in enumerate(parse_ncslgr_eaf(xml_text, include_nmm=include_nmm)):
             examples.append(Example(
-                text=rec["text"].strip(), gloss=rec["gloss"].strip(),
+                text=clean_text(rec["text"]), gloss=clean_text(rec["gloss"]),
                 source="ncslgr", doc_id=doc_id, sent_idx=sent_idx,
             ))
     return examples
@@ -261,7 +275,7 @@ def load_asllrp(path: str | Path = DATA_DAI, include_nmm: bool = False) -> list[
     for coll_id, xml_text in _dai_xml_members(path):
         for sent_idx, rec in enumerate(parse_dai_xml(xml_text, include_nmm=include_nmm)):
             examples.append(Example(
-                text=rec["text"].strip(), gloss=rec["gloss"].strip(),
+                text=clean_text(rec["text"]), gloss=clean_text(rec["gloss"]),
                 source="asllrp", doc_id=coll_id, sent_idx=sent_idx,
             ))
     if not examples:

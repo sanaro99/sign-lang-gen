@@ -9,10 +9,13 @@ from __future__ import annotations
 
 import os
 import time
+import warnings
 from dataclasses import dataclass
 
 from dotenv import load_dotenv
-from tenacity import retry, stop_after_attempt, wait_exponential
+from tenacity import retry, retry_if_exception, stop_after_attempt, wait_exponential
+
+from .ratelimit import RateLimiter, is_transient
 
 load_dotenv()
 
@@ -20,10 +23,39 @@ load_dotenv()
 # (vocab, context buffer, error analysis) remain importable and testable without API deps.
 
 # USD per 1M tokens. Update from the provider's pricing page; recorded in each run manifest.
+# An entry MUST exist for any paid model, or BudgetGuard sees $0 and never trips (see
+# LLMClient.__init__, which warns loudly rather than letting that pass silently).
 PRICING = {
     "gpt-4o-2024-05-13": {"in": 5.00, "out": 15.00},
     "gpt-4o": {"in": 2.50, "out": 10.00},
     "gpt-4o-mini": {"in": 0.15, "out": 0.60},
+}
+
+
+@dataclass(frozen=True)
+class ProviderSpec:
+    """How to reach one provider's OpenAI-compatible endpoint.
+
+    base_url=None means the OpenAI SDK default. `local` providers are free (self-hosted) and
+    accept Ollama-specific request extras; everything else is billed per token.
+    """
+
+    base_url: str | None
+    key_env: str
+    local: bool = False
+
+
+# Mistral, NVIDIA NIM and DeepSeek all expose OpenAI-compatible /chat/completions endpoints,
+# so they need no client code of their own — only a base URL and a key. Model *names* and
+# pricing are provider-side and change; look them up on the provider's own docs and add a
+# PRICING entry before any paid run.
+PROVIDERS = {
+    "openai": ProviderSpec(None, "OPENAI_API_KEY"),
+    "mistral": ProviderSpec("https://api.mistral.ai/v1", "MISTRAL_API_KEY"),
+    "nvidia": ProviderSpec("https://integrate.api.nvidia.com/v1", "NVIDIA_API_KEY"),
+    "deepseek": ProviderSpec("https://api.deepseek.com/v1", "DEEPSEEK_API_KEY"),
+    # Self-hosted / local: vLLM, Ollama, TGI. Base URL overridable for any other endpoint.
+    "open": ProviderSpec(None, "OPENAI_API_KEY", local=True),
 }
 
 
@@ -45,37 +77,76 @@ class LLMResponse:
 
 class LLMClient:
     def __init__(self, provider: str = "openai", model: str = "gpt-4o-2024-05-13",
-                 temperature: float = 0.0, max_tokens: int = 512, seed: int | None = 7):
+                 temperature: float = 0.0, max_tokens: int = 512, seed: int | None = 7,
+                 max_rpm: float | None = None):
         """Build a client for one model.
 
-        provider="openai" uses OPENAI_API_KEY. provider="open" targets an OpenAI-compatible
-        endpoint (vLLM / Ollama / TGI) via OPEN_MODEL_BASE_URL, preserving reproducibility if
-        the paper's pinned snapshot is deprecated. `openai` is imported lazily so the pure-logic
-        modules stay importable without the API dependency installed.
+        `provider` is a key of PROVIDERS: openai | mistral | nvidia | deepseek | open. All of
+        them speak the OpenAI chat-completions API, so only the base URL and key env var
+        differ. "open" targets a self-hosted endpoint (vLLM / Ollama / TGI) via
+        OPEN_MODEL_BASE_URL, preserving reproducibility if the paper's pinned snapshot is
+        deprecated. `openai` is imported lazily so the pure-logic modules stay importable
+        without the API dependency installed.
+
+        `max_rpm` caps outgoing requests (None/0 = uncapped). The run loop is sequential, so
+        this is a minimum-interval sleep before each attempt — retries included, since a retry
+        is another request against the same quota.
         """
         from openai import OpenAI
 
-        self.provider = provider
-        self.model, self.temperature, self.max_tokens, self.seed = model, temperature, max_tokens, seed
-        if provider == "open":
-            self.client = OpenAI(
-                base_url=os.getenv("OPEN_MODEL_BASE_URL", "http://localhost:11434/v1"),
-                api_key=os.getenv("OPENAI_API_KEY", "not-needed"),
+        if provider not in PROVIDERS:
+            raise ValueError(
+                f"unknown provider {provider!r}; expected one of {sorted(PROVIDERS)}"
             )
-        else:
-            self.client = OpenAI(api_key=os.environ["OPENAI_API_KEY"])
+        spec = PROVIDERS[provider]
+        self.provider, self.spec = provider, spec
+        self.model, self.temperature, self.max_tokens, self.seed = model, temperature, max_tokens, seed
 
-    @retry(stop=stop_after_attempt(4), wait=wait_exponential(min=1, max=20))
+        if spec.local:
+            base_url = os.getenv("OPEN_MODEL_BASE_URL", "http://localhost:11434/v1")
+            api_key = os.getenv(spec.key_env, "not-needed")
+        else:
+            base_url = spec.base_url
+            try:
+                api_key = os.environ[spec.key_env]
+            except KeyError:
+                raise RuntimeError(
+                    f"provider {provider!r} needs {spec.key_env} in your environment or .env"
+                ) from None
+            # A paid model with no PRICING entry reports $0/call, which would make BudgetGuard
+            # a no-op — exactly when the cap matters most. Warn rather than fail: the run is
+            # still valid, its cost accounting is not.
+            if model not in PRICING:
+                warnings.warn(
+                    f"no PRICING entry for {model!r} ({provider}) — cost will be recorded as "
+                    f"$0.00 and --max-cost-usd cannot enforce a cap. Add per-1M-token rates to "
+                    f"aslgloss.llm.client.PRICING from the provider's pricing page.",
+                    stacklevel=2,
+                )
+        self.client = OpenAI(base_url=base_url, api_key=api_key)
+        self.limiter = RateLimiter(max_rpm)
+
+    @retry(
+        stop=stop_after_attempt(4),
+        wait=wait_exponential(min=1, max=20),
+        # Only back off on errors a retry could fix. Retrying a permanent failure (exhausted
+        # quota, bad key) wastes four billable calls and ~30s before surfacing the real cause.
+        retry=retry_if_exception(is_transient),
+        reraise=True,
+    )
     def complete(self, system: str, user: str) -> LLMResponse:
         """Run one chat completion and return text plus token/latency/cost accounting.
 
-        Retries up to 4 times with exponential backoff (transient API errors). The returned
-        LLMResponse carries everything a run manifest needs for the week-6 cost/latency tables.
+        Retries transient API errors up to 4 times with exponential backoff; permanent errors
+        raise immediately. The returned LLMResponse carries everything a run manifest needs
+        for the week-6 cost/latency tables.
         """
+        self.limiter.wait()
         # Local "thinking" models (e.g. gemma4 via Ollama) route their output to a reasoning channel
-        # by default, leaving OpenAI-compat `content` empty. Disable it for the open provider so we
-        # get the gloss back. (gpt-4o rejects reasoning_effort, so only send it for `open`.)
-        extra = {"reasoning_effort": "none"} if self.provider == "open" else {}
+        # by default, leaving OpenAI-compat `content` empty. Disable it for self-hosted endpoints so
+        # we get the gloss back. Hosted providers (openai/mistral/nvidia/deepseek) reject or ignore
+        # this parameter, so it is gated on spec.local rather than sent everywhere.
+        extra = {"reasoning_effort": "none"} if self.spec.local else {}
         t0 = time.perf_counter()
         r = self.client.chat.completions.create(
             model=self.model,

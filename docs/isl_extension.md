@@ -2,12 +2,18 @@
 
 ## The binding constraint
 
-**No gloss-annotated ISL data exists.** ISLTranslate (~31k) and iSign (~118k) provide only
-ISL video ↔ English sentence pairs. There is no ISL gloss layer anywhere.
+**No large, public, Deaf-produced ISL gloss corpus exists.** ISLTranslate (~31k) and iSign
+(~118k) — the two corpora we would actually use — provide only ISL video ↔ English sentence
+pairs, with no gloss layer. Small expert-built ISL gloss sets do exist, but they are not
+standard benchmarks, and we do not have references from them to score against.
+
+*(Stated precisely on purpose: the blanket claim "no ISL gloss annotation exists anywhere" is
+an overstatement, and overstating a data gap is the same kind of error as overstating a
+result. The consequence below is unchanged either way.)*
 
 Consequences we cannot design around:
 
-1. **We cannot compute BLEU for ISL.** There are no references. Any number we report would be fabricated.
+1. **We cannot compute BLEU for ISL.** We have no references. Any number we report would be fabricated.
 2. Therefore the ISL test is about **architectural transfer**, not translation quality.
 3. The signing in both corpora is largely by **interpreters on educational content**, not natural Deaf-community signing. Narrow domain.
 
@@ -20,8 +26,10 @@ A structured account of **what transfers and what does not**:
 | Retrieval infrastructure (embed/index/top-k) | Likely yes — language-agnostic | Build an ISL example pool; show retrieval returns plausible neighbors |
 | Paragraph context buffer | Likely yes — the mechanism is prompt-side | Show it assembles correctly on ISL passages |
 | Prompt scaffold | Partially — grammar rules must be **rewritten**, not translated | ISL is SOV, question words go final. `prompts/isl_gloss.md` states these as PROVISIONAL |
-| Gloss conventions | **No** — none exist for ISL | This is the honest finding |
-| Evaluation | **No** — no references | This is the honest finding |
+| NMM detection (mechanism) | Likely yes — the four labels are properties of the **English input**, not of the gloss, so the classifier and the annotation rubric port over unchanged | Run the existing classifier on ISL-paired English sentences |
+| NMM label set (the four categories) | **Unknown** — do not assume | ASL and ISL both mark polar questions and negation non-manually, but the inventory and its realisation differ. Whether *these four* are the right categories for ISL is an ISL-linguistics question requiring ISL-fluent review — not something we can settle from the English side |
+| Gloss conventions | **No** — none established for ISL | This is the honest finding |
+| Evaluation | **No** — no references available to us | This is the honest finding |
 
 ## How we evaluate without references
 

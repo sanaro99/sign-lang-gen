@@ -45,8 +45,13 @@ Full survey in `docs/landscape_generative_slg.md`. Four findings reshape how we 
    set; prefer **ASLLRP (Deaf-produced)** over **ASLG-PC12 (synthetic)** for credible claims; plan
    Deaf-led human evaluation.
 
-Also correct an overstatement: our ISL docs say "no gloss annotations exist at all" — the safe claim is
-"no *large, public, Deaf-produced* ISL gloss corpus exists" (small expert-built sets do exist).
+~~Also correct an overstatement: our ISL docs say "no gloss annotations exist at all" — the safe claim is
+"no *large, public, Deaf-produced* ISL gloss corpus exists" (small expert-built sets do exist).~~
+**Done 2026-07-20** — corrected across `CLAUDE.md`, `README.md`, `ATTRIBUTION.md`, `ROADMAP.md`,
+`docs/{isl_extension,related_work}.md`, and `prompts/isl_gloss.md`. The conclusion is unchanged
+(still unscoreable); only the premise was overstated. `docs/isl_extension.md` also gained two NMM
+rows: the detection *mechanism* transfers (the four labels are properties of the English input),
+but whether those four are the right *categories* for ISL needs ISL-linguistic review.
 
 ---
 

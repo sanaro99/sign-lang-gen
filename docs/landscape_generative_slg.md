@@ -143,8 +143,8 @@ BLEU-4 ≈ 0.276 with GPT-4o few-shot + a curated word-gloss dictionary. **Docum
   resources (ISLTranslate 31k, iSign 118k) deliberately omit gloss.
 - **Do not overstate:** small rule-based / expert-built ISL gloss sets *do* exist (e.g. a ~10,368-pair
   English–ISL set, IJSAT 2025; a rule-based converter, Springer 2022) — small, non-standardized, not
-  benchmarks. → **Correct our `docs/isl_extension.md` / `ATTRIBUTION.md`**, which currently say "no
-  gloss annotations exist at all."
+  benchmarks. → ~~**Correct our `docs/isl_extension.md` / `ATTRIBUTION.md`**, which currently say "no
+  gloss annotations exist at all."~~ **Done 2026-07-20** — corrected repo-wide; see `ROADMAP.md`.
 - **Implication:** a benchmarked ISL gloss result is not feasible. A realistic angle is **exploratory
   architectural transfer** — English→ISL-gloss via LLM prompting seeded by a small expert-built
   dictionary, validated by ISL-fluent reviewers, explicitly labeled proof-of-concept.

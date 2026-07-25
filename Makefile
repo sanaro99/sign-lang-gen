@@ -1,4 +1,4 @@
-.PHONY: setup data index baseline rag all-conditions asllrp-data asllrp-index asllrp-dictionary asllrp-conditions eval test lint clean
+.PHONY: setup data index baseline rag all-conditions asllrp-data asllrp-index asllrp-dictionary asllrp-dict-run asllrp-conditions eval test lint clean
 
 setup:
 	pip install -r requirements.txt && pip install -e .
@@ -28,8 +28,13 @@ asllrp-data:
 asllrp-index:
 	python scripts/build_index.py --config configs/asllrp_rag.yaml
 
+# Merges the pool-derived map with the ASLLRP Sign Bank labels (ASLLVD + RIT CSVs in
+# gitignored data/signbank/). Drop --signbank for the pool-only approximation.
 asllrp-dictionary:
-	python scripts/build_gloss_dictionary.py --data-dir data/processed/asllrp
+	python scripts/build_gloss_dictionary.py --data-dir data/processed/asllrp --signbank data/signbank
+
+asllrp-dict-run:
+	python scripts/run_experiment.py --config configs/asllrp_dict.yaml --no-nmm
 
 asllrp-conditions:
 	python scripts/run_experiment.py --config configs/asllrp_baseline.yaml --no-nmm

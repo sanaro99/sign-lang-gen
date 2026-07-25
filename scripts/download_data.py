@@ -27,12 +27,19 @@ import re
 from pathlib import Path
 
 from aslgloss.config import DATA_PROCESSED
-from aslgloss.data.loaders import load_aslg_pc12, load_asllrp, load_ncslgr, save_example_pool
+from aslgloss.data.loaders import (
+    clean_text,
+    load_aslg_pc12,
+    load_asllrp,
+    load_ncslgr,
+    save_example_pool,
+)
 
 
 def _norm(text: str) -> str:
-    """Normalization key for exact-duplicate detection: lowercase, collapse whitespace, strip."""
-    return re.sub(r"\s+", " ", text.strip().lower())
+    """Normalization key for exact-duplicate detection: strip invisible marks (BOM/zero-width —
+    otherwise two visually identical sentences hash differently), lowercase, collapse whitespace."""
+    return re.sub(r"\s+", " ", clean_text(text).lower())
 
 
 def _dedup_exact(examples):

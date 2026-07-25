@@ -1,9 +1,15 @@
-# DICTIONARY condition: baseline + per-sentence word->gloss prompt hints from the CORPUS-DERIVED
-# dictionary (scripts/build_gloss_dictionary.py — pool-only, leakage-safe). This is our stand-in for
-# the paper's "limited vocabulary" condition (their best BLEU config had it ON); the real 3,915-entry
-# Sign Bank dictionary is a separate gated download (Phase A4). Compare against asllrp_baseline.
-# NOTE the 2026-07-17 decision-log HOLD: don't burn long local runs on the approximation — this
-# config exists so the condition can run the moment the Sign Bank dictionary lands (swap the path).
+# DICTIONARY condition: baseline + per-sentence word->gloss prompt hints. This is our stand-in for
+# the paper's "limited vocabulary" condition (their best BLEU config had it ON). Compare against
+# asllrp_baseline.
+#
+# The dictionary now merges two sources (scripts/build_gloss_dictionary.py --signbank data/signbank):
+#   1. corpus-derived from the example pool only (leakage-safe), and
+#   2. the ASLLRP Sign Bank citation-form gloss labels (ASLLVD + RIT, v8 2024-06-27) — EXTERNAL,
+#      3,770 labels, which is the paper's output vocabulary within ~4% of its 3,915 entries.
+# Residual gap vs. the paper: the Sign Bank CSVs carry no English column, so the word->gloss side is
+# INFERRED by lexical-core string match. Synonyms unlike the label (automobile -> CAR) are missed;
+# the Sign Bank's own "related words" export would close that (requested — Phase A4).
+# This supersedes the 2026-07-17 HOLD, which applied to the 909-entry pool-only approximation.
 name: asllrp_dict
 dataset: asllrp
 data_dir: data/processed/asllrp
