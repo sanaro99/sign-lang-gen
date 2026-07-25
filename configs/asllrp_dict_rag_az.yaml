@@ -1,0 +1,24 @@
+# AZURE VARIANT -- auto-derived from asllrp_dict_rag.yaml. Only the llm block differs.
+#
+# gpt-5-mini, NOT the paper's gpt-4o: every gpt-4o snapshot is "Deprecating" on Azure and
+# rejected for new deployments (docs/decision_log.md 2026-07-25). gpt-5-mini is a REASONING
+# model that accepts only temperature=1.0, so the temperature below is recorded but IGNORED and
+# these runs are NON-DETERMINISTIC -- unlike every gemma4 run in results/. Treat a single run as
+# a sample, not a point estimate, and never mix these numbers into a gemma4 comparison family.
+name: asllrp_dict_rag_az
+dataset: asllrp
+data_dir: data/processed/asllrp
+n_examples: 220
+constrain_vocab: true   # OOV flagging only (pool vocab); does not alter the prompt
+gloss_dictionary: data/processed/asllrp/gloss_dictionary.json
+gloss_prompt: asllrp_gloss.md
+nmm_prompt: baseline_nmm.md
+llm: {provider: azure, model: gpt-5-mini, temperature: 0.0, seed: 7, reasoning_effort: minimal}
+retrieval:
+  enabled: true
+  embedding_model: sentence-transformers/all-MiniLM-L6-v2
+  k: 8
+  index_path: data/processed/asllrp/example_pool.faiss
+  pool_path: data/processed/asllrp/example_pool.jsonl
+  order: similarity_desc
+context: {enabled: false}
