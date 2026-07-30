@@ -11,6 +11,17 @@ Condition-vs-baseline deltas ship with a paired bootstrap 95% CI and p-value (Ko
 computed on the intersection of test sentences shared with the same-dataset baseline run.
 A delta without an interval is how the n=50 "RAG dominates" artifact happened.
 
+MERGE SAFETY (2026-07-30): `results/*/` (the raw per-run directories this script scans) are
+gitignored — only `--out` (results/summary.csv) is tracked, making it the SOLE durable record of
+any run whose raw directory no longer exists locally (a fresh clone, a cleaned workspace, a run
+made on a teammate's machine). Scanning only `--results-dir` and overwriting `--out` wholesale —
+the old behavior — SILENTLY DESTROYS every historical row whose raw directory is gone (caught
+live: it would have dropped the real 220-sample ASLLRP four-condition results down to a single
+5-sample smoke row). Default behavior now MERGES: rows for a `condition` present in this scan
+replace any same-named row from the existing `--out`; conditions absent from this scan but
+present in the existing file are carried forward untouched (mismatched columns fill NaN — old
+rows simply predate newer metrics). Pass `--no-merge` for a deliberate clean overwrite.
+
 NMM precision/recall (the paper's second metric: P 0.91 / R 0.97) is reported only when
 human-adjudicated gold labels exist at --nmm-gold (produced by scripts/nmm_annotation.py;
 see docs/nmm_annotation_rubric.md). Without gold labels the NMM columns are simply absent —
@@ -61,13 +72,22 @@ def _significance_cols(rows: list[dict], run_preds: dict[int, list[dict]]) -> No
 
     Pairing is by source sentence (intersection), so runs on partially different slices are
     compared only on shared items; `sig_n` records how many. Baseline rows get blank cells.
+
+    Baseline selection prefers an EXACT `"<dataset>_baseline"` condition name; falls back to the
+    first condition whose name merely CONTAINS "baseline" (the old behavior) only if no exact
+    match exists. This matters once a dataset has more than one baseline-shaped condition — e.g.
+    ncslgr's plain 8-shot `ncslgr_baseline` vs. the faithful-structure `ncslgr_baseline_multiprompt`
+    (gap G4) — where the two answer different questions and must not be picked ambiguously by
+    directory-listing order.
     """
     by_dataset: dict[str, list[int]] = {}
     for i, row in enumerate(rows):
         by_dataset.setdefault(row["dataset"], []).append(i)
 
     for dataset, idxs in by_dataset.items():
-        base_i = next((i for i in idxs if "baseline" in rows[i]["condition"]), None)
+        base_i = next((i for i in idxs if rows[i]["condition"] == f"{dataset}_baseline"), None)
+        if base_i is None:
+            base_i = next((i for i in idxs if "baseline" in rows[i]["condition"]), None)
         if base_i is None:
             continue
         base = {" ".join(p["source"].split()): p for p in run_preds[base_i]}
@@ -95,6 +115,9 @@ def main():
     ap.add_argument("--out", default="results/summary.csv")
     ap.add_argument("--nmm-gold", default="data/processed/nmm_gold.jsonl",
                     help="human-adjudicated NMM labels (JSONL); NMM P/R is skipped if absent")
+    ap.add_argument("--no-merge", action="store_true",
+                    help="overwrite --out entirely instead of merging with its existing rows "
+                         "(default merges: see MERGE SAFETY in the module docstring)")
     args = ap.parse_args()
 
     gold = load_gold(args.nmm_gold) if Path(args.nmm_gold).exists() else None
@@ -156,6 +179,16 @@ def main():
     _significance_cols(rows, run_preds)
 
     df = pd.DataFrame(rows)
+
+    if not args.no_merge and Path(args.out).exists():
+        old = pd.read_csv(args.out)
+        carried = old[~old["condition"].isin(set(df["condition"]))]
+        if len(carried):
+            print(f"\nMerging with existing {args.out}: carrying forward "
+                  f"{len(carried)} historical row(s) whose raw run dir is gone locally "
+                  f"({sorted(carried['condition'])}); {len(df)} row(s) freshly scanned.")
+        df = pd.concat([carried, df], ignore_index=True, sort=False)
+
     df.to_csv(args.out, index=False)
     print(df.to_string(index=False))
     print(f"\n-> {args.out}")

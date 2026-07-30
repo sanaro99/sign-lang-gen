@@ -16,10 +16,12 @@ read this one, then `ROADMAP.md`.
 
 ## Current status
 
-**Phase:** Gap-closure sprint (G1/G2/G4/G7/G8/G12 of the architecture map) — measurement stack
-fixed, discourse probe set drafted, faithful-structure mechanisms built. Awaiting: probe/cleaning
-team review, NMM annotation (sheets ready), Sign Bank + remaining DAI collections, gpt-4o budget.
-**Last updated:** 2026-07-19.
+**Phase:** Gap-closure sprint continues — **G5 (real Sign Bank) now closed**, alongside
+G1/G2/G4/G7/G8/G12. First real four-condition NCSLGR result at n=50 is in (RAG alone hurts;
+anonymization erases most of that harm but isn't yet significant; full-pool multi-prompting ties
+the simple 8-shot baseline despite 25× the tokens). Awaiting: probe/cleaning team review, NMM
+annotation (sheets ready), remaining DAI collections, gpt-4o budget.
+**Last updated:** 2026-07-30.
 
 - Code scaffolding is complete and modular: all `src/aslgloss/` modules, four scripts, four condition
   configs, and four prompt templates are in place.
@@ -134,11 +136,37 @@ team review, NMM annotation (sheets ready), Sign Bank + remaining DAI collection
 ### 🚧 Blocked / waiting
 - **Full ASLLRP corpus** — 51 of 84 SignStream files downloaded (~2,286 of ~2,119+ pairs). Export the
   rest from the DAI the same way. ASLLRP data must never be committed.
-- **ASLLRP Sign Bank dictionary (Phase A4)** — the `data/dai/` zips are the continuous-signing corpus,
-  NOT the Sign Bank. The 3,915-entry word→gloss dictionary needs a **separate** Sign Bank download
-  (`dai.cs.rutgers.edu/dai/s/signbank`; ASLLRP Report 20).
 - **ISL feasibility (Week 7)** — needs ISL-fluent reviewer(s) for spot-checks; no gloss references
   exist, so this stays exploratory regardless.
+
+### ✅ Recently done (2026-07-30 — real Sign Bank wired in, gap G5 closed)
+- **`src/aslgloss/data/signbank.py`** loads the real ASLLRP Sign Bank (`data/signbank/` ASLLVD+RIT
+  CSVs, obtained via DAI): 3,756 distinct gloss labels — close to the paper's 3,915. Replaces the
+  long-standing pool-only approximation as the authoritative vocab source.
+- **`scripts/build_gloss_dictionary.py --source {corpus,signbank,merged}` + `--emit-placebo`**:
+  `merged` (Sign Bank wins ties, pool fills gaps) reaches 69%/86% word/lexical-token coverage on
+  ASLLRP — independently reproduces a pre-existing bundled dictionary's coverage (69.2%/85.5%)
+  almost exactly, without reusing its (untracked, unauditable) code. The placebo control
+  (deranged word→gloss mapping, to isolate whether a future BLEU gain is lexical or just
+  prompt-length) is likewise reproduced from tested code.
+- **Wired into the pipeline**: `constrain_vocab` + new `vocab_dictionary_path` config field →
+  `run_experiment.py` reads the real vocab for OOV flagging. All 7 asllrp_*/ncslgr_* configs
+  updated. (Flagging-only — doesn't change generation, so no already-reported BLEU is invalidated.)
+- **Found + fixed a real Ollama footgun**: its OpenAI-compat endpoint silently drops `num_ctx`,
+  defaulting to ~2048 tokens regardless of model capability — a 1,432-shot multi-prompting run
+  was silently truncated with no error. Fix is server-side: `OLLAMA_CONTEXT_LENGTH=32768 ollama
+  serve`. Verified via a canary-recall test; see `docs/decision_log.md`.
+- **Found + fixed a near-miss data-loss bug** in `scripts/evaluate.py`: since raw `results/*/` run
+  dirs are gitignored/ephemeral, a naive re-scan-and-overwrite would have silently replaced the
+  real 220-sample ASLLRP results with a 5-sample smoke test. Now merges with the existing
+  `--out` file by default (`--no-merge` to opt out); tests in `tests/test_evaluate_merge.py`.
+- **First real four-condition NCSLGR run at n=50** (`gemma3:4b`, real Sign Bank vocab,
+  `OLLAMA_CONTEXT_LENGTH=32768`): RAG alone is **significantly worse** than the plain 8-shot
+  baseline (Δ −0.0198 BLEU-4, CI [−0.033,−0.008], p=0.00); RAG+anonymization is statistically
+  tied with baseline (p=0.71); the full-pool multi-prompting baseline also ties the 8-shot
+  baseline (p=0.40) despite a ~25× larger prompt. Direct RAG-vs-RAG+anon: anonymization recovers
+  +0.0168 BLEU-4, borderline (p=0.062, CI barely includes zero) — suggestive, not confirmed at
+  this n. 67 tests pass; lint clean.
 
 ---
 
@@ -160,6 +188,20 @@ team review, NMM annotation (sheets ready), Sign Bank + remaining DAI collection
 
 Newest first. One entry per meaningful change; keep it short.
 
+- **2026-07-30** — **Sign Bank wired in (gap G5 closed) + first real four-condition NCSLGR result
+  at n=50.** New `src/aslgloss/data/signbank.py` loader + `build_gloss_dictionary.py --source
+  {signbank,merged}` (69%/86% word/lexical-token coverage, matches a pre-existing but unauditable
+  bundled dictionary almost exactly) + `--emit-placebo`; wired into all 7 real-ASL configs via
+  `vocab_dictionary_path`. Found and fixed two real bugs along the way: (1) Ollama's OpenAI-compat
+  endpoint silently drops `num_ctx`, truncating large multi-prompting prompts to ~2048 tokens with
+  no error — fixed via `OLLAMA_CONTEXT_LENGTH` at server startup, not a request field; (2)
+  `evaluate.py` would have silently destroyed the historical 220-sample ASLLRP results (raw dirs
+  are gitignored/gone) on a routine re-run — now merges with the existing summary by default. Real
+  result: RAG alone is significantly worse than an 8-shot baseline (p=0.00); anonymization mostly
+  erases that harm but isn't yet significant (p=0.71 vs baseline, p=0.062 vs plain RAG); the
+  paper-faithful full-pool multi-prompting baseline ties the simple 8-shot baseline (p=0.40)
+  despite 25× the tokens. 67 tests pass; lint clean. Full writeup: `docs/decision_log.md`
+  2026-07-30 rows.
 - **2026-07-19** — **Gap-closure sprint** (branch `feat/gap-closures`; six architecture-map gaps
   worked; 49 tests pass, `ruff` fully clean for the first time). **G2 measurement stack:**
   reachable-token secondary score (`normalize_real_asl`) + chrF + exact-match + ROUGE-L +

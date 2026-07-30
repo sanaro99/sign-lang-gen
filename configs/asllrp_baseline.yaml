@@ -1,13 +1,17 @@
 # Real-ASL four-condition comparison on ASLLRP (the paper's source). BASELINE: static shots, no context.
-# NOT the paper's faithful baseline yet: no 3,915-entry Sign Bank dictionary (constrain_vocab off),
-# subset of the 84-file corpus, provisional real-ASL prompt, local model. BLEU here is PRELIMINARY.
+# NOT the paper's faithful baseline yet: subset of the 84-file corpus, provisional real-ASL prompt,
+# local model. BLEU here is PRELIMINARY. constrain_vocab now uses the REAL Sign Bank (gap G5,
+# closed 2026-07-29) via the merged dictionary (Sign Bank + pool) — see docs/decision_log.md.
+# NOTE: this only flags OOV in predictions.jsonl / summary.csv; it does not change generation, so
+# it doesn't invalidate the already-reported BLEU numbers from before this flag was on.
 name: asllrp_baseline
 dataset: asllrp
 data_dir: data/processed/asllrp
 split: test
 n_examples: 220
 static_shots: 8
-constrain_vocab: false
+constrain_vocab: true
+vocab_dictionary_path: data/processed/asllrp/gloss_dictionary_merged.json
 gloss_prompt: asllrp_gloss.md
 nmm_prompt: baseline_nmm.md
 llm: {provider: open, model: gemma4:latest, temperature: 0.0, seed: 7}
