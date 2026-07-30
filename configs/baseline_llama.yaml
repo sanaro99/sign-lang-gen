@@ -1,0 +1,21 @@
+# AZURE AI FOUNDRY VARIANT -- non-reasoning alternative to baseline_az.yaml (gpt-5-mini).
+#
+# Every OpenAI-format model (gpt-4o/4.1 family) is blocked for new deployment on this Azure
+# resource (lifecycleStatus: Deprecating); the only GenerallyAvailable OpenAI-format models are
+# the gpt-5.x reasoning lineage. Llama-3.3-70B-Instruct is deployed as an Azure AI Foundry
+# serverless (Models-as-a-Service) endpoint instead -- non-reasoning, deterministic at
+# temperature=0, reached via the new `azure_foundry` provider (see aslgloss/llm/client.py).
+#
+# No PRICING entry exists for this model (third-party MaaS meters aren't in Azure's public
+# retail pricing API) -- cost is NOT tracked by BudgetGuard. Check Azure Cost Management
+# directly. n_examples matches the paper's own NMM annotation scale (~369 sentences).
+name: baseline_llama
+dataset: aslg_pc12
+n_examples: 369
+static_shots: 8
+constrain_vocab: true
+gloss_prompt: baseline_gloss.md
+nmm_prompt: baseline_nmm.md
+llm: {provider: azure_foundry, model: llama-3-3-70b-instruct, temperature: 0.0, seed: 7}
+retrieval: {enabled: false}
+context: {enabled: false}

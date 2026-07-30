@@ -44,6 +44,7 @@ class ProviderSpec:
     key_env: str
     local: bool = False
     azure: bool = False   # needs the AzureOpenAI client (endpoint + api_version, deployment != model)
+    foundry: bool = False  # Azure AI Foundry's unified /models/chat/completions route (non-OpenAI-format models)
 
 
 # Mistral, NVIDIA NIM and DeepSeek all expose OpenAI-compatible /chat/completions endpoints,
@@ -61,16 +62,35 @@ PROVIDERS = {
     # two identical (deploy `gpt-5-mini` as `gpt-5-mini`) or PRICING lookup silently misses and
     # every call records $0.00. Endpoint/version come from AZURE_OPENAI_ENDPOINT / _API_VERSION.
     "azure": ProviderSpec(None, "AZURE_OPENAI_API_KEY", azure=True),
+    # Azure AI Foundry serverless (Models-as-a-Service) deployments for NON-OpenAI-format models
+    # (Meta/Mistral/Microsoft/Anthropic/DeepSeek/xAI/Cohere) hosted on the same Cognitive Services
+    # "AIServices"-kind resource. These are NOT reachable via the AzureOpenAI SDK (that client is
+    # hardwired to /openai/deployments/{name}/...); Azure instead exposes them through a separate,
+    # OpenAI-wire-compatible route: POST {endpoint}/models/chat/completions?api-version=...
+    # with the deployment name in the JSON body's `model` field. Verified against a
+    # Llama-3.3-70B-Instruct deployment on 2026-07-30: plain `openai.OpenAI(base_url=f"{endpoint}
+    # /models", api_key=..., default_query={"api-version": ...})` works unmodified, including
+    # `seed` and `temperature`. Reuses AZURE_OPENAI_API_KEY/_ENDPOINT — same resource, same key.
+    "azure_foundry": ProviderSpec(None, "AZURE_OPENAI_API_KEY", foundry=True),
 }
 
-# The gpt-5 and o-series families are reasoning models and diverge from the classic
+# The gpt-5, o-series, and gpt-oss families are reasoning models and diverge from the classic
 # chat-completions surface. Verified against Azure gpt-5-mini (2025-08-07) on 2026-07-25:
 #   * `max_tokens` is rejected outright -> must send `max_completion_tokens`
 #   * `temperature` accepts ONLY the default 1.0 -- 0.0 is a 400. Runs therefore cannot be
 #     made deterministic the way every prior run in this project was; see docs/decision_log.md.
 #   * `reasoning_effort="minimal"` is accepted and drives reasoning tokens to 0, which both
 #     cuts billed output tokens and reduces run-to-run variance on a translation task.
-_REASONING_PREFIXES = ("gpt-5", "o1", "o3", "o4")
+#
+# gpt-oss (verified 2026-07-30 against gpt-oss-120b via azure_foundry, served on SGLang) needs the
+# SAME request shape (max_completion_tokens, no temperature) but a DIFFERENT reasoning_effort
+# vocabulary: only 'none'|'low'|'medium'|'high'|'max' are accepted -- "minimal" (this class's
+# default, correct for gpt-5) is a 400 on gpt-oss. Bug found the hard way: with the default
+# max_tokens=512 and no is_reasoning_model match, gpt-oss-120b silently burned its whole budget on
+# hidden reasoning tokens and returned EMPTY completions for most non-trivial sentences -- looked
+# like a model-capability problem, was actually a request-shape bug. Any gpt-oss config MUST set
+# `reasoning_effort: none` explicitly (the class default would 400).
+_REASONING_PREFIXES = ("gpt-5", "o1", "o3", "o4", "gpt-oss")
 
 
 def is_reasoning_model(model: str) -> bool:
@@ -100,12 +120,14 @@ class LLMClient:
                  max_rpm: float | None = None, reasoning_effort: str | None = "minimal"):
         """Build a client for one model.
 
-        `provider` is a key of PROVIDERS: openai | mistral | nvidia | deepseek | azure | open.
-        All of them speak the OpenAI chat-completions API, so mostly only the base URL and key
-        env var differ. "open" targets a self-hosted endpoint (vLLM / Ollama / TGI) via
-        OPEN_MODEL_BASE_URL, and "azure" targets an Azure OpenAI deployment — both preserve
-        reproducibility now that the paper's pinned gpt-4o snapshot is undeployable. `openai`
-        is imported lazily so the pure-logic modules stay importable without the API dependency.
+        `provider` is a key of PROVIDERS: openai | mistral | nvidia | deepseek | azure |
+        azure_foundry | open. All of them speak an OpenAI-compatible chat-completions API, so
+        mostly only the base URL and key env var differ. "open" targets a self-hosted endpoint
+        (vLLM / Ollama / TGI) via OPEN_MODEL_BASE_URL; "azure" targets an Azure OpenAI deployment
+        (OpenAI-format models only); "azure_foundry" targets a non-OpenAI-format Azure AI Foundry
+        serverless deployment (Llama/Mistral/Phi/Claude/DeepSeek/Grok/Cohere) on the same
+        resource. `openai` is imported lazily so the pure-logic modules stay importable without
+        the API dependency.
 
         `max_rpm` caps outgoing requests (None/0 = uncapped). The run loop is sequential, so
         this is a minimum-interval sleep before each attempt — retries included, since a retry
@@ -167,6 +189,18 @@ class LLMClient:
                 azure_endpoint=endpoint,
                 api_key=api_key,
                 api_version=os.getenv("AZURE_OPENAI_API_VERSION", "2024-12-01-preview"),
+            )
+        elif spec.foundry:
+            endpoint = os.getenv("AZURE_OPENAI_ENDPOINT")
+            if not endpoint:
+                raise RuntimeError(
+                    "provider 'azure_foundry' needs AZURE_OPENAI_ENDPOINT in your environment or "
+                    ".env (e.g. https://<account>.cognitiveservices.azure.com/)"
+                )
+            self.client = OpenAI(
+                base_url=f"{endpoint.rstrip('/')}/models",
+                api_key=api_key,
+                default_query={"api-version": os.getenv("AZURE_AI_FOUNDRY_API_VERSION", "2024-05-01-preview")},
             )
         else:
             self.client = OpenAI(base_url=base_url, api_key=api_key)

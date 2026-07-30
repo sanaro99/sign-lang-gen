@@ -124,8 +124,6 @@ _CLASSIFIER_RE = re.compile(r'^(?:\(\w+\.?\))?(?:D|L|S|B|I|BP|P)CL\b')
 _HAND_PREFIX_RE = re.compile(r'^\((?:2h|1h|alt\.?)\)')
 # Spatial locus suffixes: :i, :j, :i/j, ... (spatial coreference set up in signing space).
 _LOCUS_SUFFIX_RE = re.compile(r':[a-z](?:/[a-z])*$')
-# Letter-by-letter fingerspelling: fs-J-O-H-N -> collapse to fs-JOHN.
-_FS_LETTERS_RE = re.compile(r'^fs-([A-Z](?:-[A-Z])+)$')
 
 
 def normalize_real_asl(gloss: str) -> str:
@@ -142,8 +140,9 @@ def normalize_real_asl(gloss: str) -> str:
       - drop tokens containing quoted material (gesture/prosody: `5"pause"`, `"what"`)
       - strip handedness prefixes `(2h)`/`(1h)`/`(alt.)` — paper drops these markers
       - strip spatial locus suffixes `:i`, `:j`, `:i/j` (keep the sign, drop the locus)
-      - unify name/loan/fingerspelling prefixes: `ns-X`, `#X`, `fs-X-Y-Z` -> `fs-XYZ` form,
-        so a correctly chosen name counts regardless of which spelling convention was used
+      - unify name/loan/fingerspelling prefixes: `ns-X`, `#X`, `fs-X-Y-Z`, and any combination
+        of these (`ns-fs-X`, `ns-#X`, ...) -> a single `fs-XYZ` form, so a correctly chosen name
+        counts regardless of which spelling convention -- or stack of conventions -- was used
       - strip trailing `+` (repetition/compound continuation) — paper drops repetition marks
 
     This is deliberately lossy. Report it ALONGSIDE raw BLEU, never instead of it, and never
@@ -158,13 +157,19 @@ def normalize_real_asl(gloss: str) -> str:
         t = _HAND_PREFIX_RE.sub("", tok)
         t = _LOCUS_SUFFIX_RE.sub("", t)
         t = t.rstrip("+")
+        # Strip each naming marker in turn (a token can stack them, e.g. `ns-fs-MAC`, `ns-#RIT`)
+        # rather than branching on only the outermost one -- the old elif-chain left inner
+        # markers (and a doubled "fs-fs-" prefix) in place, silently under-crediting hypotheses
+        # that used a plainer form of a name the reference happened to double-mark.
+        named = False
         if t.startswith("ns-"):
-            t = "fs-" + t[3:]
-        elif t.startswith("#") and len(t) > 1:
-            t = "fs-" + t.lstrip("#")
-        m = _FS_LETTERS_RE.match(t)
-        if m:
-            t = "fs-" + m.group(1).replace("-", "")
+            t, named = t[3:], True
+        if t.startswith("#"):
+            t, named = t.lstrip("#"), True
+        if t.startswith("fs-"):
+            t, named = t[3:], True
+        if named and t:
+            t = "fs-" + t.replace("-", "")
         if t:
             out.append(t)
     return " ".join(out)

@@ -103,4 +103,11 @@ overt negative signs (NOT, NONE, NEVER) — not sentiment.
 
 ## Adjudicated edge-case decisions (append here, dated)
 
-*(none yet)*
+- **2026-07-29** — `negation` on corpus tokenization artifacts (glued/OCR-dropped spaces, e.g.
+  source `"noterror agreementrespects grassroots freedoms ."`): decided **0**. Do not reconstruct
+  intended word boundaries and then apply the label rules to the reconstruction; judge the text
+  as it literally appears. A garbled token like "noterror" is not itself a "no + noun"
+  construction on the page, even if a plausible de-globbing would produce one. (100-sentence pilot
+  batch reached κ=1.000 on all four labels with zero disagreements; scaling to 369 sentences
+  surfaced this single disagreement — annotator 2 flagged 5 further glued-word artifacts in the
+  same sheet, so this ruling generalizes to those too.)

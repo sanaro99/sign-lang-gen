@@ -10,6 +10,8 @@ import json
 import subprocess
 from datetime import datetime, timezone
 
+from openai import BadRequestError
+
 from aslgloss.baseline import GlossGenerator, NMMClassifier, build_gloss_vocab, load_gloss_dictionary
 from aslgloss.config import RESULTS, ExperimentConfig
 from aslgloss.context import ParagraphContextBuffer
@@ -131,10 +133,25 @@ def main():
     budget_stopped = None
 
     rows, prior_glosses = [], {}
+    content_filter_skipped = 0
+    priced = False
     for i, ex in enumerate(test, 1):
-        g = generator.generate(ex, prior_glosses=prior_glosses)
-        prior_glosses[(ex.doc_id, ex.sent_idx)] = g.gloss
-        markers = nmm.classify(ex.text) if nmm is not None else {"_cost_usd": 0.0}
+        try:
+            g = generator.generate(ex, prior_glosses=prior_glosses)
+            prior_glosses[(ex.doc_id, ex.sent_idx)] = g.gloss
+            markers = nmm.classify(ex.text) if nmm is not None else {"_cost_usd": 0.0}
+        except BadRequestError as e:
+            # Azure's content filter occasionally false-positives on ordinary conversational
+            # signed-narrative text (retrying identical input just reproduces the same block).
+            # Skip this one sentence and keep the run rather than losing every already-billed
+            # call that preceded it; the count is reported in the manifest, not silently dropped.
+            if "content_filter" in str(e):
+                content_filter_skipped += 1
+                print(f"  [{i}/{len(test)}] SKIPPED (content-filter false positive): "
+                      f"{ex.text[:70]!r}")
+                continue
+            raise
+
         rows.append({
             "source": ex.text,
             "reference": ex.gloss,
@@ -149,17 +166,20 @@ def main():
             "error_tags": tag_errors(ex.text, g.gloss, ex.gloss, g.context_used, g.oov),
         })
 
-        # Price the whole run off the first item before committing to the rest.
-        if i == 1:
-            budget.add(rows[0]["cost_usd"])
-            projected = budget.project(len(test) - 1)
+        # Price the whole run off the first SUCCESSFUL item before committing to the rest
+        # (a content-filter skip can push this past i == 1).
+        if not priced:
+            priced = True
+            budget.add(rows[-1]["cost_usd"])
+            remaining = len(test) - i
+            projected = budget.project(remaining)
             print(f"  1 sentence cost ${budget.spent_usd:.4f} -> projected "
                   f"${projected:.2f} for {len(test)} (cap ${args.max_cost_usd:.2f})")
             if args.dry_run:
                 print("  --dry-run: stopping before the remaining sentences.")
                 budget_stopped = "dry_run"
                 break
-            if (warning := budget.check_projection(len(test) - 1)):
+            if (warning := budget.check_projection(remaining)):
                 print(f"  ABORT: {warning}")
                 budget_stopped = "projection_over_cap"
                 break
@@ -190,6 +210,7 @@ def main():
         # run's scores against a complete one.
         "budget_stopped": budget_stopped,
         "max_cost_usd": args.max_cost_usd,
+        "content_filter_skipped": content_filter_skipped,
         "n": len(rows),
         "total_cost_usd": sum(r["cost_usd"] for r in rows),
         "total_prompt_tokens": sum(r["prompt_tokens"] for r in rows),

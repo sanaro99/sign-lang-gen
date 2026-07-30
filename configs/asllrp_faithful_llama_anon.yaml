@@ -1,0 +1,35 @@
+# Same as asllrp_faithful_llama.yaml (k=50 retrieval, paper's minimal prompt, dictionary ON,
+# Llama-3.3-70B-Instruct, clean data) but actually matching the paper's k=50 method instead of
+# approximating it: turns on the two knobs that existed but were left at their False defaults in
+# every prior run (docs/decision_log.md 2026-07-30 "PRE-REGISTERED" entry):
+#   - retrieval.anonymize: true  -- paper's appendix: names->pronouns before embedding, the
+#     specific technique paired with k=50 in their reported BLEU-4≈0.279 result. Index is built
+#     into a DISTINCT file (example_pool.anon.faiss) so the un-anonymized index still exists.
+#   - shots_as_messages: true    -- paper's "multi-prompting" structure: examples delivered as
+#     assistant messages, not inlined into the user prompt. shot_batch_size=50 == k, so this is a
+#     single assistant message (batching across multiple messages was their workaround for
+#     ~1,474 examples, not needed at k=50) but it changes prompt STRUCTURE, not just count.
+#
+# PRE-REGISTERED comparison: vs. asllrp_faithful_llama (0.0750). Primary diagnostic: p1 (unigram
+# precision, was 40.7%) -- this is the number expected to move if retrieval/prompt-structure was
+# the bottleneck, not brevity.
+name: asllrp_faithful_llama_anon
+dataset: asllrp
+data_dir: data/processed/asllrp
+n_examples: 220
+constrain_vocab: true
+gloss_dictionary: data/processed/asllrp/gloss_dictionary.json
+gloss_prompt: data/paper_src/prompts/gloss_faithful.md
+nmm_prompt: baseline_nmm.md
+shots_as_messages: true
+shot_batch_size: 50
+llm: {provider: azure_foundry, model: llama-3-3-70b-instruct, temperature: 0.0, seed: 7}
+retrieval:
+  enabled: true
+  embedding_model: sentence-transformers/all-MiniLM-L6-v2
+  anonymize: true
+  k: 50
+  index_path: data/processed/asllrp/example_pool.anon.faiss
+  pool_path: data/processed/asllrp/example_pool.jsonl
+  order: similarity_desc
+context: {enabled: false}

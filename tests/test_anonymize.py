@@ -30,3 +30,15 @@ def test_punctuation_preserved_around_replacement():
 def test_lowercase_text_untouched():
     s = "the students study at a college in general."
     assert anonymize_text(s) == s
+
+
+def test_comma_capitalized_pronouns_not_treated_as_names():
+    # Regression (2026-07-30): comma-spliced sentences ("...noises, This needs to be improved.")
+    # were treating post-comma "This"/"It"/"The"/"So" as names -> "they", since a comma isn't a
+    # sentence boundary. Audited on the ASLLRP pool: 6.7% of all replacements were this class.
+    assert anonymize_text("Noises happen, This needs improvement.") == \
+        "Noises happen, This needs improvement."
+    assert anonymize_text("It was loud, It is very powerful.") == \
+        "It was loud, It is very powerful."
+    assert anonymize_text("She proctored, The proctor left.") == \
+        "She proctored, The proctor left."

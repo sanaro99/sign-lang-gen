@@ -1,0 +1,26 @@
+# CLOSEST APPROACH TO THE PAPER'S BEST-REPORTED CONFIGURATION, on a NON-REASONING model.
+# Same three changes as asllrp_faithful_az.yaml (k=50 retrieval, paper's minimal prompt,
+# dictionary ON) but on Llama-3.3-70B-Instruct via the azure_foundry provider instead of the
+# reasoning model gpt-5-mini -- deterministic (temperature=0 actually applies), and a much
+# stronger model than any local option tried so far. Run against the --faithful-clean-corrected
+# ASLLRP data (docs/decision_log.md 2026-07-30).
+#
+# Still NOT faithful in: model (not gpt-4o -- undeployable everywhere we have credits for), the
+# paper's exact 80/20 split, and their embedding model.
+name: asllrp_faithful_llama
+dataset: asllrp
+data_dir: data/processed/asllrp
+n_examples: 220
+constrain_vocab: true
+gloss_dictionary: data/processed/asllrp/gloss_dictionary.json
+gloss_prompt: data/paper_src/prompts/gloss_faithful.md
+nmm_prompt: baseline_nmm.md
+llm: {provider: azure_foundry, model: llama-3-3-70b-instruct, temperature: 0.0, seed: 7}
+retrieval:
+  enabled: true
+  embedding_model: sentence-transformers/all-MiniLM-L6-v2
+  k: 50
+  index_path: data/processed/asllrp/example_pool.faiss
+  pool_path: data/processed/asllrp/example_pool.jsonl
+  order: similarity_desc
+context: {enabled: false}
