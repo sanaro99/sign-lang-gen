@@ -25,7 +25,7 @@ A structured account of **what transfers and what does not**:
 |---|---|---|
 | Retrieval infrastructure (embed/index/top-k) | Likely yes — language-agnostic | Build an ISL example pool; show retrieval returns plausible neighbors |
 | Paragraph context buffer | Likely yes — the mechanism is prompt-side | Show it assembles correctly on ISL passages |
-| Prompt scaffold | Partially — grammar rules must be **rewritten**, not translated | ISL is SOV, question words go final. `prompts/isl_gloss.md` states these as PROVISIONAL |
+| Prompt scaffold | Partially — grammar rules must be **rewritten**, not translated | ISL is SOV; wh-questions use a general question sign (G-WH) + furrowed-brow non-manual and may be initial OR final — **not** simply "wh goes final" (corrected 2026-07-20 per Aboh/Pfau/Zeshan; see `docs/isl_research_brief.md` §2, §5). `prompts/isl_gloss.md` states these as PROVISIONAL |
 | NMM detection (mechanism) | Likely yes — the four labels are properties of the **English input**, not of the gloss, so the classifier and the annotation rubric port over unchanged | Run the existing classifier on ISL-paired English sentences |
 | NMM label set (the four categories) | **Unknown** — do not assume | ASL and ISL both mark polar questions and negation non-manually, but the inventory and its realisation differ. Whether *these four* are the right categories for ISL is an ISL-linguistics question requiring ISL-fluent review — not something we can settle from the English side |
 | Gloss conventions | **No** — none established for ISL | This is the honest finding |

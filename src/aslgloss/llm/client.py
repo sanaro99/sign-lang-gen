@@ -117,7 +117,8 @@ class LLMResponse:
 class LLMClient:
     def __init__(self, provider: str = "openai", model: str = "gpt-4o-2024-05-13",
                  temperature: float = 0.0, max_tokens: int = 512, seed: int | None = 7,
-                 max_rpm: float | None = None, reasoning_effort: str | None = "minimal"):
+                 max_rpm: float | None = None, reasoning_effort: str | None = "minimal",
+                 num_ctx: int | None = None):
         """Build a client for one model.
 
         `provider` is a key of PROVIDERS: openai | mistral | nvidia | deepseek | azure |
@@ -135,6 +136,20 @@ class LLMClient:
 
         `reasoning_effort` applies only to reasoning models (see `is_reasoning_model`); it is
         dropped for classic models, which reject it.
+
+        `num_ctx`: a self-hosted backend's RUNTIME context window can default to far less than
+        the model architecture supports (verified live: Ollama defaults to ~2048 tokens even
+        though gemma3:4b supports 131072 — a large multi-prompting run, gap G4's ~1,432 shots,
+        silently truncates to a couple thousand tokens and the model loses everything before the
+        cutoff). Sent via `extra_body={"options": {"num_ctx": ...}}`, the OpenAI SDK's escape
+        hatch for provider-specific fields, gated on `spec.local` (see `complete_messages`) for
+        backends (e.g. vLLM) whose OpenAI-compat layer honors it. **Ollama's `/v1` compat
+        endpoint silently DROPS this field** (verified: same payload sent to its native
+        `/api/chat` endpoint respects `num_ctx`; sent to `/v1/chat/completions` it does not,
+        confirmed via a canary-recall test at both endpoints) — for Ollama, set the server-wide
+        default instead: `OLLAMA_CONTEXT_LENGTH=<n> ollama serve`. Still sent (harmless no-op
+        against Ollama) so any other compliant local backend benefits without a code change.
+        Ignored for hosted providers (context is sized from the model, not a request option).
         """
         from openai import AzureOpenAI, OpenAI
 
@@ -145,6 +160,7 @@ class LLMClient:
         spec = PROVIDERS[provider]
         self.provider, self.spec = provider, spec
         self.model, self.temperature, self.max_tokens, self.seed = model, temperature, max_tokens, seed
+        self.num_ctx = num_ctx
         self.reasoning = is_reasoning_model(model)
         self.reasoning_effort = reasoning_effort
         if self.reasoning and temperature not in (None, 1.0):
@@ -242,11 +258,13 @@ class LLMClient:
         # we get the gloss back. Hosted providers (openai/mistral/nvidia/deepseek) reject or ignore
         # this parameter, so it is gated on spec.local rather than sent everywhere.
         extra = {"reasoning_effort": "none"} if self.spec.local else {}
+        extra_body = {"options": {"num_ctx": self.num_ctx}} if (self.spec.local and self.num_ctx) else {}
         t0 = time.perf_counter()
         r = self.client.chat.completions.create(
             model=self.model,
             messages=messages,
             seed=self.seed,
+            extra_body=extra_body,
             **self._request_params(),
             **extra,
         )

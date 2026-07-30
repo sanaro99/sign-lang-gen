@@ -53,6 +53,10 @@ class LLMConfig:
     seed: int | None = 7
     reasoning_effort: str | None = "minimal"  # reasoning models only; "minimal" => 0 reasoning
                                               # tokens, which cuts billed output and variance
+    # Ollama (provider="open") only: its RUNTIME context window defaults to ~2048 tokens
+    # regardless of model capability, silently truncating large prompts (gap G4 multi-prompting
+    # needs tens of thousands). None = Ollama's own default; set explicitly for large-shot runs.
+    num_ctx: int | None = None
 
 
 @dataclass
@@ -70,6 +74,10 @@ class ExperimentConfig:
     constrain_vocab: bool = True       # flag OOV output against the pool's gloss vocabulary
     gloss_dictionary: str | None = None  # path to gloss_dictionary.json -> inject per-sentence
                                          # word->gloss prompt hints (paper's "limited vocab" condition)
+    # When set, constrain_vocab reads THIS dictionary JSON's vocab list (real Sign Bank once
+    # built — gap G5) instead of approximating vocab from the example pool. None = old pool
+    # behavior, unchanged for every existing config (esp. aslg_pc12, which has no Sign Bank).
+    vocab_dictionary_path: str | None = None
     gloss_prompt: str = "baseline_gloss.md"
     nmm_prompt: str = "baseline_nmm.md"
     llm: LLMConfig = field(default_factory=LLMConfig)

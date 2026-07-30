@@ -3,8 +3,11 @@
 # repeated ASSISTANT messages ("multi-prompting", recovered in Phase A0). This config reproduces
 # that STRUCTURE on NCSLGR: the full pool (~1,432 pairs) as static shots, batched into assistant
 # messages. Compare against the 8-shot static baseline AND rag conditions so RAG is no longer
-# flattered by a weak comparator. WARNING: very large prompts — slow/expensive; small local
-# models may truncate context. Record context-window limits in the decision log alongside results.
+# flattered by a weak comparator. WARNING: very large prompts (~8-30k+ tokens depending on n).
+# If running locally via Ollama, start it with a large context window FIRST —
+# `OLLAMA_CONTEXT_LENGTH=32768 ollama serve` — its default (~2048) silently truncates the prompt
+# and the model loses everything before the cutoff (verified live; see llm/client.py docstring).
+# The llm.num_ctx field below is sent but Ollama's /v1 endpoint ignores it; harmless elsewhere.
 name: ncslgr_baseline_multiprompt
 dataset: ncslgr
 data_dir: data/processed/ncslgr
@@ -13,7 +16,8 @@ n_examples: 50
 static_shots: 1432        # full NCSLGR pool -> the paper-style "all examples" baseline
 shots_as_messages: true   # paper's multi-prompting structure (repeated assistant messages)
 shot_batch_size: 200
-constrain_vocab: false    # no Sign Bank dictionary yet (gap G5)
+constrain_vocab: true     # real Sign Bank dictionary, merged w/ pool (gap G5, closed 2026-07-29)
+vocab_dictionary_path: data/processed/ncslgr/gloss_dictionary_merged.json
 gloss_prompt: asllrp_gloss.md
 nmm_prompt: baseline_nmm.md
 

@@ -1,0 +1,29 @@
+# Plain static-8-shot baseline on NCSLGR (real ASL) — the weak comparator in open question #1
+# (baseline fairness). Same model/prompt/seed as ncslgr_rag / ncslgr_rag_anon /
+# ncslgr_baseline_multiprompt so all four isolate exactly one variable each:
+#   ncslgr_baseline            -> static 8 shots               (this file)
+#   ncslgr_rag                 -> retrieved 8 shots             (isolates retrieval)
+#   ncslgr_rag_anon            -> retrieved 8 shots, anonymized (isolates anonymization)
+#   ncslgr_baseline_multiprompt -> full pool, multi-prompting    (the paper-faithful baseline)
+name: ncslgr_baseline
+dataset: ncslgr
+data_dir: data/processed/ncslgr
+split: test
+n_examples: 50
+static_shots: 8
+constrain_vocab: true
+vocab_dictionary_path: data/processed/ncslgr/gloss_dictionary_merged.json
+gloss_prompt: asllrp_gloss.md
+nmm_prompt: baseline_nmm.md
+
+llm:
+  provider: openai
+  model: gpt-4o-2024-05-13
+  temperature: 0.0
+  seed: 7
+
+retrieval:
+  enabled: false
+
+context:
+  enabled: false
