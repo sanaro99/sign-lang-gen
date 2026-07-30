@@ -23,6 +23,9 @@ results/*/
 results/**/raw/
 results/**/*.jsonl
 
+# macOS
+.DS_Store
+
 # Python
 __pycache__/
 *.py[cod]
@@ -35,3 +38,7 @@ venv/
 # Local scratch / rendered artifacts (not source)
 PROGRESS.html
 scratch_baseline.log
+
+# Non-redistributable data bundle (ASLLRP/Sign Bank/ASL Citizen — see its README)
+/sign_language_gen_data_export/
+/sign_language_gen_data_export.zip

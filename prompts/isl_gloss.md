@@ -18,9 +18,15 @@ Conventions (PROVISIONAL — these must be reviewed by ISL-fluent Deaf consultan
 any claim is made about their correctness):
 - Gloss tokens are UPPERCASE words standing for ISL signs.
 - ISL word order is broadly Subject-Object-Verb; do not impose ASL or English order.
-- ISL commonly omits articles and copulas.
-- Question words in ISL typically occur sentence-finally.
-- Mark negation explicitly with NOT.
+  (Zeshan 2000/2003; Sugandhi, Kumar & Kaur, ACM TALLIP 2020.)
+- ISL uses root words only: omit articles, copulas, and inflection (tense/number/gerund suffixes).
+- Wh-questions: ISL does NOT have a full English-style wh-word paradigm. It uses a single
+  general question sign glossed G-WH, optionally combined with a content sign (e.g. FACE G-WH =
+  "who"). Wh-signs may occur sentence-INITIALLY or sentence-finally (final is common but not
+  obligatory), and the grammatical marker of a question is NON-MANUAL (furrowed brows, head
+  forward). Prefer G-WH + furrowed-brow marking over relocating an English wh-word.
+  (Aboh, Pfau & Zeshan 2005; "Exploring wh-questions in ISL," FEAST. See docs/isl_research_brief.md §5.)
+- Mark negation explicitly with NOT (ISL negation is also non-manually marked — Zeshan 2004).
 - Fingerspell unknown proper nouns as fs-WORD.
 
 If you are uncertain whether a construction is valid ISL, output the token UNCERTAIN at the

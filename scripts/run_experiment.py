@@ -10,7 +10,7 @@ import json
 import subprocess
 from datetime import datetime, timezone
 
-from aslgloss.baseline import GlossGenerator, NMMClassifier, build_gloss_vocab
+from aslgloss.baseline import GlossGenerator, NMMClassifier, build_gloss_vocab, load_dictionary_vocab
 from aslgloss.config import RESULTS, ExperimentConfig
 from aslgloss.context import ParagraphContextBuffer
 from aslgloss.data import build_paragraphs, load_example_pool
@@ -39,6 +39,11 @@ def main():
     # Optional overrides (do not mutate the tracked YAML): run cheaply/locally without editing configs.
     ap.add_argument("--provider", help="override llm.provider (e.g. 'open' for a local Ollama model)")
     ap.add_argument("--model", help="override llm.model (e.g. 'gemma3:4b')")
+    ap.add_argument("--num-ctx", type=int,
+                    help="override llm.num_ctx (context window, for OpenAI-compat backends "
+                         "that honor it, e.g. vLLM). Ollama's /v1 endpoint IGNORES this field — "
+                         "for Ollama, set OLLAMA_CONTEXT_LENGTH=<n> when starting `ollama serve` "
+                         "instead; see llm/client.py docstring)")
     ap.add_argument("--n-examples", type=int, help="override n_examples (smaller = faster/cheaper)")
     ap.add_argument("--no-nmm", action="store_true",
                     help="skip the NMM classifier call (halves LLM calls; NMM is not scored without "
@@ -50,6 +55,8 @@ def main():
         cfg.llm.provider = args.provider
     if args.model:
         cfg.llm.model = args.model
+    if args.num_ctx:
+        cfg.llm.num_ctx = args.num_ctx
     if args.n_examples is not None:
         cfg.n_examples = args.n_examples
     run_id = f"{cfg.name}_{datetime.now(timezone.utc):%Y%m%dT%H%M%SZ}"
@@ -62,7 +69,12 @@ def main():
         test = test[: cfg.n_examples]
 
     paragraphs = build_paragraphs(test, size=5)  # assigns doc_id / sent_idx in place
-    vocab = build_gloss_vocab(pool) if cfg.constrain_vocab else None
+    if not cfg.constrain_vocab:
+        vocab = None
+    elif cfg.vocab_dictionary_path:
+        vocab = load_dictionary_vocab(cfg.vocab_dictionary_path)
+    else:
+        vocab = build_gloss_vocab(pool)
 
     llm = LLMClient(**dataclasses.asdict(cfg.llm))
 
