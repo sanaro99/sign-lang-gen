@@ -322,14 +322,37 @@ average is worse only because it cannot detect conditionals at all and takes a s
 there. So the honest reading is not "our detector is better." It is "our detector covers one more
 case." A single missing feature, not a difference in quality.
 
-**The prototype's output is arguably more ASL-like than ours — and would score worse for it.**
-It averages 6.1 tokens per sentence against the reference's 11.5. It fronts the topic, drops
-function words, and restructures. Ours averages 11.7 tokens and tracks English word order closely.
-Real ASL is closer to the former. But ASLG-PC12's references are rule-generated from English, so
-they reward the latter, and BLEU would punish the prototype for doing the more linguistically
-faithful thing. This is the single clearest illustration of why no BLEU number for the prototype
-appears in this document, and it is worth carrying into the final report as a limitation of the
-benchmark itself, not of either system.
+**The prototype restructures and compresses; ours tracks English closely. Neither is obviously
+"better ASL", and we are not equipped to say which is.** The prototype averages 6.1 tokens per
+sentence against the reference's 11.5; ours averages 11.7 and follows English word order almost
+verbatim. The prototype fronts topics and drops function words, which is the direction real ASL
+goes. But its compression *scales with input length* — 63% of the reference's length on short
+sentences, 50% on medium, 41% on long — and that is too steep to be function words alone, which
+are a roughly fixed share of any English sentence. Its 12-token cap is not the cause: only 1.4% of
+its outputs reach it. It is choosing to compress.
+
+Inspection of individual outputs shows this costs propositional content, not just grammar. For
+"as an agricultural policymaker, I first learned that these negotiations had begun when I opened
+the newspapers", it emits `NEGOTIATIONS NEWSPAPER ME AGRICULTURE POLICYMAKER FIRST LEARN BEGIN` —
+the "when I opened the newspapers" relation is gone, and `NEWSPAPER` survives as a bare topic with
+no link to the learning event. That is omission, not restructuring.
+
+This is consistent with what the prototype was built for. It was a live interpreting system driving
+an avatar over streaming video, and its prompt frames the model as an *interpreter*. Human
+interpreters working live do compress and omit to keep pace. That is a defensible design for that
+job and a poor one for sentence-level translation, which is the task being measured here.
+
+**What this does license, and it is the important part:** ASLG-PC12's references are rule-generated
+from POS-tagged English, so they sit close to English word order and length. Any system that
+restructures away from English is penalised by BLEU on this benchmark *regardless of whether the
+restructuring was good or bad* — the metric cannot tell the two apart. Our own conditions score
+well here partly because they stay near English. That is a limitation of the benchmark, it
+qualifies every ASLG-PC12 number in this project including the retrieval result, and it belongs in
+the final report's threats to validity. It is also the clearest illustration of why no BLEU figure
+for the prototype appears in this document.
+
+What would settle the question of which output is actually better ASL is review by a fluent signer.
+We have not done that, and no number here substitutes for it.
 
 **Its output parsed cleanly on all 369 sentences.** The failure mode we instrumented for and
 warned about never occurred. The contamination guard came back empty, so this comparison shows the
