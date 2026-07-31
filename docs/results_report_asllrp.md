@@ -1,5 +1,12 @@
 # Results Report — ASLLRP Four-Condition Pilot (Module 1: English → ASL gloss)
 
+> **⚠️ 2026-07-31 correction pointer:** The framing below ("far below the paper's target for
+> reasons we can name") is now known to be incomplete. `docs/reproduction_gap_analysis.md` shows
+> the true text-only ceiling on this data is ~0.43 (not ~0.05), most of our loss is ASLLRP
+> citation-*form* mismatch on concepts we already got right (fixable), and the paper's likely
+> easier (random, not document-level) split is a probable — though not yet fully confirmed —
+> contributor to the gap to 0.276. Read that document before citing verdicts from this one.
+
 **Date:** 2026-07-17
 **Model:** `gemma4:latest` (local, via Ollama) — *not* the paper's gpt-4o
 **Data:** ASLLRP DAI 2 continuous-signing corpus, 51 of ~84 collections
