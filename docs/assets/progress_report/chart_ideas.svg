@@ -1,0 +1,30 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="640" height="360" viewBox="0 0 640 360" font-family="Georgia, 'Times New Roman', serif">
+<rect x="0" y="0" width="640" height="360" fill="white"/>
+<text x="320.0" y="28" text-anchor="middle" font-size="18" fill="#1a1a1a">Translation score by test setup (public dataset)</text>
+<line x1="60" y1="290" x2="600" y2="290" stroke="#333" stroke-width="1.5"/>
+<line x1="60" y1="290.0" x2="600" y2="290.0" stroke="#e0e0e0" stroke-width="1"/>
+<text x="50" y="294.0" text-anchor="end" font-size="12" fill="#555">0.00</text>
+<line x1="60" y1="230.0" x2="600" y2="230.0" stroke="#e0e0e0" stroke-width="1"/>
+<text x="50" y="234.0" text-anchor="end" font-size="12" fill="#555">0.20</text>
+<line x1="60" y1="170.0" x2="600" y2="170.0" stroke="#e0e0e0" stroke-width="1"/>
+<text x="50" y="174.0" text-anchor="end" font-size="12" fill="#555">0.40</text>
+<line x1="60" y1="110.0" x2="600" y2="110.0" stroke="#e0e0e0" stroke-width="1"/>
+<text x="50" y="114.0" text-anchor="end" font-size="12" fill="#555">0.60</text>
+<line x1="60" y1="50.0" x2="600" y2="50.0" stroke="#e0e0e0" stroke-width="1"/>
+<text x="50" y="54.0" text-anchor="end" font-size="12" fill="#555">0.80</text>
+<rect x="60.0" y="125.0" width="112.5" height="165.0" fill="#8fa8c9" rx="3"/>
+<text x="116.2" y="117.0" text-anchor="middle" font-size="14" fill="#1a1a1a" font-weight="bold">0.55</text>
+<text x="116.2" y="310" text-anchor="middle" font-size="13" fill="#333">Plain baseline</text>
+<rect x="202.5" y="86.0" width="112.5" height="204.0" fill="#2f6fb0" rx="3"/>
+<text x="258.8" y="78.0" text-anchor="middle" font-size="14" fill="#1a1a1a" font-weight="bold">0.68</text>
+<text x="258.8" y="310" text-anchor="middle" font-size="13" fill="#333">+ Retrieval</text>
+<text x="258.8" y="344" text-anchor="middle" font-size="11" fill="#777" font-style="italic">our idea 1 -- clear win</text>
+<rect x="345.0" y="125.0" width="112.5" height="165.0" fill="#8fa8c9" rx="3"/>
+<text x="401.2" y="117.0" text-anchor="middle" font-size="14" fill="#1a1a1a" font-weight="bold">0.55</text>
+<text x="401.2" y="310" text-anchor="middle" font-size="13" fill="#333">+ Context</text>
+<text x="401.2" y="344" text-anchor="middle" font-size="11" fill="#777" font-style="italic">our idea 2 -- no change</text>
+<rect x="487.5" y="92.0" width="112.5" height="198.0" fill="#5f8fc0" rx="3"/>
+<text x="543.8" y="84.0" text-anchor="middle" font-size="14" fill="#1a1a1a" font-weight="bold">0.66</text>
+<text x="543.8" y="310" text-anchor="middle" font-size="13" fill="#333">+ Both</text>
+<text x="543.8" y="344" text-anchor="middle" font-size="11" fill="#777" font-style="italic">less than retrieval alone</text>
+</svg>
