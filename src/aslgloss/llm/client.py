@@ -256,8 +256,11 @@ class LLMClient:
         # Local "thinking" models (e.g. gemma4 via Ollama) route their output to a reasoning channel
         # by default, leaving OpenAI-compat `content` empty. Disable it for self-hosted endpoints so
         # we get the gloss back. Hosted providers (openai/mistral/nvidia/deepseek) reject or ignore
-        # this parameter, so it is gated on spec.local rather than sent everywhere.
-        extra = {"reasoning_effort": "none"} if self.spec.local else {}
+        # this parameter, so it is gated on spec.local rather than sent everywhere. Gated ALSO on
+        # `not self.reasoning`: a local reasoning model (e.g. gpt-oss served via Ollama) already gets
+        # reasoning_effort from _request_params(), and duplicating the kwarg here is a TypeError
+        # ("got multiple values for keyword argument"), not a silent override.
+        extra = {"reasoning_effort": "none"} if (self.spec.local and not self.reasoning) else {}
         extra_body = {"options": {"num_ctx": self.num_ctx}} if (self.spec.local and self.num_ctx) else {}
         t0 = time.perf_counter()
         r = self.client.chat.completions.create(

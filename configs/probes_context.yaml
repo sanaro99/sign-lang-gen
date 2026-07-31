@@ -4,7 +4,6 @@
 name: probes_context
 dataset: aslg_pc12
 data_dir: data/processed/probes
-split: test
 n_examples: null
 static_shots: 8
 constrain_vocab: false

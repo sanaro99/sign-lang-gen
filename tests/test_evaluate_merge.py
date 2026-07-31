@@ -15,8 +15,8 @@ from pathlib import Path
 REPO_ROOT = Path(__file__).resolve().parents[1]
 
 
-def _write_fake_run(results_dir: Path, condition: str, bleu_hint: str) -> None:
-    run_dir = results_dir / condition
+def _write_fake_run(results_dir: Path, condition: str, bleu_hint: str, dir_name: str | None = None) -> None:
+    run_dir = results_dir / (dir_name or condition)
     run_dir.mkdir(parents=True)
     manifest = {
         "config": {"name": condition, "dataset": "aslg_pc12", "llm": {"model": "test-model"}},
@@ -80,3 +80,29 @@ def test_no_merge_flag_drops_untouched_conditions(tmp_path):
 
     rows = {r["condition"]: r for r in csv.DictReader(out_csv.open())}
     assert set(rows) == {"cond_fresh"}   # cond_old intentionally NOT carried forward
+
+
+def test_reruns_of_the_same_condition_collapse_to_the_latest_row(tmp_path):
+    """Regression (PR #4 review): two raw run directories with different timestamps but the SAME
+    config.name (a condition rerun after a fix) both landed as separate rows in one fresh scan.
+    _significance_cols then grouped them into the same (dataset, model) family, picked one as
+    "the" baseline, and scored the OTHER rerun of the identical condition against it -- a
+    self-vs-self entry (delta=0.0, p=1.0) that reads like a real ablation result. Only the
+    chronologically later run (by directory-name timestamp) should survive into the summary."""
+    results_dir = tmp_path / "results"
+    results_dir.mkdir()
+    out_csv = tmp_path / "summary.csv"
+
+    _write_fake_run(results_dir, "cond_x", bleu_hint="OLD", dir_name="cond_x_20260101T000000Z")
+    _write_fake_run(results_dir, "cond_x", bleu_hint="NEW", dir_name="cond_x_20260201T000000Z")
+
+    result = subprocess.run(
+        [sys.executable, "scripts/evaluate.py",
+         "--results-dir", str(results_dir), "--out", str(out_csv), "--no-merge"],
+        cwd=REPO_ROOT, check=True, capture_output=True, text=True,
+    )
+
+    rows = list(csv.DictReader(out_csv.open()))
+    assert len(rows) == 1
+    assert rows[0]["condition"] == "cond_x"
+    assert "superseded: cond_x_20260101T000000Z -> cond_x_20260201T000000Z" in result.stdout

@@ -100,3 +100,31 @@ def test_local_model_without_pricing_does_not_warn(captured, monkeypatch, recwar
     """Self-hosted runs genuinely cost nothing; no warning should fire."""
     C.LLMClient(provider="open", model="gemma4:latest")
     assert not [w for w in recwarn if "PRICING" in str(w.message)]
+
+
+def test_local_reasoning_model_does_not_double_pass_reasoning_effort(monkeypatch):
+    """Regression: a reasoning model (e.g. gpt-oss) served locally via provider='open' hit
+    `f() got multiple values for keyword argument 'reasoning_effort'` -- _request_params() already
+    sets it for reasoning models, and complete_messages' `extra` (gated only on spec.local) set it
+    again, so the two **-unpacks collided. Fixed by also gating `extra` on `not self.reasoning`."""
+    import openai
+
+    class FakeCompletions:
+        def create(self, **kw):
+            captured_kwargs.update(kw)
+
+            class R:
+                choices = [type("C", (), {"message": type("M", (), {"content": "ok"})()})]
+                usage = type("U", (), {"prompt_tokens": 1, "completion_tokens": 1})
+
+            return R()
+
+    class FakeClient:
+        chat = type("Chat", (), {"completions": FakeCompletions()})()
+
+    captured_kwargs: dict = {}
+    monkeypatch.setattr(openai, "OpenAI", lambda **kw: FakeClient())
+    monkeypatch.setenv("OPEN_MODEL_BASE_URL", "http://localhost:9999/v1")
+    llm = C.LLMClient(provider="open", model="gpt-oss:20b", reasoning_effort="none")
+    llm.complete("sys", "user")  # must not raise TypeError
+    assert captured_kwargs["reasoning_effort"] == "none"

@@ -5,7 +5,6 @@
 name: probes_baseline
 dataset: aslg_pc12            # pool/prompt conventions used for shots; probes are plain English
 data_dir: data/processed/probes
-split: test
 n_examples: null              # all probe sentences (54 probes -> ~130 rows)
 static_shots: 8
 constrain_vocab: false        # probe targets are judged by coders, not vocab-flagged

@@ -8,7 +8,6 @@
 name: ncslgr_baseline
 dataset: ncslgr
 data_dir: data/processed/ncslgr
-split: test
 n_examples: 50
 static_shots: 8
 constrain_vocab: true

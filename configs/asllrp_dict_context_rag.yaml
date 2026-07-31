@@ -6,7 +6,7 @@ dataset: asllrp
 data_dir: data/processed/asllrp
 n_examples: 220
 constrain_vocab: true   # OOV flagging only (pool vocab); does not alter the prompt
-gloss_dictionary: data/processed/asllrp/gloss_dictionary.json
+gloss_dictionary: data/processed/asllrp/gloss_dictionary_merged.json
 gloss_prompt: asllrp_context_gloss.md
 nmm_prompt: baseline_nmm.md
 llm: {provider: open, model: gemma4:latest, temperature: 0.0, seed: 7}

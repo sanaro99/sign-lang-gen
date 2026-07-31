@@ -153,88 +153,117 @@ def main():
     rows, prior_glosses = [], {}
     content_filter_skipped = 0
     priced = False
-    for i, ex in enumerate(test, 1):
-        try:
-            g = generator.generate(ex, prior_glosses=prior_glosses)
+    crash_error = None
+    try:
+        for i, ex in enumerate(test, 1):
+            try:
+                g = generator.generate(ex, prior_glosses=prior_glosses)
+            except BadRequestError as e:
+                # Azure's content filter occasionally false-positives on ordinary conversational
+                # signed-narrative text (retrying identical input just reproduces the same block).
+                # Skip this one sentence and keep the run rather than losing every already-billed
+                # call that preceded it; the count is reported in the manifest, not silently dropped.
+                if "content_filter" in str(e):
+                    content_filter_skipped += 1
+                    print(f"  [{i}/{len(test)}] SKIPPED (content-filter false positive on gloss): "
+                          f"{ex.text[:70]!r}")
+                    continue
+                raise
             prior_glosses[(ex.doc_id, ex.sent_idx)] = g.gloss
-            markers = nmm.classify(ex.text) if nmm is not None else {"_cost_usd": 0.0}
-        except BadRequestError as e:
-            # Azure's content filter occasionally false-positives on ordinary conversational
-            # signed-narrative text (retrying identical input just reproduces the same block).
-            # Skip this one sentence and keep the run rather than losing every already-billed
-            # call that preceded it; the count is reported in the manifest, not silently dropped.
-            if "content_filter" in str(e):
-                content_filter_skipped += 1
-                print(f"  [{i}/{len(test)}] SKIPPED (content-filter false positive): "
-                      f"{ex.text[:70]!r}")
+
+            # Classification is a SEPARATE billed call from generation above; a content-filter hit
+            # here must not discard the gloss result that already succeeded and was already billed
+            # (was folded into the same except as generate(), so an NMM-side false positive threw
+            # away a good, paid-for row and its cost along with it -- silently under-reporting spend).
+            markers = {"_cost_usd": 0.0}
+            if nmm is not None:
+                try:
+                    markers = nmm.classify(ex.text)
+                except BadRequestError as e:
+                    if "content_filter" in str(e):
+                        content_filter_skipped += 1
+                        print(f"  [{i}/{len(test)}] NMM classification skipped (content-filter "
+                              f"false positive): {ex.text[:70]!r}")
+                    else:
+                        raise
+
+            rows.append({
+                "source": ex.text,
+                "reference": ex.gloss,
+                "hypothesis": g.gloss,
+                "nmm": {k: v for k, v in markers.items() if not k.startswith("_")},
+                "prompt_tokens": g.prompt_tokens,
+                "completion_tokens": g.completion_tokens,
+                "latency_s": g.latency_s,
+                "cost_usd": g.cost_usd + markers["_cost_usd"],
+                "n_shots": g.n_shots,
+                "oov": g.oov,
+                "error_tags": tag_errors(ex.text, g.gloss, ex.gloss, g.context_used, g.oov),
+            })
+
+            # Price the whole run off the first SUCCESSFUL item before committing to the rest
+            # (a content-filter skip can push this past i == 1).
+            if not priced:
+                priced = True
+                budget.add(rows[-1]["cost_usd"])
+                remaining = len(test) - i
+                projected = budget.project(remaining)
+                print(f"  1 sentence cost ${budget.spent_usd:.4f} -> projected "
+                      f"${projected:.2f} for {len(test)} (cap ${args.max_cost_usd:.2f})")
+                if args.dry_run:
+                    print("  --dry-run: stopping before the remaining sentences.")
+                    budget_stopped = "dry_run"
+                    break
+                if (warning := budget.check_projection(remaining)):
+                    print(f"  ABORT: {warning}")
+                    budget_stopped = "projection_over_cap"
+                    break
                 continue
-            raise
 
-        rows.append({
-            "source": ex.text,
-            "reference": ex.gloss,
-            "hypothesis": g.gloss,
-            "nmm": {k: v for k, v in markers.items() if not k.startswith("_")},
-            "prompt_tokens": g.prompt_tokens,
-            "completion_tokens": g.completion_tokens,
-            "latency_s": g.latency_s,
-            "cost_usd": g.cost_usd + markers["_cost_usd"],
-            "n_shots": g.n_shots,
-            "oov": g.oov,
-            "error_tags": tag_errors(ex.text, g.gloss, ex.gloss, g.context_used, g.oov),
-        })
-
-        # Price the whole run off the first SUCCESSFUL item before committing to the rest
-        # (a content-filter skip can push this past i == 1).
-        if not priced:
-            priced = True
-            budget.add(rows[-1]["cost_usd"])
-            remaining = len(test) - i
-            projected = budget.project(remaining)
-            print(f"  1 sentence cost ${budget.spent_usd:.4f} -> projected "
-                  f"${projected:.2f} for {len(test)} (cap ${args.max_cost_usd:.2f})")
-            if args.dry_run:
-                print("  --dry-run: stopping before the remaining sentences.")
-                budget_stopped = "dry_run"
+            try:
+                budget.add(rows[-1]["cost_usd"])
+            except BudgetExceeded as e:
+                print(f"  ABORT: {e}")
+                budget_stopped = "cap_exceeded"
                 break
-            if (warning := budget.check_projection(remaining)):
-                print(f"  ABORT: {warning}")
-                budget_stopped = "projection_over_cap"
-                break
-            continue
 
-        try:
-            budget.add(rows[-1]["cost_usd"])
-        except BudgetExceeded as e:
-            print(f"  ABORT: {e}")
-            budget_stopped = "cap_exceeded"
-            break
-
-        if i % 25 == 0:
-            print(f"  {i}/{len(test)}  running cost ${budget.spent_usd:.3f}")
-
-    (out_dir / "predictions.jsonl").write_text(
-        "\n".join(json.dumps(r) for r in rows)
-    )
-    manifest = {
-        "run_id": run_id,
-        "git_sha": _git_sha(),
-        "timestamp_utc": datetime.now(timezone.utc).isoformat(),
-        "config": dataclasses.asdict(cfg),
-        "gloss_prompt_hash": _prompt_hash(cfg.gloss_prompt),
-        "nmm_prompt_hash": _prompt_hash(cfg.nmm_prompt),
-        "nmm_skipped": nmm is None,
-        # Non-null means the run did NOT cover the full test set — never compare a stopped
-        # run's scores against a complete one.
-        "budget_stopped": budget_stopped,
-        "max_cost_usd": args.max_cost_usd,
-        "content_filter_skipped": content_filter_skipped,
-        "n": len(rows),
-        "total_cost_usd": sum(r["cost_usd"] for r in rows),
-        "total_prompt_tokens": sum(r["prompt_tokens"] for r in rows),
-    }
-    (out_dir / "manifest.json").write_text(json.dumps(manifest, indent=2))
-    print(f"\n{run_id}: {len(rows)} rows, ${manifest['total_cost_usd']:.3f} -> {out_dir}")
+            if i % 25 == 0:
+                print(f"  {i}/{len(test)}  running cost ${budget.spent_usd:.3f}")
+    except Exception as e:
+        # Any uncaught exception here (network timeout, a malformed LLM response, etc.) would
+        # otherwise propagate out of main() and lose every already-billed sentence in `rows`,
+        # since predictions.jsonl/manifest.json were only ever written after a clean loop exit --
+        # undercutting BudgetGuard's own "the run stops and keeps partial results" promise for
+        # every failure mode except BadRequestError. Persist what we have -- it is real, paid-for
+        # work -- then re-raise so the failure is still loud.
+        crash_error = f"{type(e).__name__}: {e}"
+        budget_stopped = budget_stopped or f"exception: {crash_error}"
+        raise
+    finally:
+        (out_dir / "predictions.jsonl").write_text(
+            "\n".join(json.dumps(r) for r in rows)
+        )
+        manifest = {
+            "run_id": run_id,
+            "git_sha": _git_sha(),
+            "timestamp_utc": datetime.now(timezone.utc).isoformat(),
+            "config": dataclasses.asdict(cfg),
+            "gloss_prompt_hash": _prompt_hash(cfg.gloss_prompt),
+            "nmm_prompt_hash": _prompt_hash(cfg.nmm_prompt),
+            "nmm_skipped": nmm is None,
+            # Non-null means the run did NOT cover the full test set — never compare a stopped
+            # run's scores against a complete one.
+            "budget_stopped": budget_stopped,
+            "crash_error": crash_error,
+            "max_cost_usd": args.max_cost_usd,
+            "content_filter_skipped": content_filter_skipped,
+            "n": len(rows),
+            "total_cost_usd": sum(r["cost_usd"] for r in rows),
+            "total_prompt_tokens": sum(r["prompt_tokens"] for r in rows),
+        }
+        (out_dir / "manifest.json").write_text(json.dumps(manifest, indent=2))
+        print(f"\n{run_id}: {len(rows)} rows, ${manifest['total_cost_usd']:.3f} -> {out_dir}"
+              + (f"  [CRASHED: {crash_error}]" if crash_error else ""))
 
 
 if __name__ == "__main__":

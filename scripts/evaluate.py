@@ -130,8 +130,24 @@ def main():
 
     gold = load_gold(args.nmm_gold) if Path(args.nmm_gold).exists() else None
 
-    rows, nmm_rows, run_preds = [], [], {}
+    # Raw run directories are gitignored and timestamped, so a condition legitimately gets rerun
+    # (a bug fix, a rerun after an outage) and multiple directories can share one `config.name`.
+    # A fresh scan that appended every directory as its own row put same-named reruns side by
+    # side in the same (dataset, model) group; `_significance_cols` then picked one as "the"
+    # baseline and scored the OTHER reruns of the identical condition against it, producing
+    # self-vs-self entries (delta=0.0, p=1.0) that read like real ablation results. Directory
+    # names sort chronologically (ISO8601 timestamp suffix), so the fix is to keep only the
+    # latest run per condition name; older ones stay on disk for audit but don't reach the table.
+    latest_by_condition: dict[str, Path] = {}
     for run in sorted(Path(args.results_dir).glob("*/manifest.json")):
+        name = json.loads(run.read_text())["config"]["name"]
+        if name in latest_by_condition:
+            print(f"  superseded: {latest_by_condition[name].parent.name} -> "
+                  f"{run.parent.name} (same condition {name!r}, keeping the later run)")
+        latest_by_condition[name] = run
+
+    rows, nmm_rows, run_preds = [], [], {}
+    for run in sorted(latest_by_condition.values()):
         manifest = json.loads(run.read_text())
         # A budget-stopped run (--dry-run, or a cap hit mid-loop) covers only part of the test
         # set. Its BLEU is not comparable to a complete run's, so keep it out of the summary

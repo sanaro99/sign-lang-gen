@@ -29,9 +29,10 @@ asllrp-index:
 	python scripts/build_index.py --config configs/asllrp_rag.yaml
 
 # Merges the pool-derived map with the ASLLRP Sign Bank labels (ASLLVD + RIT CSVs in
-# gitignored data/signbank/). Drop --signbank for the pool-only approximation.
+# gitignored data/signbank/), plus a deranged placebo control. Use --source signbank instead of
+# merged for the Sign Bank alone, or omit --source entirely for the pool-only approximation.
 asllrp-dictionary:
-	python scripts/build_gloss_dictionary.py --data-dir data/processed/asllrp --signbank data/signbank --placebo
+	python scripts/build_gloss_dictionary.py --data-dir data/processed/asllrp --source merged --emit-placebo
 
 asllrp-dict-run:
 	python scripts/run_experiment.py --config configs/asllrp_dict.yaml --no-nmm
