@@ -53,7 +53,9 @@ def _nmm_row(preds: list[dict], gold: dict[str, dict]) -> tuple[dict, dict]:
     matched = [
         (p["nmm"], gold[" ".join(p["source"].split())])
         for p in preds
-        if " ".join(p["source"].split()) in gold
+        # p.get("nmm") is {} when the run skipped NMM (--no-nmm), or absent on older/fixture
+        # prediction files; scoring either as all-False would lie, so skip both.
+        if p.get("nmm") and " ".join(p["source"].split()) in gold
     ]
     if not matched:
         return {"nmm_n": 0}, {}
@@ -68,7 +70,13 @@ def _nmm_row(preds: list[dict], gold: dict[str, dict]) -> tuple[dict, dict]:
 
 
 def _significance_cols(rows: list[dict], run_preds: dict[int, list[dict]]) -> None:
-    """Attach paired-bootstrap delta / CI / p-value vs. the same-dataset baseline, in place.
+    """Attach paired-bootstrap delta / CI / p-value vs. the baseline of the SAME (dataset, model).
+
+    Grouping on dataset alone would silently compare arms across models: once the ASLLRP
+    conditions existed on both gemma4 and Azure gpt-5-mini, every Azure arm was being scored
+    against the *gemma4* baseline, so the "delta" mixed a model change into a condition change.
+    Each (dataset, model) is its own comparison family -- which is also what
+    docs/decision_log.md 2026-07-25 pre-registers.
 
     Pairing is by source sentence (intersection), so runs on partially different slices are
     compared only on shared items; `sig_n` records how many. Baseline rows get blank cells.
@@ -80,11 +88,11 @@ def _significance_cols(rows: list[dict], run_preds: dict[int, list[dict]]) -> No
     (gap G4) — where the two answer different questions and must not be picked ambiguously by
     directory-listing order.
     """
-    by_dataset: dict[str, list[int]] = {}
+    by_dataset: dict[tuple[str, str], list[int]] = {}
     for i, row in enumerate(rows):
-        by_dataset.setdefault(row["dataset"], []).append(i)
+        by_dataset.setdefault((row["dataset"], row.get("model", "")), []).append(i)
 
-    for dataset, idxs in by_dataset.items():
+    for (dataset, _model), idxs in by_dataset.items():
         base_i = next((i for i in idxs if rows[i]["condition"] == f"{dataset}_baseline"), None)
         if base_i is None:
             base_i = next((i for i in idxs if "baseline" in rows[i]["condition"]), None)
@@ -122,9 +130,32 @@ def main():
 
     gold = load_gold(args.nmm_gold) if Path(args.nmm_gold).exists() else None
 
-    rows, nmm_rows, run_preds = [], [], {}
+    # Raw run directories are gitignored and timestamped, so a condition legitimately gets rerun
+    # (a bug fix, a rerun after an outage) and multiple directories can share one `config.name`.
+    # A fresh scan that appended every directory as its own row put same-named reruns side by
+    # side in the same (dataset, model) group; `_significance_cols` then picked one as "the"
+    # baseline and scored the OTHER reruns of the identical condition against it, producing
+    # self-vs-self entries (delta=0.0, p=1.0) that read like real ablation results. Directory
+    # names sort chronologically (ISO8601 timestamp suffix), so the fix is to keep only the
+    # latest run per condition name; older ones stay on disk for audit but don't reach the table.
+    latest_by_condition: dict[str, Path] = {}
     for run in sorted(Path(args.results_dir).glob("*/manifest.json")):
+        name = json.loads(run.read_text())["config"]["name"]
+        if name in latest_by_condition:
+            print(f"  superseded: {latest_by_condition[name].parent.name} -> "
+                  f"{run.parent.name} (same condition {name!r}, keeping the later run)")
+        latest_by_condition[name] = run
+
+    rows, nmm_rows, run_preds = [], [], {}
+    for run in sorted(latest_by_condition.values()):
         manifest = json.loads(run.read_text())
+        # A budget-stopped run (--dry-run, or a cap hit mid-loop) covers only part of the test
+        # set. Its BLEU is not comparable to a complete run's, so keep it out of the summary
+        # rather than letting a 1-row probe sit next to a 220-row result.
+        if manifest.get("budget_stopped"):
+            print(f"  skipping {manifest['run_id']}: partial run "
+                  f"({manifest['budget_stopped']}, n={manifest['n']})")
+            continue
         preds = [json.loads(ln) for ln in (run.parent / "predictions.jsonl").read_text().splitlines() if ln]
         lat = sorted(p["latency_s"] for p in preds)
         tags = Counter(t for p in preds for t in p["error_tags"])

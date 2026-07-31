@@ -27,6 +27,13 @@ def test_normalize_unifies_name_loan_fingerspelling():
     assert normalize_real_asl("ns-GALLAUDET #JOB fs-J-O-H-N") == "fs-GALLAUDET fs-JOB fs-JOHN"
 
 
+def test_normalize_unifies_stacked_naming_markers():
+    # A reference can stack markers (ns-fs-, ns-#); each must be stripped, not just the outermost,
+    # so a hypothesis using the plain word still counts as the same name (regression: previously
+    # produced "fs-fs-MAC" / "fs-#RIT", which a plain "MAC"/"RIT" hypothesis could never match).
+    assert normalize_real_asl("ns-fs-MAC ns-#RIT") == "fs-MAC fs-RIT"
+
+
 def test_normalize_strips_repetition_plus():
     assert normalize_real_asl("STUDY+ WORK++") == "STUDY WORK"
 

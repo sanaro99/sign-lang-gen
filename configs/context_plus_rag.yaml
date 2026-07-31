@@ -1,7 +1,6 @@
 # Our full proposed system: paragraph context + retrieved examples.
 name: context_plus_rag
 dataset: aslg_pc12
-split: test
 n_examples: 200
 constrain_vocab: true
 gloss_prompt: context_gloss.md

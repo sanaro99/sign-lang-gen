@@ -2,7 +2,6 @@
 name: asllrp_context
 dataset: asllrp
 data_dir: data/processed/asllrp
-split: test
 n_examples: 220
 static_shots: 8
 constrain_vocab: true

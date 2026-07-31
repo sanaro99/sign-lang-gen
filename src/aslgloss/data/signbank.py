@@ -108,5 +108,10 @@ def load_signbank(paths=SIGNBANK_FILES) -> dict:
         "n_gloss_vocab": len(vocab),
         "n_word_entries": len(entries),
         "files": [str(Path(p).name) for p in paths],
+        "licence": "research/education, non-commercial, NO redistribution — "
+                   "http://www.bu.edu/asllrp/signbank-terms.pdf",
+        "citation": "Carol Neidle and Dimitris Metaxas, American Sign Language Linguistic "
+                    "Research Project (ASLLRP) Sign Bank (c) 2022, Boston and Rutgers "
+                    "Universities: https://dai.cs.rutgers.edu/dai/s/signbank",
     }
     return {"entries": entries, "vocab": vocab, "meta": meta}

@@ -1,0 +1,25 @@
+# AZURE VARIANT -- auto-derived from rag_only.yaml. Only the llm block and n_examples differ.
+#
+# gpt-5-mini, NOT the paper's gpt-4o: every gpt-4o snapshot is "Deprecating" on Azure and
+# rejected for new deployments (docs/decision_log.md 2026-07-25). gpt-5-mini is a REASONING
+# model that accepts only temperature=1.0, so the temperature below is recorded but IGNORED and
+# these runs are NON-DETERMINISTIC -- unlike every gemma3 run in results/. Treat a single run as
+# a sample, not a point estimate, and never mix these numbers into a gemma3 comparison family.
+#
+# n_examples raised to 369 to match the paper's own NMM annotation scale (~369 sentences) so
+# the newly-scaled nmm_gold.jsonl has full prediction coverage (docs/nmm_annotation_rubric.md).
+name: rag_only_az
+dataset: aslg_pc12
+n_examples: 369
+constrain_vocab: true
+gloss_prompt: baseline_gloss.md
+nmm_prompt: baseline_nmm.md
+llm: {provider: azure, model: gpt-5-mini, temperature: 0.0, seed: 7, reasoning_effort: minimal}
+retrieval:
+  enabled: true
+  embedding_model: sentence-transformers/all-MiniLM-L6-v2
+  k: 8
+  index_path: data/processed/example_pool.faiss
+  pool_path: data/processed/example_pool.jsonl
+  order: similarity_desc
+context: {enabled: false}

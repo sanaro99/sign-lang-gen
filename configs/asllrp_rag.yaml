@@ -2,7 +2,6 @@
 name: asllrp_rag
 dataset: asllrp
 data_dir: data/processed/asllrp
-split: test
 n_examples: 220
 constrain_vocab: true
 vocab_dictionary_path: data/processed/asllrp/gloss_dictionary_merged.json

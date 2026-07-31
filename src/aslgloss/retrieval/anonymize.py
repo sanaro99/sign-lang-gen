@@ -28,6 +28,11 @@ _KEEP = {
     "ok", "okay", "tv", "monday", "tuesday", "wednesday", "thursday", "friday",
     "saturday", "sunday", "january", "february", "march", "april", "may", "june",
     "july", "august", "september", "october", "november", "december",
+    # Common closed-class words this corpus's comma-spliced transcripts capitalize mid-sentence
+    # (e.g. "...harsh noises, This needs to be improved."). Never names; found via a false-positive
+    # audit (2026-07-30) that measured 6.7% of anonymize_text() replacements were exactly this class.
+    "this", "that", "these", "those", "there", "it", "the", "a", "an",
+    "so", "well", "but", "and", "then", "now", "he", "she", "we", "you", "here",
 }
 _SENT_END = (".", "!", "?", ":", ";")
 

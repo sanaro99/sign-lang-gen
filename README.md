@@ -54,8 +54,8 @@ A third, explicitly **exploratory** outcome tests whether the same architecture 
 |---|---|---|---|
 | **ASLLRP** (American Sign Language Linguistic Research Project) | The paper's actual source for its ~1,474–1,494 in-context example pairs and its 3,915-entry word–gloss dictionary. Our **faithful** baseline needs this. | Rutgers Data Access Interface: `dai.cs.rutgers.edu/dai/s/dai` | **Research and education only. No commercial use. No redistribution without permission.** → **Never commit ASLLRP data to this repo.** Citation of the ASLLRP reports/URLs is required. |
 | **ASLG-PC12** | Fast pipeline bring-up, our RAG example pool, and week-6 evaluation. ~87,710 English–gloss pairs. | HF: `achrafothman/aslg_pc12` | Listed as **"no known license"** — provenance is ambiguous. Research use only; don't assume commercial rights. **Glosses are rule-generated, not written by Deaf signers** — see the caveat below. |
-| **ISLTranslate** (~31k ISL–English pairs) | Week 7 ISL feasibility extension. | `aclanthology.org/2023.findings-acl.665/` | Check dataset terms. **No gloss annotations exist.** |
-| **iSign** (~118k ISL video–sentence pairs) | Week 7 ISL feasibility extension. | `aclanthology.org/2024.findings-acl.643/` | Check dataset terms. **No gloss annotations exist.** |
+| **ISLTranslate** (~31k ISL–English pairs) | Week 7 ISL feasibility extension. | `aclanthology.org/2023.findings-acl.665/` | Check dataset terms. **No gloss layer** — video↔English only, so output cannot be scored. |
+| **iSign** (~118k ISL video–sentence pairs) | Week 7 ISL feasibility extension. | `aclanthology.org/2024.findings-acl.643/` | Check dataset terms. **No gloss layer** — video↔English only, so output cannot be scored. |
 
 > **Standing caveat we must state loudly in the final report:** ASLG-PC12's glosses are *synthetic*, produced by a rule-based algorithm rather than by Deaf signers. High BLEU on ASLG-PC12 does **not** demonstrate real ASL quality. Yin et al. (ACL 2021) and Desai et al. (LREC-COLING 2024) warn about exactly this class of dataset. Our error analysis exists partly to compensate for it.
 
@@ -142,7 +142,7 @@ This is the core experimental design (proposal Week 6). Everything in `configs/`
 | `context_only` | static few-shot set | paragraph buffer (±*n* sentences) | Isolate the effect of discourse context |
 | `context_plus_rag` | top-*k* retrieved | paragraph buffer | Our full proposed system |
 
-Measured for each: **gloss quality** (BLEU-4, plus ROUGE / exact-match), **latency** (p50/p95), **estimated API cost** (prompt + completion tokens × price), and **structured error analysis** on discourse-sensitive cases.
+Measured for each: **gloss quality** (BLEU-4 plus exact-match), **latency** (p50/p95), **estimated API cost** (prompt + completion tokens × price), and **structured error analysis** on discourse-sensitive cases.
 
 **Error taxonomy** (see `docs/error_taxonomy.md`) — the categories BLEU hides:
 - pronoun / referent resolution across sentences

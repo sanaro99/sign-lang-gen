@@ -16,11 +16,20 @@ read this one, then `ROADMAP.md`.
 
 ## Current status
 
-**Phase:** Gap-closure sprint continues — **G5 (real Sign Bank) now closed**, alongside
-G1/G2/G4/G7/G8/G12. First real four-condition NCSLGR result at n=50 is in (RAG alone hurts;
-anonymization erases most of that harm but isn't yet significant; full-pool multi-prompting ties
-the simple 8-shot baseline despite 25× the tokens). Awaiting: probe/cleaning team review, NMM
-annotation (sheets ready), remaining DAI collections, gpt-4o budget.
+**Phase:** Gap-closure sprint continues, two parallel tracks landed together this cycle.
+Phase A0 complete; NMM evaluation track built and expanded to n=369 gold-labeled sentences;
+measurement stack fixed (G2); discourse probe set drafted (G1); Step-2 cleaning, anonymization,
+and multi-prompting mechanisms built (G7/G8/G4); **real Sign Bank dictionary acquired and wired**
+(G5, closed 2026-07-29 — closes the "awaiting Sign Bank" item, replaces the pool-only
+approximation for OOV flagging on ASLLRP/NCSLGR conditions). Fixed two implementation bugs found
+mid-cycle (anonymizer false positives, a reasoning-model request-shape bug that was silently
+truncating gpt-oss output) and one silent-data-loss bug in `evaluate.py`. First real four-condition
+NCSLGR result at n=50 is in (RAG alone hurts; anonymization erases most of that harm but isn't yet
+significant; full-pool multi-prompting ties the simple 8-shot baseline despite 25x the tokens).
+Ran the ASLG-PC12 four-condition sweep at full n=369 and a faithful-reproduction pass on ASLLRP
+across two models (Llama-3.3-70B, gpt-oss-120b) with Azure infrastructure now in place.
+Awaiting: probe/cleaning team review, second reviewer sign-off on the context-buffer NCSLGR set,
+remaining DAI collections, gpt-4o budget.
 **Last updated:** 2026-07-30.
 
 - Code scaffolding is complete and modular: all `src/aslgloss/` modules, four scripts, four condition
@@ -200,8 +209,34 @@ Newest first. One entry per meaningful change; keep it short.
   result: RAG alone is significantly worse than an 8-shot baseline (p=0.00); anonymization mostly
   erases that harm but isn't yet significant (p=0.71 vs baseline, p=0.062 vs plain RAG); the
   paper-faithful full-pool multi-prompting baseline ties the simple 8-shot baseline (p=0.40)
-  despite 25× the tokens. 67 tests pass; lint clean. Full writeup: `docs/decision_log.md`
+  despite 25× the tokens). 67 tests pass; lint clean. Full writeup: `docs/decision_log.md`
   2026-07-30 rows.
+- **2026-07-30** — **Azure faithful-reproduction sweep + gpt-oss reasoning-model fix + NMM gold set
+  to n=369.** Fixed two real implementation gaps found on re-audit: the recovered paper prompt was
+  missing its output-vocabulary-constraint instruction, and the name-anonymizer was flagging
+  comma-followed pronouns/determiners as names. Fixed a `normalize_real_asl` bug where stacked
+  naming markers (`ns-fs-`/`ns-#`) were only having their outermost marker stripped. Added
+  `azure_foundry`, a provider for Azure AI Foundry's non-OpenAI-format serverless deployments, and
+  recognized `gpt-oss` as a reasoning model — it was silently truncating on the classic
+  `max_tokens=512` request shape and returning empty completions on 21.5% of sentences. Ran the
+  ASLG-PC12 four-condition sweep at full n=369 and a faithful-reproduction pass on ASLLRP across
+  Llama-3.3-70B and gpt-oss-120b. Result: the Llama triplet (no-anon / buggy-anon / fixed-anon)
+  is mutually statistically indistinguishable — further prompt/retrieval tuning on this recipe is
+  unlikely to close the gap to the paper's reported BLEU-4. Full writeup: `docs/decision_log.md`
+  2026-07-30 rows.
+- **2026-07-19** — **Audit & simplification pass** (branch `feat/audit-simplify`). Closed real gaps:
+  (1) the corpus-derived gloss dictionary is now *usable* — new `gloss_dictionary:` config key injects
+  per-sentence word→gloss prompt hints (the paper's "limited vocab" condition; OFF by default,
+  honoring the 2026-07-17 HOLD; ready config: `configs/asllrp_dict.yaml`); (2) manifests record
+  `nmm_skipped`, and `evaluate.py` refuses to score empty NMM predictions against gold; (3)
+  `exact_match` column added to the summary (ROUGE promise dropped + dep removed). Simplified:
+  removed dead `summarize_run()` and the unused `split:` config key; merged the duplicated
+  NCSLGR/ASLLRP document-split code; pruned unused deps (`pydantic`, `nltk`, `rouge-score`) and added
+  the actually-used `defusedxml`. Hardening: NMM classifier warns on malformed JSON. New
+  `tests/test_gloss_generator.py` (stubbed LLM; prompt assembly, glossary injection, OOV flagging).
+  **20 tests pass; ruff clean** (fixed all pre-existing lint). Makefile: `asllrp-*` targets added.
+  *(Merge note 2026-07-25: the "ROUGE dropped" item here is superseded — the gap-closure sprint
+  below implemented whole-token ROUGE-L in `metrics.py` with no added dependency.)*
 - **2026-07-19** — **Gap-closure sprint** (branch `feat/gap-closures`; six architecture-map gaps
   worked; 49 tests pass, `ruff` fully clean for the first time). **G2 measurement stack:**
   reachable-token secondary score (`normalize_real_asl`) + chrF + exact-match + ROUGE-L +
@@ -219,7 +254,6 @@ Newest first. One entry per meaningful change; keep it short.
   Ollama + gemma3:4b); `ncslgr_rag`(+anon) smoke-run n=5 end-to-end through the new
   evaluator (numbers meaningless, not tracked); blank NMM sheets (100 sentences × 2
   annotators) generated. Decisions + review flags: `docs/decision_log.md` 2026-07-19 rows.
-
 - **2026-07-17** — **Four-condition ASLLRP pilot, FULL 220-sentence test set** (51 collections, local
   gemma4). BLEU-4: baseline 0.043 / rag 0.042 / context 0.041 / context+rag 0.042 — **all tied; neither
   contribution moved BLEU.** Overturns the earlier n=50 "RAG dominates" (small-sample artifact). Verdict:

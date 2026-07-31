@@ -44,7 +44,8 @@ Nothing is copied from Apple. Methods are not copyrightable; the paper text/figu
    phenomena (pronouns, negation scope, topic continuity) survive.
 
 Plus one **exploratory** Indian Sign Language (ISL) extension (Week 7) — architectural transfer only,
-because **no gloss-annotated ISL data exists** (cannot be scored; label everything exploratory).
+because **no large, public, Deaf-produced ISL gloss corpus exists** (cannot be scored; label
+everything exploratory).
 
 ---
 
@@ -122,8 +123,9 @@ Requires a `.env` with `OPENAI_API_KEY` (copy `.env.example`), or point at an op
 - **ASLG-PC12 glosses are synthetic** — rule-generated from POS-tagged English, *not* produced by
   Deaf signers. **High BLEU here does NOT prove real ASL quality.** Say so in every write-up. The
   structured error analysis (`docs/error_taxonomy.md`) exists partly to compensate.
-- **The ISL extension cannot be scored** — no ISL gloss references exist anywhere. It tests
-  *architectural transfer*, not translation quality. Label it exploratory; ISL grammar rules in
+- **The ISL extension cannot be scored** — no large, public, Deaf-produced ISL gloss corpus exists,
+  and the corpora we would use (ISLTranslate, iSign) carry no gloss layer. It tests *architectural
+  transfer*, not translation quality. Label it exploratory; ISL grammar rules in
   `prompts/isl_gloss.md` are PROVISIONAL pending Deaf-community review.
 - We **cite and answer** the critique that gloss is a lossy, non-standard intermediate (Yin et al.
   2021; Desai et al. 2024). Gloss is treated as an auditable engineering scaffold, not "the language."

@@ -13,12 +13,15 @@ examples per input instead of shipping the whole pool. Set `retriever` to enable
 from __future__ import annotations
 
 import logging
+import re
 from dataclasses import dataclass
 
 from ..config import PROMPTS, ROOT
 from ..data.loaders import Example
 from ..llm import LLMClient
 from .vocab import oov_tokens
+
+_WORD = re.compile(r"[A-Za-z]+")
 
 logger = logging.getLogger(__name__)
 
@@ -61,12 +64,15 @@ def format_shots(examples: list[Example]) -> str:
 class GlossGenerator:
     def __init__(self, llm: LLMClient, static_shots: list[Example] | None = None,
                  retriever=None, context_builder=None, vocab: set[str] | None = None,
+                 glossary: dict[str, list[str]] | None = None,
                  prompt_file: str = "baseline_gloss.md",
                  shots_as_messages: bool = False, shot_batch_size: int = 200):
         """Assemble the generator. `retriever` and `context_builder` are the pluggable
         extension points: both None reproduces the paper-faithful, sentence-isolated baseline;
         supplying a retriever enables Contribution 1 (RAG) and a context_builder enables
         Contribution 2 (paragraph context). `vocab`, when given, is used to flag OOV output.
+        `glossary` (word -> permitted gloss tokens) injects per-sentence dictionary hints into
+        the prompt — our stand-in for the paper's "limited vocabulary" condition.
 
         `shots_as_messages` switches to the paper's recovered "multi-prompting" structure
         (gap G4): examples are injected as repeated ASSISTANT messages, `shot_batch_size` pairs
@@ -78,9 +84,18 @@ class GlossGenerator:
         self.retriever = retriever              # contribution 1 — None => paper-style static
         self.context_builder = context_builder  # contribution 2 — None => sentence-isolated
         self.vocab = vocab
+        self.glossary = glossary
         self.shots_as_messages = shots_as_messages
         self.shot_batch_size = max(1, shot_batch_size)
         self.system = resolve_prompt(prompt_file).read_text()
+
+    def _glossary_block(self, text: str) -> str | None:
+        """Word->gloss dictionary lines for the words of this sentence (first-seen order)."""
+        if not self.glossary:
+            return None
+        words = dict.fromkeys(w.lower() for w in _WORD.findall(text))
+        lines = [f"{w} -> {' | '.join(self.glossary[w])}" for w in words if w in self.glossary]
+        return "\n".join(lines) or None
 
     def _shots(self, text: str) -> list[Example]:
         """Pick the in-context examples: retrieved top-k if a retriever is set, else the static set."""
@@ -102,7 +117,15 @@ class GlossGenerator:
         if self.context_builder is not None:
             context_block = self.context_builder.build(example, prior_glosses=prior_glosses)
 
+        # The glossary is per-sentence, so it goes with the target parts rather than beside the
+        # examples — that way it still reaches the model under multi-prompting, where the examples
+        # are split off into separate assistant messages.
         target_parts = []
+        glossary_block = self._glossary_block(example.text)
+        if glossary_block:
+            target_parts.append(
+                "### Dictionary (known signs for words in this sentence — prefer these "
+                f"tokens; fingerspell fs-WORD if no sign exists)\n{glossary_block}")
         if context_block:
             target_parts.append(
                 f"### Surrounding discourse (for disambiguation only — do NOT gloss this)\n{context_block}")

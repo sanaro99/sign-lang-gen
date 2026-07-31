@@ -28,12 +28,19 @@ from pathlib import Path
 
 from aslgloss.config import DATA_PROCESSED
 from aslgloss.data.asllrp_clean import clean_examples
-from aslgloss.data.loaders import load_aslg_pc12, load_asllrp, load_ncslgr, save_example_pool
+from aslgloss.data.loaders import (
+    clean_text,
+    load_aslg_pc12,
+    load_asllrp,
+    load_ncslgr,
+    save_example_pool,
+)
 
 
 def _norm(text: str) -> str:
-    """Normalization key for exact-duplicate detection: lowercase, collapse whitespace, strip."""
-    return re.sub(r"\s+", " ", text.strip().lower())
+    """Normalization key for exact-duplicate detection: strip invisible marks (BOM/zero-width —
+    otherwise two visually identical sentences hash differently), lowercase, collapse whitespace."""
+    return re.sub(r"\s+", " ", clean_text(text).lower())
 
 
 def _dedup_exact(examples):
@@ -58,45 +65,24 @@ def _split_aslg_pc12(args):
     return pool_candidates, test
 
 
-def _split_ncslgr(args):
-    """Document-level split: hold out whole stories as test so no document straddles pool/test."""
-    raw = load_ncslgr()
-    if args.faithful_clean:
-        raw = clean_examples(raw)
-        print("Step-2 faithful cleaning applied (paper Appendix B; see data/asllrp_clean.py)")
-    full = _dedup_exact(raw)
-    print(f"NCSLGR real-ASL pairs (exact-deduped): {len(full)}")
-    # Group by document, preserving order; last docs (up to ~test-size sentences) become test.
-    docs: dict[str, list] = {}
-    for e in full:
-        docs.setdefault(e.doc_id, []).append(e)
-    doc_ids = list(docs)
-    test, test_docs = [], []
-    for doc_id in reversed(doc_ids):
-        if len(test) >= args.test_size:
-            break
-        test = docs[doc_id] + test
-        test_docs.append(doc_id)
-    test_doc_set = set(test_docs)
-    pool_candidates = [e for e in full if e.doc_id not in test_doc_set]
-    print(f"Held-out test documents: {len(test_docs)} stories -> {len(test)} sentences; "
-          f"pool documents: {len(doc_ids) - len(test_docs)} stories -> {len(pool_candidates)} sentences")
-    return pool_candidates, test
+def _split_by_document(load, args, kind: str):
+    """Document-level split: hold out whole documents (stories / DAI collections) as test so
+    no document straddles pool/test. Last documents (up to ~test-size sentences) become test.
 
+    `load` is the loader callable (not the loaded list) so the paper's Step-2 cleaning can be
+    applied to the raw pairs *before* exact-dedup -- cleaning merges gloss variants, so dedup
+    must run after it or the merged duplicates survive.
 
-def _split_asllrp(args):
-    """Document-level split for the ASLLRP DAI export (same rationale as NCSLGR).
-
-    This is the paper's real source. NOTE: this produces the Step-1 pairs only — the faithful
-    reproduction still needs the later preprocessing (clean to ~1,843; Sign Bank dictionary;
-    the paper's own 80/20 split). See docs/faithful_reproduction_plan.md Phase A.
+    Without --faithful-clean this produces the Step-1 pairs only; the faithful reproduction
+    still needs the Sign Bank dictionary and the paper's own 80/20 split.
+    See docs/faithful_reproduction_plan.md Phase A.
     """
-    raw = load_asllrp()
+    raw = load()
     if args.faithful_clean:
         raw = clean_examples(raw)
         print("Step-2 faithful cleaning applied (paper Appendix B; see data/asllrp_clean.py)")
     full = _dedup_exact(raw)
-    print(f"ASLLRP real-ASL pairs (exact-deduped): {len(full)}")
+    print(f"{kind} real-ASL pairs (exact-deduped): {len(full)}")
     docs: dict[str, list] = {}
     for e in full:
         docs.setdefault(e.doc_id, []).append(e)
@@ -109,13 +95,15 @@ def _split_asllrp(args):
         test_docs.append(doc_id)
     test_doc_set = set(test_docs)
     pool_candidates = [e for e in full if e.doc_id not in test_doc_set]
-    print(f"Held-out test collections: {len(test_docs)} -> {len(test)} sentences; "
-          f"pool collections: {len(doc_ids) - len(test_docs)} -> {len(pool_candidates)} sentences")
+    print(f"Held-out test documents: {len(test_docs)} -> {len(test)} sentences; "
+          f"pool documents: {len(doc_ids) - len(test_docs)} -> {len(pool_candidates)} sentences")
     return pool_candidates, test
 
 
 _SPLITTERS = {
-    "aslg_pc12": _split_aslg_pc12, "ncslgr": _split_ncslgr, "asllrp": _split_asllrp,
+    "aslg_pc12": _split_aslg_pc12,
+    "ncslgr": lambda args: _split_by_document(load_ncslgr, args, "NCSLGR"),
+    "asllrp": lambda args: _split_by_document(load_asllrp, args, "ASLLRP"),
 }
 
 

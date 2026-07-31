@@ -1,0 +1,21 @@
+# DICT + CONTEXT. Crosses the dictionary with the paragraph context buffer; compare against
+# asllrp_dict.
+#
+# KNOWN CONFOUND (mirrors the existing matrix deliberately): the context arms use a DIFFERENT
+# prompt file (asllrp_context_gloss.md) from the non-context arms (asllrp_gloss.md). So the
+# "context" factor is operationally "context block + its prompt", not the context block alone.
+# We keep the bundle rather than fix it here, because changing it now would make these numbers
+# incomparable with the 2026-07-17 four-condition run. Logged in docs/decision_log.md; it belongs
+# in the deviations register, and no single-variable claim may be made for the context factor.
+name: asllrp_dict_context
+dataset: asllrp
+data_dir: data/processed/asllrp
+n_examples: 220
+static_shots: 8
+constrain_vocab: true   # OOV flagging only (pool vocab); does not alter the prompt
+gloss_dictionary: data/processed/asllrp/gloss_dictionary_merged.json
+gloss_prompt: asllrp_context_gloss.md
+nmm_prompt: baseline_nmm.md
+llm: {provider: open, model: gemma4:latest, temperature: 0.0, seed: 7}
+retrieval: {enabled: false}
+context: {enabled: true, window_before: 2, window_after: 1, include_prior_glosses: true}

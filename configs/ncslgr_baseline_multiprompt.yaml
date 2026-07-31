@@ -11,7 +11,6 @@
 name: ncslgr_baseline_multiprompt
 dataset: ncslgr
 data_dir: data/processed/ncslgr
-split: test
 n_examples: 50
 static_shots: 1432        # full NCSLGR pool -> the paper-style "all examples" baseline
 shots_as_messages: true   # paper's multi-prompting structure (repeated assistant messages)

@@ -45,8 +45,13 @@ Full survey in `docs/landscape_generative_slg.md`. Four findings reshape how we 
    set; prefer **ASLLRP (Deaf-produced)** over **ASLG-PC12 (synthetic)** for credible claims; plan
    Deaf-led human evaluation.
 
-Also correct an overstatement: our ISL docs say "no gloss annotations exist at all" — the safe claim is
-"no *large, public, Deaf-produced* ISL gloss corpus exists" (small expert-built sets do exist).
+~~Also correct an overstatement: our ISL docs say "no gloss annotations exist at all" — the safe claim is
+"no *large, public, Deaf-produced* ISL gloss corpus exists" (small expert-built sets do exist).~~
+**Done 2026-07-20** — corrected across `CLAUDE.md`, `README.md`, `ATTRIBUTION.md`, `ROADMAP.md`,
+`docs/{isl_extension,related_work}.md`, and `prompts/isl_gloss.md`. The conclusion is unchanged
+(still unscoreable); only the premise was overstated. `docs/isl_extension.md` also gained two NMM
+rows: the detection *mechanism* transfers (the four labels are properties of the English input),
+but whether those four are the right *categories* for ISL needs ISL-linguistic review.
 
 ---
 
@@ -181,16 +186,16 @@ These are code-quality items surfaced during the codebase review. None change re
 each needs its own small PR + test.
 
 - [x] **Function-level docstrings** added across `src/aslgloss/**` (this pass).
-- [ ] **Fix `evaluation/metrics.py::summarize_run`** — it reads `r.reference`, which `GlossResult`
-      does not have, so it is currently dead/broken. Either give it the right inputs or remove it and
-      rely on `scripts/evaluate.py`. **Add a test.**
+- [x] **Fix `evaluation/metrics.py::summarize_run`** — removed 2026-07-19 (was dead/broken since the
+      scaffold); `scripts/evaluate.py` is the single aggregator.
 - [ ] **Move hardcoded values into config:** `build_paragraphs(size=5)` and the `data/processed/*.jsonl`
       paths in `run_experiment.py`; pool size + tail-slice split in `download_data.py`.
-- [ ] **Widen test coverage:** `GlossGenerator`, `NMMClassifier` (with a mocked LLM), `retrieval/`,
-      `data/loaders.py`, `data/paragraphs.py`.
-- [ ] **Wire ROUGE + exact-match** metrics (README promises them; only BLEU is implemented).
-- [ ] **Harden output parsing:** `GlossGenerator.generate` assumes single-line output;
-      `NMMClassifier.classify` silently returns all-False on malformed JSON — at least log these.
+- [ ] **Widen test coverage:** `retrieval/` (against a real FAISS index) and `NMMClassifier` remain.
+      `GlossGenerator` (mocked LLM), `data/loaders.py` parsers, and `data/paragraphs.py` are covered.
+- [x] **Exact-match wired** into `evaluate.py` (2026-07-19); ROUGE deliberately dropped
+      (see `docs/decision_log.md`) and its dependency removed.
+- [ ] **Harden output parsing:** `GlossGenerator.generate` assumes single-line output (still open);
+      `NMMClassifier.classify` now logs a warning on malformed JSON before degrading to all-False.
 - [ ] **Update / extend the `PRICING` table** in `llm/client.py` when models change (unknown model →
       cost silently 0.0).
 - [x] **Implement `load_asllrp`** — done 2026-07-16 (DAI access granted; parses DAI 2 XML exports;

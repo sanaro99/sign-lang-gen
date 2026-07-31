@@ -57,9 +57,41 @@ Othman & Jemni, LREC 2012 workshop. HF: `achrafothman/aslg_pc12` (~87,710 rows, 
 - **Critical limitation:** glosses are **rule-generated from POS-tagged English**, not produced by Deaf signers. They encode a simplified, English-shaped approximation of ASL. **High BLEU here does not demonstrate real ASL quality.** Every sentence is isolated, so the corpus cannot natively test discourse phenomena — we must construct paragraph-level test sets ourselves.
 - This is exactly the dataset problem that Yin et al. (ACL 2021) and Desai et al. (LREC-COLING 2024) criticize. **Our report must own this openly.**
 
+### ASL Citizen — isolated-sign dictionary corpus (added 2026-07-20)
+Desai, Berger, Minakov, Milano, Singh, Chuko, Ladner, Bragg et al. (2023). *ASL Citizen: A Community-Sourced Dataset for Advancing Isolated Sign Language Recognition.* NeurIPS Datasets & Benchmarks.
+- 83,399 videos · 2,731 glosses · 52 d/Deaf and hard-of-hearing contributors · splits by contributor.
+- **License: Microsoft Research License** (`use.txt` in the archive). Non-commercial research only;
+  **§2(e) prohibits sharing, publishing, distributing or lending** the materials; **§5** forbids
+  including any material portion in a publication (so **no sample frames or stills in the report**);
+  **§3** imposes personal-data duties — these are 52 identifiable signers' faces — including keeping
+  it confidential and **destroying it on completion of the research**. Commercial use requires
+  contacting `ASL_Citizen@microsoft.com`.
+- **Consequence for us: never committed.** Lives in gitignored `data/` exactly like ASLLRP.
+- **Not a Stage-1 corpus.** Schema is `Participant ID, Video file, Gloss, ASL-LEX Code` — isolated
+  citation-form signs with **no English sentences at all**. We use only the ~4 MB of split CSVs, as a
+  *gloss inventory* and as the join key into ASL-LEX. The 43 GB of video is unused (Stage 2/3 is out
+  of scope).
+- **Documented limitation:** covers only 34% of our ASLLRP gloss vocabulary. The uncovered items are
+  overwhelmingly pointing signs, spatial loci, buoys, and name signs — a citation-form lexicon cannot
+  represent grammar that exists only in signing space. We report this as first-party evidence for the
+  Yin et al. (2021) critique rather than as a defect of the dataset.
+
+### ASL-LEX 2.0 — lexical/phonological database (added 2026-07-20)
+Sevcikova Sehyr, Caselli, Cohen-Goldberg & Emmorey (2021), *The ASL-LEX 2.0 Project*, **JDSDE** 26(2):263–277;
+building on Caselli, Sevcikova Sehyr, Cohen-Goldberg & Emmorey (2017), **Behavior Research Methods** 49(2):784–801.
+**Both citations are required by the license.**
+- 2,723 signs × 191 columns. OSF project `zpha4`; we use `Data Files/signdata.csv` (2 MB) and
+  `signdataKEY.csv` (codebook). We deliberately skip `Phonology/NeigborPairs.csv` (2.3 GB, unused).
+- **License: CC BY-NC 4.0** for the database — genuinely redistributable for non-commercial research,
+  unlike ASLLRP Sign Bank and ASL Citizen. **Sign reference videos are excluded** from that license
+  (copyrighted, personal database search only) — we do not use them.
+- **Why it matters here:** ASL Citizen's `ASL-LEX Code` joins to it at **99.8%**, supplying the English
+  translation column the ASLLRP Sign Bank CSVs lack. See `docs/decision_log.md` (2026-07-20) for the
+  measured coverage and the filtering that the join requires before it is safe to use.
+
 ### ISLTranslate (Findings of ACL 2023) and iSign (Findings of ACL 2024)
 Joshi et al., IIT Kanpur. ~31k and ~118k ISL video–English pairs respectively.
-- **No gloss annotations exist for ISL, at all.** Our week-7 output therefore cannot be scored against references. The feasibility test must be designed around that fact and labeled **exploratory**, not validated.
+- **Neither corpus carries a gloss layer, and no large, public, Deaf-produced ISL gloss corpus exists.** (Small expert-built ISL gloss sets do exist; they are not standard benchmarks and we have no references from them.) Our week-7 output therefore cannot be scored against references. The feasibility test must be designed around that fact and labeled **exploratory**, not validated.
 - Signing is largely by interpreters on educational content, not natural Deaf-community signing; domains are narrow.
 
 ---
