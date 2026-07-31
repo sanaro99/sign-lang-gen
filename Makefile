@@ -56,6 +56,23 @@ asllrp-conditions:
 eval:
 	python scripts/evaluate.py --results-dir results/ --out results/summary.csv
 
+# The team's pre-study prototype, run on this study's held-out test set for comparison.
+# Uncapped and unmetered: gpt-5-mini has no PRICING entry, so the spend guard cannot trip.
+poc:
+	python scripts/run_poc_baseline.py --n 369 --model gpt-5-mini
+
+# Rebuild the standalone comparison page (docs/showcase.html) from whatever runs exist.
+# Add POC_RUN=results/poc_genasl_gpt-5-mini_<ts> once `make poc` has been run to include the
+# prototype's row; without it the page renders complete and says which row is missing.
+showcase:
+	python scripts/build_showcase.py $(if $(POC_RUN),--poc-run $(POC_RUN))
+ifdef POC_RUN
+	python scripts/build_poc_comparison.py \
+	  --poc-run $(POC_RUN) \
+	  --study-run results/baseline_az_20260730T032029Z \
+	  --study-best-run results/rag_only_az_20260730T032031Z
+endif
+
 test:
 	pytest -q
 

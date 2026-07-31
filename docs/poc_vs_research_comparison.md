@@ -3,6 +3,11 @@
 Date: 2026-07-31
 Companion to [`progress_report_professor.md`](progress_report_professor.md)
 
+> **Want to look at it rather than read about it?** `docs/showcase.html` is a single self-contained
+> web page — open it in any browser, no install and no internet needed. It has the same content as
+> this document plus a browser for all 369 test sentences, where each system's gloss is shown with
+> every word coloured against the correct answer. Rebuild it with `make showcase`.
+
 ---
 
 ## 1. Why this document exists

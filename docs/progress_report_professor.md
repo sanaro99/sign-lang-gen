@@ -81,7 +81,9 @@ research literature; it was shown to the Professor at the time. We have now run 
 prototype's exact method on this study's held-out test sentences, using the same AI model, to
 measure what the literature-grounded approach actually bought us. The comparison, including
 side-by-side gloss output you can read directly, is in
-[`poc_vs_research_comparison.md`](poc_vs_research_comparison.md). The headline is that the
+[`poc_vs_research_comparison.md`](poc_vs_research_comparison.md) — and as a browsable web page at
+`docs/showcase.html`, which opens in any browser with no install and lets you page through all 369
+test sentences with each system's answer marked word by word. The headline is that the
 prototype produced sign sequences nobody could check: no reference, no score, no record of how any
 run was produced. Being able to measure the work at all is the largest single change.
 
