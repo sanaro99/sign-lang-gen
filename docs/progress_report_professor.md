@@ -75,17 +75,22 @@ number, covered in "The result that actually compares to the paper."
 style, using this progress summary and the full project log as source material. This work is
 underway alongside everything below.
 
-**Comparing against our own earlier prototype.** One of us built a working English-to-gloss
-prototype earlier this year, before this study began and without knowledge of the paper or the
-research literature; it was shown to the Professor at the time. We have now run that
-prototype's exact method on this study's held-out test sentences, using the same AI model, to
-measure what the literature-grounded approach actually bought us. The comparison, including
-side-by-side gloss output you can read directly, is in
-[`poc_vs_research_comparison.md`](poc_vs_research_comparison.md) — and as a browsable web page at
-`docs/showcase.html`, which opens in any browser with no install and lets you page through all 369
-test sentences with each system's answer marked word by word. The headline is that the
-prototype produced sign sequences nobody could check: no reference, no score, no record of how any
-run was produced. Being able to measure the work at all is the largest single change.
+**Comparing three techniques side by side.** One of us built a working English-to-gloss prototype
+earlier this year, before this study began and without reading the research; it was shown to the
+Professor in March. We have now put three methods next to each other — that March prototype, the
+CHI 2025 paper's method, and ours — so it is clear what we took from the paper, what we changed,
+and where the prototype already had the right instinct. The write-up is in
+[`technique_comparison.md`](technique_comparison.md), and there is a browsable web page at
+`docs/showcase.html` that opens in any browser with no install.
+
+The most interesting thing it turned up: all three had to decide whether to reorder the gloss into
+ASL grammar or keep English word order. The prototype said reorder, on linguistic grounds. The
+paper tested that formally and its best setup turns it off. Our own prompt says, in writing, to
+keep English order. The reason the two measured systems back away from ASL grammar is the
+reference data, not the linguistics — the correct answers are computer-generated from English, so
+anything that reorders is marked wrong, and no score can tell a good reordering from a bad one.
+The prototype, having no benchmark, was the only one free to follow the linguistics; that is also
+exactly why nobody could tell whether it was any good.
 
 ---
 

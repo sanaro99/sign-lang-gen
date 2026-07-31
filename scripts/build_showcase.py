@@ -135,11 +135,12 @@ def build_sentences(study: dict[str, list[dict]], poc: list[dict] | None,
             if hit:
                 rec["h"][key] = {"t": hit["hypothesis"], "m": match_flags(hit["hypothesis"], ref),
                                  "n": hit.get("nmm") or None}
+        # The March prototype runs on a small ILLUSTRATIVE set, not all 369, because nothing is
+        # scored on it. Sentences it covered are flagged so the browser can filter to them —
+        # without that, a reader hunting for the three-way comparison has to click blindly.
         if (p := poc_by_src.get(src)):
-            rec["h"]["poc"] = {
-                "t": p["hypothesis"], "m": match_flags(p["hypothesis"], ref),
-                "n": p.get("nmm") or None, "f": bool(p.get("used_fallback")),
-            }
+            rec["h"]["poc"] = {"t": p["hypothesis"], "m": match_flags(p["hypothesis"], ref)}
+            rec["p"] = True
         out.append(rec)
     return out
 
@@ -359,29 +360,35 @@ def render(sentences, scores, support, meta, has_poc) -> str:
     best = max((s["bleu4"] or 0) for s in scores.values()) if scores else 0
 
     # --- what changed -----------------------------------------------------------------
+    # Three columns: our own earlier prototype, the published paper, and this study. The paper's
+    # column is a DESCRIPTION -- their code was never released, so it can never be a run.
     rows = [
-        ("How it was designed", "From scratch, without reading the research",
-         "Rebuilt from a published method, after reading 20 studies"),
-        ("Examples given to the AI", "The same 6 every time",
-         "8 fixed, or the 8 closest matches picked per sentence from 20,000"),
-        ("Nearby sentences", "None. One sentence at a time",
-         "Can also see the sentences around it"),
-        ("Word list", "None. It could make up any word",
-         "Can be held to a real list of ASL signs"),
+        ("How the method was chosen", "From first principles, no research read",
+         "Published and peer-reviewed", "Rebuilt from the paper, then extended"),
+        ("Examples given to the AI", "3, the same every time",
+         "About 1,474 — the whole training split",
+         "8 fixed, or the 8 closest matches picked per sentence"),
+        ("How the examples fit", "Straight into the prompt",
+         "They do not fit, so they are batched across repeated messages",
+         "Retrieval per sentence removes the need for that workaround"),
+        ("Word list", "~2,000 signs listed, \"prefer these\"",
+         "A 3,915-word dictionary, output restricted to it",
+         "Unknown words flagged and counted afterwards"),
+        ("ASL grammar rules", "<b>Yes — the prompt is built on them</b>",
+         "<b>Available, but switched off in their best setup</b>",
+         "<b>Explicitly off on one dataset, on for the other</b>"),
+        ("Face and eyebrow signals", "<span class='none'>None</span>",
+         "4 kinds, separate step", "4 kinds, separate step"),
         ("Something to compare against", "<span class='none'>None</span>",
-         "Two datasets, one of them real translations by Deaf signers"),
-        ("Test sentences kept aside", "<span class='none'>None</span>",
-         "Yes. Only scored on sentences it had never seen"),
+         "Real translations by Deaf signers", "Two datasets, one of them Deaf-signed"),
         ("A quality score", "<span class='none'>Never measured</span>",
-         "Several, with error bars"),
-        ("Record of each run", "Only how many clips it used",
-         "Everything needed to repeat it: code version, exact wording, model, date"),
-        ("When it goes wrong", "Quietly prints the English in capitals",
-         "The mistake is labelled and counted"),
+         "Yes, published", "Yes, with error bars and significance tests"),
+        ("Record of each run", "Only how many clips it used", "Published results",
+         "Code version, exact wording, model, seed and date, every time"),
     ]
     cmp_rows = "".join(
-        f"<tr><td class='rowlab'>{html.escape(a)}</td><td>{b}</td><td>{html.escape(c)}</td></tr>"
-        for a, b, c in rows
+        f"<tr><td class='rowlab'>{html.escape(a)}</td><td>{b}</td><td>{c}</td><td>{d}</td></tr>"
+        for a, b, c, d in rows
     )
 
     # --- score bars -------------------------------------------------------------------
@@ -418,13 +425,20 @@ def render(sentences, scores, support, meta, has_poc) -> str:
             f"<td>A separate step that only does this</td></tr>"
         )
 
-    poc_banner = "" if has_poc else """
+    poc_banner = """
       <div class="note warn">
-        <b>The old prototype's row is missing.</b>
-        <span>Everything here from the new system is real output. The old prototype has not been
-        run on these sentences yet. One command does it, and this page rebuilds with its row added.
+        <b>The prototype was run on a small set of sentences, on purpose.</b>
+        <span>Nothing here is scored, so there is no sample size to hit. A handful of sentences was
+        chosen to make the differences in technique visible — a question, a negation, a long
+        sentence. Use the <b>All three systems</b> filter to see them. These are illustrations, not
+        a sample, and should not be quoted as statistics.</span>
+      </div>""" if has_poc else """
+      <div class="note warn">
+        <b>The prototype's row is missing.</b>
+        <span>Everything here from this study is real output. The March prototype has not been run
+        on these sentences yet. One command does it, and this page rebuilds with its row added.
         Nothing is filled in with a guess in the meantime.</span>
-        <span><code>python scripts/run_poc_baseline.py --n 369 --model gpt-5-mini</code></span>
+        <span><code>python scripts/run_poc_march.py --n 24</code></span>
       </div>"""
 
     runs_note = " · ".join(f"{k}: {v}" for k, v in meta["runs"].items())
@@ -434,10 +448,10 @@ def render(sentences, scores, support, meta, has_poc) -> str:
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<title>English to ASL Gloss — old prototype vs. new system</title>
+<title>English to ASL Gloss — three techniques compared</title>
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="description" content="Comparing an earlier English-to-ASL-gloss prototype with a
-research-based rebuild, with real output you can read sentence by sentence.">
+<meta name="description" content="Three ways of turning English into ASL gloss compared: an earlier
+prototype, the CHI 2025 paper's method, and this study — with real output to read.">
 <style>{CSS}</style>
 <script>
   (function () {{
@@ -463,26 +477,42 @@ research-based rebuild, with real output you can read sentence by sentence.">
 
 <div class="wrap">
   <div class="intro">
-    <h1>We built this once before. Here is what changed the second time.</h1>
-    <p>Earlier this year one of us built a tool that turns English into ASL gloss — a written,
-      word-by-word shorthand for what a signer would sign. It worked. But there was no way to tell
-      how well it worked, because there was nothing to compare its answers against.</p>
-    <p>This study rebuilt the same thing, following a published research method. The main gain is
-      not a higher score. It is that we can now measure the work at all, and show our working. You
-      can read the actual output below and judge it yourself.</p>
+    <h1>Three ways to turn English into ASL gloss.</h1>
+    <p>ASL gloss is a written, word-by-word shorthand for what a signer would sign. Three attempts
+      at producing it are compared here: <b>the prototype</b> one of us built in March, before this
+      study and without reading the research; <b>the paper</b> this study reproduces (Zhang et al.,
+      CHI 2025); and <b>this study</b>, which rebuilt the paper's method and added two ideas.</p>
+    <p>The prototype is shown as it stood at the end of March — the version demonstrated at the
+      time. The paper's column is a description of their method, not their output: their code was
+      never released, so anywhere real gloss appears under it, that is <em>our reproduction</em> of
+      their method, labelled as such.</p>
   </div>
 
   <section id="changed">
     <div class="shead">
       <h2>What changed</h2>
-      <p>Both versions ask an AI to turn an English sentence into gloss. Almost everything after
-        that is different.</p>
+      <p>All three ask an AI to turn an English sentence into gloss. Almost everything after that
+        differs — and the row worth pausing on is the grammar rules.</p>
     </div>
     <div class="tablewrap"><table>
-      <thead><tr><th></th><th class="col-proto">Old prototype</th>
-        <th class="col-study">New system</th></tr></thead>
+      <thead><tr><th></th><th class="col-proto">Prototype · March 2026</th>
+        <th>The paper · CHI 2025</th>
+        <th class="col-study">This study</th></tr></thead>
       <tbody>{cmp_rows}</tbody>
     </table></div>
+    <div class="note">
+      <b>The grammar row is the interesting one.</b>
+      <span>Every one of the three had to decide whether to reorder the gloss into ASL grammar or
+      keep English order. The prototype said reorder, on linguistic grounds. The paper tested the
+      same thing formally and its best setup turns it <em>off</em>. Our main prompt says, in
+      writing, "keep the source English word order".</span>
+      <span>The reason the two measured systems back away from ASL grammar is <b>the reference
+      data, not the linguistics.</b> The correct answers in this dataset were generated by a
+      computer rule from English, so they sit in English order, and anything that reorders is
+      marked wrong for it — the score cannot tell a good reordering from a bad one. The prototype,
+      having no benchmark, was the only one free to follow the linguistics. That is also exactly
+      why nobody could tell whether it was any good.</span>
+    </div>
   </section>
 
   <section id="browse">
@@ -571,21 +601,27 @@ research-based rebuild, with real output you can read sentence by sentence.">
 <script>
 const DATA = {data};
 const CATS = [
-  ["all", "All"], ["negation", "Has \\u201cnot\\u201d"], ["yes_no_question", "Yes/no question"],
-  ["wh_question", "Wh- question"], ["conditional", "Has \\u201cif\\u201d"],
-  ["long", "Long"], ["plain", "Ordinary"]
+  ["poc", "All three systems"], ["all", "All"], ["negation", "Has \\u201cnot\\u201d"],
+  ["yes_no_question", "Yes/no question"], ["wh_question", "Wh- question"],
+  ["conditional", "Has \\u201cif\\u201d"], ["long", "Long"], ["plain", "Ordinary"]
 ];
+// "Paper's method" is OUR REPRODUCTION of it. Their code was never released, so no row here can
+// be their actual output, and labelling it otherwise would be a straightforward misattribution.
 const SYSTEMS = [
-  ["poc", "Old prototype", "proto"], ["baseline", "New \\u00b7 basic", "study"],
-  ["rag", "New \\u00b7 better examples", "study"], ["context", "New \\u00b7 with context", "study"],
-  ["both", "New \\u00b7 both", "study"]
+  ["poc", "Prototype \\u00b7 March 2026", "proto"],
+  ["baseline", "Paper's method \\u00b7 our reproduction", "study"],
+  ["rag", "Ours \\u00b7 + retrieval", "study"],
+  ["context", "Ours \\u00b7 + context", "study"],
+  ["both", "Ours \\u00b7 + both", "study"]
 ];
 const MARKERS = {{
   yes_no_question: "yes/no question", wh_question: "wh- question",
   conditional: "\\u201cif\\u201d", negation: "\\u201cnot\\u201d"
 }};
 
-let cat = "all", query = "", sel = 0;
+// Open on the three-way view when the prototype has been run, since that comparison is the
+// reason the page exists; fall back to everything when it has not.
+let cat = DATA.hasPoc ? "poc" : "all", query = "", sel = 0;
 const esc = s => String(s).replace(/[&<>"]/g, c => (
   {{"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;"}}[c]));
 
@@ -593,13 +629,16 @@ function visible() {{
   const q = query.trim().toLowerCase();
   return DATA.sentences
     .map((s, i) => ({{s, i}}))
-    .filter(({{s}}) => (cat === "all" || s.c === cat) && (!q || s.s.toLowerCase().includes(q)));
+    .filter(({{s}}) => (cat === "all" || (cat === "poc" ? !!s.p : s.c === cat)) &&
+                     (!q || s.s.toLowerCase().includes(q)));
 }}
 
 function drawChips() {{
   const host = document.getElementById("chips");
   host.innerHTML = CATS.map(([k, label]) => {{
-    const n = k === "all" ? DATA.sentences.length : DATA.sentences.filter(s => s.c === k).length;
+    const n = k === "all" ? DATA.sentences.length
+            : k === "poc" ? DATA.sentences.filter(s => s.p).length
+            : DATA.sentences.filter(s => s.c === k).length;
     if (!n) return "";
     return `<button class="chip" data-cat="${{k}}" aria-pressed="${{k === cat}}">` +
            `${{esc(label)}}<span class="ct">${{n}}</span></button>`;
@@ -662,11 +701,9 @@ function drawTiers() {{
     const toks = h.t.split(/\\s+/).filter(Boolean);
     const hits = (h.m || "").split("").filter(c => c === "1").length;
     const rate = toks.length ? Math.round(100 * hits / toks.length) : 0;
-    const flag = h.f
-      ? `<span class="flag">broke here \\u2014 this is just the English in capitals</span>` : "";
     html += `<div class="tier ${{tone}}"><div class="lab"><b>${{esc(name)}}</b>
         <span>${{hits}} of ${{toks.length}} words match \\u00b7 ${{rate}}%</span></div>
-      <div class="body">${{tokens(h.t, h.m)}} ${{flag}}</div></div>`;
+      <div class="body">${{tokens(h.t, h.m)}}</div></div>`;
   }}
 
   html += `<div class="tier ref"><div class="lab"><b>Correct answer</b>
