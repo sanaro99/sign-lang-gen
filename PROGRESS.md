@@ -30,7 +30,16 @@ Ran the ASLG-PC12 four-condition sweep at full n=369 and a faithful-reproduction
 across two models (Llama-3.3-70B, gpt-oss-120b) with Azure infrastructure now in place.
 Awaiting: probe/cleaning team review, second reviewer sign-off on the context-buffer NCSLGR set,
 remaining DAI collections, gpt-4o budget.
-**Last updated:** 2026-07-30.
+
+**2026-07-31 correction:** the "BLEU-4 is saturated at ~0.05, stop chasing 0.276" conclusion
+above (07-25/07-30) was partly wrong — see `docs/reproduction_gap_analysis.md`. The real
+text-only ceiling is 0.435, not ~0.05; most of our loss is ASLLRP citation-*form* mismatch on
+concepts we already get right (fixable via a hard vocabulary constraint, not yet tried); and a
+random-split copy-only baseline (no LLM) nearly matches our best real run, raising a specific,
+partially-quantified question about comparability to the paper's own (unpublished) split. Full
+epistemic accounting — what's measured vs. inferred vs. still open — is in that document; read
+it before citing any "reproduction gap" claim in the final report.
+**Last updated:** 2026-07-31.
 
 - Code scaffolding is complete and modular: all `src/aslgloss/` modules, four scripts, four condition
   configs, and four prompt templates are in place.
@@ -197,6 +206,26 @@ remaining DAI collections, gpt-4o budget.
 
 Newest first. One entry per meaningful change; keep it short.
 
+- **2026-07-31** — **Reproduction-gap analysis: corrects the "BLEU-4 saturated at ~0.05" conclusion.**
+  New `docs/reproduction_gap_analysis.md` + 5 reproducible scripts in `scripts/diagnostics/`
+  (no LLM calls; run against data/results already in the repo). Findings, each labeled by
+  epistemic status (measured / inferred / open — see the doc's §4 before citing any of these):
+  **(measured)** the text-only oracle ceiling is 0.435, not ~0.05 — "20% of tokens unreachable"
+  never implied "achievable BLEU is near-zero," and nobody had actually run the oracle
+  calculation to check. **(measured)** ordering costs us ≤0.024 BLEU-4 (deprioritizes ROADMAP
+  M3.5); 62–66% of missed reference tokens are ordinary lexical signs, not notation; recall
+  nearly doubles (25.9%→46.0%) once ASLLRP citation-form decoration is stripped from both sides
+  — we say `WHY`/`BORN`, the reference wants `(25)WHY`/`(S)BORN`. **(measured, on our data)** a
+  random 80/20 split of our own ASLLRP subset produces 23.2% near-duplicate test/pool overlap
+  (spot-checked by hand, not just by cosine — confirmed genuine content overlap, largely across
+  *different* signers, consistent with elicitation-template reuse) vs. 0% under our document
+  split; a zero-ability copy baseline scores 0.0742 there vs. 0.0016 on ours — nearly matching
+  our best real LLM run. **(explicitly NOT claimed)** that this 23.2% number describes the
+  paper's own unpublished split — that requires the full 84-collection corpus + faithful
+  cleaning + a seed-distribution replication, logged as an open follow-up, not asserted here.
+  Corroborated in kind by Wong et al. 2026 (*Frontiers in AI*, PHOENIX14T "training-likeness":
+  same-model BLEU 4.6 vs. 56.0 across similarity quartiles). Forward-pointer added to
+  `docs/results_report_asllrp.md`; correcting entries added to `docs/decision_log.md`.
 - **2026-07-30** — **Sign Bank wired in (gap G5 closed) + first real four-condition NCSLGR result
   at n=50.** New `src/aslgloss/data/signbank.py` loader + `build_gloss_dictionary.py --source
   {signbank,merged}` (69%/86% word/lexical-token coverage, matches a pre-existing but unauditable

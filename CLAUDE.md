@@ -146,4 +146,6 @@ Requires a `.env` with `OPENAI_API_KEY` (copy `.env.example`), or point at an op
 - `docs/error_taxonomy.md` — the error categories BLEU hides.
 - `docs/isl_extension.md` — scope and honesty constraints for the ISL work.
 - `docs/related_work.md` — which paper touches which part of the code.
+- `docs/reproduction_gap_analysis.md` — why our BLEU-4 sits far below the paper's 0.276. Read its
+  §4 (measured / inferred / open) before citing any reproduction-gap number in a write-up.
 - `ATTRIBUTION.md` — full citations, licenses, and dataset terms.
