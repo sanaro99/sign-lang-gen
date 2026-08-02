@@ -83,6 +83,11 @@ cannot do better than a system that is perfect everywhere except the deleted cat
 | L5 — minus pointing (`IX`/`POSS`/`SELF`) | 83.9% | 0.5491 |
 | **L6 — minus ALL of the above + naming/discourse machinery** | 75.5% | **0.4346** |
 
+(L4 is identical to L3 by construction, not by coincidence: all 15 classifier tokens in this test
+set are written with a quoted descriptor — `SCL:3"walking"`, `DCL:1"trace"` — so the L3 prosody
+filter already removed every one of them. L4 is retained as an explicit check that classifiers
+carry no *additional* cost beyond L3, not as an independent measurement.)
+
 Even a system that produces **none** of the notation previously blamed for the ~0.05 floor still
 scores **0.435** — six times higher than our best real run (0.075). "20% of tokens are
 unreachable" was true; "so the achievable score is near-zero" was a non sequitur. The 20% loss
@@ -214,7 +219,7 @@ away): the top-10 highest-cosine pairs and a random sample at the 0.90–0.93 th
 were printed and read by hand. Representative pairs (full list reproducible via the script):
 
 ```
-cos=0.993  same_doc=False   TEST: If it snows, school still won't be cancelled.
+cos=0.993  same_doc=True    TEST: If it snows, school still won't be cancelled.
                              POOL: If it snows, school won't be cancelled.
 cos=0.992  same_doc=False   TEST: I don't want to buy shorts.
                              POOL: I don't want to buy shorts.        [different apostrophe encoding]
@@ -229,9 +234,13 @@ cos=0.972  same_doc=False   TEST: If I commute to work by bike, then I'll have t
 These are unambiguously genuine near-duplicate or near-paraphrase content — not a scoring
 artifact. Two additional observations sharpen the finding beyond a bare "23% duplicated":
 
-- **Most high-cosine pairs come from *different* documents** (different signer, different
-  recording session — e.g. `Jonathan_2012-11-27_...` vs `Cory_2013-6-27_...`), not from a single
-  narrative repeating itself. This looks like **elicitation-template reuse across signers**: the
+- **Most high-cosine pairs come from *different* documents** — **35 of the 51 ≥0.9 pairs (68.6%)
+  are cross-document** (different signer, different recording session — e.g.
+  `Jonathan_2012-11-27_...` vs `Cory_2013-6-27_...`); the same holds at the ≥0.8 threshold (66 of
+  98, 67.3%). Note the printed top-10 sample is *not* representative on this axis — 5 of its 10
+  pairs are same-document, including the highest-cosine pair; the cross-document majority is a
+  property of the full ≥0.9 set, so cite the aggregate, not the sample. Either way it is not a
+  single narrative repeating itself. This looks like **elicitation-template reuse across signers**: the
   same target sentence, especially conditional constructions ("If it snows...", "If you order
   pizza...", "If I commute...", "If the baseball game has fireworks..."), presented to multiple
   signers — a standard sign-linguistics fieldwork design for studying how different signers
