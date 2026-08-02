@@ -89,17 +89,51 @@ overt negative signs (NOT, NONE, NEVER) — not sentiment.
    `data/processed/nmm_gold.jsonl`. `scripts/evaluate.py` then reports NMM P/R/F1
    automatically (macro + per-label in `results/nmm_summary.csv`).
 
+## Which sentences to label (2026-08-02)
+
+**`data/processed/asllrp_paper/test.jsonl` — 368 sentences, the paper-protocol split.**
+Pass it explicitly: `--test data/processed/asllrp_paper/test.jsonl`. The `--test` flag is
+required precisely so nobody re-labels the wrong corpus by accident.
+
+Why not our document-level split: it holds out whole recording sessions, and the sessions it
+holds out are the narratives. The elicited questions and conditionals all landed in the pool, so
+it contains **2** yes/no questions and **4** wh-questions in 220 sentences — precision on 2
+positives is a coin flip, not a measurement. The paper-protocol split has enough of each:
+
+| label | positives (approx.) |
+|---|---:|
+| `yes_no_question` | 41 |
+| `wh_question` | 56 |
+| `conditional` | 46 |
+| `negation` | 55 |
+
+**Before believing any per-label score, check its positive count.** Under ~20 positives, say the
+number is unstable rather than printing it next to the paper's.
+
+⚠️ **Superseded:** the earlier round labeled `data/processed/test.jsonl` (ASLG-PC12, European
+Parliament transcripts) via a silent default. It had ~3 yes/no questions and ~5 conditionals, so
+the `P=1.00 / R=1.00` rows in `results/nmm_summary.csv` rest on about three sentences. Do not
+cite them.
+
 ## Honesty constraints
 
-- **Our gold labels are not the paper's gold labels.** Their test set (ASLLRP, ~369 sentences,
-  4 annotators) differs from ours (ASLG-PC12 split, our annotators). NMM P/R is comparable in
-  *protocol*, not in *data* — say so wherever the numbers appear side by side
+- **Our gold labels are not the paper's gold labels.** We now match their *data family and
+  protocol* (ASLLRP, faithful Steps 1–2, random 80/20, 368 vs their 369) — but not their split:
+  their seed was never published, so our test set is a different draw. Comparable in protocol and
+  corpus, not identical in membership. Say so wherever the numbers sit side by side
   (paper targets: macro precision 0.91 / recall 0.97; per-label y/n-Q .98/.93, wh-Q .93/.98,
   negation .79/1.00, conditional .95/~.95).
-- Sheets contain corpus sentence text (ASLG-PC12, "no known license") → they stay under
-  gitignored `data/`, never committed.
+- 🚨 **Sheets now contain ASLLRP sentence text, where redistribution is PROHIBITED** — a stricter
+  rule than the ASLG-PC12 sheets they replace. They stay under gitignored `data/` and are never
+  committed, as before, but additionally: **do not send a sheet to anyone who lacks their own DAI
+  access grant.** Each annotator applies separately (https://dai.cs.rutgers.edu/dai/s/dai).
+  Sharing your copy is a licence breach, not a shortcut.
 - κ values and annotator count go in the report's methods section; a gold set without a reported
   κ is not a gold set.
+- **Record which sheet each annotator filled and that they started from a blank one.** A prior
+  round reported κ=1.000 on all four labels with zero disagreements while an AI-prefilled sheet
+  sat in the same directory; whether anyone worked from it is no longer recoverable. Grading a
+  model against labels seeded by a model is circular, and `evaluate.py` cannot detect it.
 
 ## Adjudicated edge-case decisions (append here, dated)
 
