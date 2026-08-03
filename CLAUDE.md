@@ -148,4 +148,6 @@ Requires a `.env` with `OPENAI_API_KEY` (copy `.env.example`), or point at an op
 - `docs/related_work.md` — which paper touches which part of the code.
 - `docs/reproduction_gap_analysis.md` — why our BLEU-4 sits far below the paper's 0.276. Read its
   §4 (measured / inferred / open) before citing any reproduction-gap number in a write-up.
+- `docs/preregistration.md` — hypotheses, primary metric, sample size, and statistical plan,
+  fixed BEFORE the paid run. Anything analysed that is not in it is exploratory, and must say so.
 - `ATTRIBUTION.md` — full citations, licenses, and dataset terms.
