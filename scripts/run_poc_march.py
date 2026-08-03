@@ -92,7 +92,11 @@ def _git_sha() -> str:
 
 
 def _file_hash(path: Path) -> str:
-    return hashlib.sha256(path.read_bytes()).hexdigest()[:12]
+    # Newlines normalised to LF first — git checks these files out CRLF on Windows and LF
+    # elsewhere, so hashing raw bytes makes the same prompt hash differently per machine and
+    # breaks manifest comparability. Same fix as `_prompt_hash` in run_experiment.py.
+    raw = path.read_bytes().replace(b"\r\n", b"\n").replace(b"\r", b"\n")
+    return hashlib.sha256(raw).hexdigest()[:12]
 
 
 def clean_gloss_line(text: str) -> str:
