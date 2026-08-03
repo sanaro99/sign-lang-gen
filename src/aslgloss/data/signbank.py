@@ -21,6 +21,7 @@ letters.
 from __future__ import annotations
 
 import csv
+import json
 import re
 from collections import Counter, defaultdict
 from pathlib import Path
@@ -85,6 +86,61 @@ def _iter_labels(paths=SIGNBANK_FILES):
                     label = (row.get(col) or "").strip()
                     if label:
                         yield label
+
+
+def load_signbank_translations(path: Path | None = None) -> dict | None:
+    """Load the harvested "Related English Words" table, or None if it has not been built.
+
+    This is the field the CSV exports do NOT carry (see `docs/signbank_translations.md`): the
+    exports give gloss LABELS, so a label-derived dictionary only finds a word when the word *is*
+    the label — `ask`->ASK works, `inquire` and `query` do not. Zhang et al. Appendix B.1 Step 3
+    built their 3,915-pair dictionary from this field.
+
+    Returns the same {entries, vocab, meta} shape as `load_signbank`. `entries[word]` is ranked
+    by Sign Bank label frequency so `top_k` truncation keeps the most-attested variant, matching
+    how `load_signbank` ranks. Keys come from the DERIVED single-word view — ASLLRP writes some
+    entries as phrases ("a year ago") or with sense disambiguators ("accident (vehicle)"), which
+    never join to a sentence token.
+
+    Returns None rather than raising when the file is absent: the harvest is a manual,
+    rate-limited step against a live server (`scripts/harvest_signbank_translations.py`), so
+    callers must degrade to the label-only dictionary instead of failing.
+    """
+    path = path or _latest_translation_file()
+    if path is None or not Path(path).exists():
+        return None
+    lexical = json.loads(Path(path).read_text(encoding="utf-8"))
+    label_freq = Counter(_iter_labels())
+    entries = {
+        word: sorted(labels, key=lambda lbl: (-label_freq.get(lbl, 0), lbl))
+        for word, labels in sorted(lexical.items())
+    }
+    vocab = sorted({lbl for labels in lexical.values() for lbl in labels})
+    return {
+        "entries": entries,
+        "vocab": vocab,
+        "meta": {
+            "source": "ASLLRP Sign Bank 'Related English Words' field, harvested from the DAI "
+                      "(dai/s/translation?id=<id_SignBankVariant>) — NOT present in any CSV "
+                      "export at any version; see docs/signbank_translations.md",
+            "file": Path(path).name,
+            "n_word_entries": len(entries),
+            "n_gloss_vocab": len(vocab),
+            "keys_are": "DERIVED single-word view (phrases split, parentheticals dropped)",
+            "licence": "research/education, non-commercial, NO redistribution — "
+                       "http://www.bu.edu/asllrp/signbank-terms.pdf",
+            "citation": "Carol Neidle and Dimitris Metaxas, American Sign Language Linguistic "
+                        "Research Project (ASLLRP) Sign Bank (c) 2022, Boston and Rutgers "
+                        "Universities: https://dai.cs.rutgers.edu/dai/s/signbank",
+        },
+    }
+
+
+def _latest_translation_file() -> Path | None:
+    """Newest `signbank_translations_<stamp>.lexical.json`, by stamp — Terms clause 5 says not to
+    use a version once superseded, so never silently pick an older one."""
+    found = sorted(SIGNBANK_DIR.glob("signbank_translations_*.lexical.json"))
+    return found[-1] if found else None
 
 
 def load_signbank(paths=SIGNBANK_FILES) -> dict:

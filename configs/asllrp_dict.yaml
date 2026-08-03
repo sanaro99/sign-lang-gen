@@ -7,8 +7,10 @@
 #   2. the ASLLRP Sign Bank citation-form gloss labels (ASLLVD + RIT, v8 2024-06-27) — EXTERNAL,
 #      3,770 labels, which is the paper's output vocabulary within ~4% of its 3,915 entries.
 # Residual gap vs. the paper: the Sign Bank CSVs carry no English column, so the word->gloss side is
-# INFERRED by lexical-core string match. Synonyms unlike the label (automobile -> CAR) are missed;
-# the Sign Bank's own "related words" export would close that (requested — Phase A4).
+# INFERRED by lexical-core string match. Synonyms unlike the label (automobile -> CAR) are missed.
+# CLOSED 2026-08-02 — that field exists, but only in the DAI web interface, never in any export;
+# harvested into `--source merged_translations`. This config keeps `merged` and is now the CONTROL
+# arm for configs/asllrp_dict_translations.yaml. Do not switch it over: the comparison needs it.
 # This supersedes the 2026-07-17 HOLD, which applied to the 909-entry pool-only approximation.
 name: asllrp_dict
 dataset: asllrp

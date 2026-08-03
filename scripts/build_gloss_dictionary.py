@@ -47,7 +47,7 @@ import re
 from collections import Counter, defaultdict
 from pathlib import Path
 
-from aslgloss.data.signbank import load_signbank
+from aslgloss.data.signbank import load_signbank, load_signbank_translations
 
 # ASLLRP gloss decorations to strip when reducing a gloss token to its lexical "core".
 # (Spatial/reference/prosodic markers like IX-3p:i, SELF-3p:j, 5"pause" have NO English-word
@@ -120,6 +120,47 @@ def build_merged(pool: list[dict], top_k: int) -> tuple[dict, list[str], dict]:
     return entries, vocab, source_meta
 
 
+def build_merged_plus_translations(pool: list[dict], top_k: int) -> tuple[dict, list[str], dict]:
+    """`merged`, plus the Sign Bank's "Related English Words" field.
+
+    Deliberately built as `merged` + ONE addition so that comparing this against `asllrp_dict`
+    (which uses `merged`) isolates the translation field as the single variable. Precedence:
+    Sign Bank labels and pool entries keep their existing ranking for words they already cover;
+    translations only EXTEND a word's candidate list (appended, deduplicated) and supply words
+    neither source had. Appending rather than prepending matters — the existing sources rank by
+    real frequency, and demoting them would confound "new words" with "reordered candidates".
+
+    Raises if the harvest has not been run: silently falling back to `merged` would produce a
+    file that claims to be the translations arm while being byte-identical to the control.
+    """
+    entries, vocab, source_meta = build_merged(pool, top_k)
+    tr = load_signbank_translations()
+    if tr is None:
+        raise SystemExit(
+            "No signbank_translations_*.lexical.json in data/signbank/. Run:\n"
+            "  python scripts/harvest_signbank_translations.py --collect --variants variants.json\n"
+            "  python scripts/harvest_signbank_translations.py --variants variants.json "
+            "--out translations.jsonl\n"
+            "  python scripts/build_signbank_translations.py --harvest translations.jsonl")
+
+    added_words = 0
+    for word, labels in tr["entries"].items():
+        if word in entries:
+            existing = entries[word]
+            entries[word] = (existing + [x for x in labels if x not in existing])[:top_k]
+        else:
+            entries[word] = labels[:top_k]
+            added_words += 1
+
+    source_meta = {
+        **source_meta,
+        "source": "MERGED + Sign Bank 'Related English Words' (the translation field absent from "
+                  "every CSV export) — one-variable ablation against the `merged` dictionary",
+        "source_translations": {**tr["meta"], "new_words_added": added_words},
+    }
+    return entries, sorted(set(vocab) | set(tr["vocab"])), source_meta
+
+
 def build_placebo(entries: dict, seed: int = 13) -> dict:
     """A null-model control: same keys as `entries`, and — for any word whose candidate-list
     LENGTH is shared by at least one other word — the same list length too, but every word's
@@ -190,10 +231,14 @@ def _test_coverage(test: list[dict], entries: dict, vocab_freq: Counter) -> dict
 
 def main() -> None:
     ap = argparse.ArgumentParser()
-    ap.add_argument("--source", choices=["corpus", "signbank", "merged"], default="corpus",
+    ap.add_argument("--source",
+                    choices=["corpus", "signbank", "merged", "merged_translations"],
+                    default="corpus",
                     help="corpus = pool-derived approximation (default, unchanged); "
                          "signbank = the real ASLLRP Sign Bank (gap G5); "
-                         "merged = union, Sign Bank wins ties (highest coverage)")
+                         "merged = union, Sign Bank wins ties; "
+                         "merged_translations = merged + the harvested 'Related English Words' "
+                         "field (one-variable ablation against merged)")
     ap.add_argument("--data-dir", default="data/processed/asllrp")
     ap.add_argument("--top-k", type=int, default=3, help="max gloss candidates kept per word")
     ap.add_argument("--emit-placebo", action="store_true",
@@ -209,15 +254,16 @@ def main() -> None:
         vocab = signbank["vocab"]                             # full label set, incl. words with no core match
         meta = {**signbank["meta"], **_test_coverage(test, entries, Counter(vocab))}
         out_path = d / "gloss_dictionary_signbank.json"
-    elif args.source == "merged":
-        entries, vocab, source_meta = build_merged(pool, args.top_k)
+    elif args.source in ("merged", "merged_translations"):
+        builder = build_merged if args.source == "merged" else build_merged_plus_translations
+        entries, vocab, source_meta = builder(pool, args.top_k)
         meta = {
             **source_meta,
             "n_word_entries": len(entries),
             "n_gloss_vocab": len(vocab),
             **_test_coverage(test, entries, Counter(vocab)),
         }
-        out_path = d / "gloss_dictionary_merged.json"
+        out_path = d / f"gloss_dictionary_{args.source}.json"
     else:
         word2gloss, gloss_freq = build(pool)
         entries = {
@@ -249,7 +295,7 @@ def main() -> None:
           f"(IX-/SELF-/prosody) and")
     print("    are not text-derivable from any dictionary — the BLEU ceiling this cannot lift.")
 
-    if args.emit_placebo and args.source in ("signbank", "merged"):
+    if args.emit_placebo and args.source in ("signbank", "merged", "merged_translations"):
         placebo_entries = build_placebo(entries)
         placebo_meta = {**meta, "PLACEBO": "CONTROL ONLY — word->gloss mapping is DERANGED "
                         "(every word carries a DIFFERENT word's real candidates, same list "

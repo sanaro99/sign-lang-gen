@@ -1,0 +1,30 @@
+# PLACEBO CONTROL for asllrp_dict_translations. NEVER report this as a dictionary result.
+#
+# Same keys and same per-word candidate-list sizes as gloss_dictionary_merged_translations.json,
+# but every word carries a DIFFERENT word's real candidates (seeded derangement, seed=13). So the
+# prompt is the same LENGTH and the same SHAPE, carrying the same number of gloss tokens, while
+# the word->gloss mapping is wrong.
+#
+# WHY IT IS REQUIRED HERE: the translations dictionary is >2x the size of `merged` (4,904 entries
+# vs 2,140), so more words now trigger a hint and prompts get longer. Without this arm, any BLEU
+# gain is confounded with prompt-length verbosity and cannot be attributed to lexical signal.
+# The existing gpt-5-mini placebo scored 0.0193 against 0.0435 for the real dictionary — a wrong
+# dictionary actively HURTS — so the informative comparison is real-vs-placebo, not just
+# real-vs-baseline.
+#
+# Reading the outcome:
+#   real >> placebo, real ~ asllrp_dict   -> the field works, but adds nothing over labels alone
+#   real >> placebo, real >  asllrp_dict  -> genuine lexical gain from the translation field
+#   real ~  placebo                       -> the "gain" is prompt bulk; do not adopt
+name: asllrp_dict_translations_placebo
+dataset: asllrp
+data_dir: data/processed/asllrp
+n_examples: 220
+static_shots: 8
+constrain_vocab: true
+gloss_dictionary: data/processed/asllrp/gloss_dictionary_merged_translations_placebo.json
+gloss_prompt: asllrp_gloss.md
+nmm_prompt: baseline_nmm.md
+llm: {provider: open, model: gemma4:latest, temperature: 0.0, seed: 7}
+retrieval: {enabled: false}
+context: {enabled: false}

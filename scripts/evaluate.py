@@ -140,7 +140,27 @@ def main():
     # latest run per condition name; older ones stay on disk for audit but don't reach the table.
     latest_by_condition: dict[str, Path] = {}
     for run in sorted(Path(args.results_dir).glob("*/manifest.json")):
-        name = json.loads(run.read_text())["config"]["name"]
+        # Not every directory under results/ is a scored experiment. The prototype bridges
+        # (run_poc_march.py and its retracted predecessor) write a DIFFERENT manifest shape —
+        # `kind`, no `config.name` — because they are deliberately unscored illustrative runs.
+        # Skip anything that isn't an experiment manifest instead of dying: one such directory
+        # used to abort the whole scoring pass with a bare KeyError, taking every legitimate
+        # run's row down with it.
+        try:
+            _m = json.loads(run.read_text(encoding="utf-8"))
+            name = _m["config"]["name"]
+        except (KeyError, TypeError, json.JSONDecodeError) as e:
+            print(f"  skipping {run.parent.name}: not an experiment manifest ({type(e).__name__})")
+            continue
+        # Completeness is checked HERE, before the latest-wins choice below, not after it.
+        # Checking later is useless: the incomplete run still wins the contest, gets dropped, and
+        # the good older run has already been discarded — leaving the condition with no row at
+        # all and the stale value carried forward by the merge.
+        _planned = (_m.get("config") or {}).get("n_examples")
+        if _m.get("budget_stopped") or (_planned and _m.get("n", 0) < 0.9 * _planned):
+            print(f"  SKIPPING {run.parent.name}: INCOMPLETE — n={_m.get('n')} of {_planned} "
+                  f"planned. It will not supersede a complete run; delete or re-run it.")
+            continue
         if name in latest_by_condition:
             print(f"  superseded: {latest_by_condition[name].parent.name} -> "
                   f"{run.parent.name} (same condition {name!r}, keeping the later run)")
@@ -155,6 +175,20 @@ def main():
         if manifest.get("budget_stopped"):
             print(f"  skipping {manifest['run_id']}: partial run "
                   f"({manifest['budget_stopped']}, n={manifest['n']})")
+            continue
+        # A run can also stop short WITHOUT setting budget_stopped — an interrupt, or a provider
+        # that died mid-loop — and it still writes a manifest that looks complete
+        # (budget_stopped=None, crash_error=None). Because the rule above keeps the LATEST run per
+        # condition, such a run silently supersedes a good one: on 2026-08-03 a `baseline` run
+        # configured for n_examples=200 that emitted 2 predictions replaced the real n=20 row
+        # (0.2485 -> 0.3602). Since results/summary.csv is the only durable record once raw dirs
+        # are gone, that is data loss, not a cosmetic glitch. Tolerance is 10% because runs
+        # legitimately lose a few sentences to provider content filters (llama: 218/220).
+        planned = (manifest.get("config") or {}).get("n_examples")
+        if planned and manifest.get("n", 0) < 0.9 * planned:
+            print(f"  SKIPPING {manifest['run_id']}: INCOMPLETE — n={manifest['n']} of "
+                  f"{planned} planned, with no budget_stopped flag. Delete the directory or "
+                  f"re-run it; it will not be allowed to supersede a complete run.")
             continue
         preds = [json.loads(ln) for ln in (run.parent / "predictions.jsonl").read_text().splitlines() if ln]
         lat = sorted(p["latency_s"] for p in preds)

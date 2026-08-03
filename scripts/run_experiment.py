@@ -37,8 +37,17 @@ def _git_sha() -> str:
 def _prompt_hash(name: str) -> str:
     # resolve_prompt allows gitignored faithful-prompt transcriptions outside prompts/ (gap G4);
     # the hash still lands in the manifest either way — a result without a prompt hash is not a result.
+    #
+    # Newlines are normalised to LF before hashing. Without this the hash is line-ending
+    # sensitive: git checks these files out as CRLF on Windows and LF elsewhere, so the SAME
+    # prompt text hashes differently per machine and two runs that used identical instructions
+    # look like they used different ones. Caught 2026-08-02 when asllrp_gloss.md hashed to
+    # f6bc4b6880ce on a Windows checkout against the fac7465a598c recorded by the runs already in
+    # results/summary.csv — byte-identical text, 38 CRLFs. Normalising to LF reproduces the
+    # historical hashes, so manifests stay comparable across machines and across time.
     from aslgloss.baseline.gloss import resolve_prompt
-    return hashlib.sha256(resolve_prompt(name).read_bytes()).hexdigest()[:12]
+    raw = resolve_prompt(name).read_bytes().replace(b"\r\n", b"\n").replace(b"\r", b"\n")
+    return hashlib.sha256(raw).hexdigest()[:12]
 
 
 def main():

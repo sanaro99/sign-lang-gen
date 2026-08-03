@@ -1,4 +1,4 @@
-.PHONY: setup data index baseline rag all-conditions asllrp-data asllrp-index asllrp-dictionary asllrp-dict-run asllrp-dict-matrix asllrp-conditions eval test lint clean
+.PHONY: setup data index baseline rag all-conditions asllrp-data asllrp-index asllrp-dictionary asllrp-dict-run asllrp-dict-matrix asllrp-conditions signbank-translations asllrp-translations-dictionary asllrp-translations-ablation eval test lint clean
 
 setup:
 	pip install -r requirements.txt && pip install -e .
@@ -36,6 +36,23 @@ asllrp-dictionary:
 
 asllrp-dict-run:
 	python scripts/run_experiment.py --config configs/asllrp_dict.yaml --no-nmm
+
+# The Sign Bank's "Related English Words" field — the English column absent from every CSV export.
+# Harvests ~6,600 pages from the DAI sequentially (~1 hour, read-only, no login). Output is
+# gitignored: ASLLRP redistribution is prohibited. See docs/signbank_translations.md.
+signbank-translations:
+	python scripts/harvest_signbank_translations.py --collect --variants variants.json
+	python scripts/harvest_signbank_translations.py --variants variants.json --out translations.jsonl
+	python scripts/build_signbank_translations.py --harvest translations.jsonl
+
+# Does that field actually buy anything? One-variable ablation against asllrp_dict, plus the
+# placebo that separates lexical signal from prompt bulk. Build the dictionary first.
+asllrp-translations-dictionary:
+	python scripts/build_gloss_dictionary.py --data-dir data/processed/asllrp --source merged_translations --emit-placebo
+
+asllrp-translations-ablation:
+	python scripts/run_experiment.py --config configs/asllrp_dict_translations.yaml --no-nmm
+	python scripts/run_experiment.py --config configs/asllrp_dict_translations_placebo.yaml --no-nmm
 
 # The dictionary matrix: three arms crossed with the dictionary, plus the placebo control.
 # Compare all four against asllrp_dict (NOT asllrp_baseline) -- pre-registered family of 4,

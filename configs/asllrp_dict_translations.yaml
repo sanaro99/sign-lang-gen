@@ -1,0 +1,40 @@
+# DICTIONARY + TRANSLATIONS. Closes the residual gap named in asllrp_dict.yaml: the Sign Bank CSV
+# exports carry no English column, so `merged` infers the word->gloss side by lexical-core string
+# match and misses every synonym unlike the label (inquire/query -> ASK). The DAI's per-variant
+# "Related English Words" field supplies them; harvested 2026-08-02, 14,488 pairs.
+# See docs/signbank_translations.md and docs/decision_log.md 2026-08-02.
+#
+# COMPARE AGAINST asllrp_dict (NOT asllrp_baseline). Everything below is identical to that config
+# except `gloss_dictionary`, so the translation field is the single variable.
+#   merged              : 2,140 word entries, 65.9% test-input coverage, 88.1% ref-token ceiling
+#   merged_translations : 4,904 word entries, 86.0% test-input coverage, 89.2% ref-token ceiling
+#
+# WHAT THIS ACTUALLY TESTS — read before interpreting a null. `build_merged_plus_translations`
+# APPENDS translation candidates and then truncates to top_k=3. For the 2,764 words neither
+# source had, the translations are all they have, so those words are fully tested. But for words
+# `merged` already covered, the translation candidates land at position 4+ and are dropped. So
+# this arm mainly tests "more words get a hint", NOT "better candidates per word". A null here
+# means the NEW WORDS did not help — it does NOT show the translation field is worthless, because
+# the new candidates for already-covered words were never shown to the model. Testing that would
+# need a separate arm that reorders or raises top_k, which would no longer be one-variable.
+#
+# PRE-REGISTERED PREDICTION (write the result down either way): a NULL or near-null result on
+# BLEU-4. The ceiling moves only +1.1pp while p1 sits at 32-41%, so lexical availability was
+# already not the binding constraint. On gpt-5-mini the existing dictionary gained +0.0003
+# (p=0.956); on gemma4 it gained +0.0166 (p=0.02), which is why this arm runs gemma4 — it is the
+# model with a measured dictionary effect to extend. A gain here would be evidence that the
+# WORD-SIDE (66%->86% of inputs now get any hint) matters even when the vocabulary side does not.
+# Run asllrp_dict_translations_placebo alongside: without it, a gain cannot be distinguished from
+# prompt-length verbosity, and this dictionary is more than twice the size of the control's.
+name: asllrp_dict_translations
+dataset: asllrp
+data_dir: data/processed/asllrp
+n_examples: 220
+static_shots: 8
+constrain_vocab: true   # OOV flagging only (pool vocab); does not alter the prompt
+gloss_dictionary: data/processed/asllrp/gloss_dictionary_merged_translations.json
+gloss_prompt: asllrp_gloss.md
+nmm_prompt: baseline_nmm.md
+llm: {provider: open, model: gemma4:latest, temperature: 0.0, seed: 7}
+retrieval: {enabled: false}
+context: {enabled: false}
