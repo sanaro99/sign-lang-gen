@@ -137,6 +137,9 @@ Requires a `.env` with `OPENAI_API_KEY` (copy `.env.example`), or point at an op
 
 ## Pointers
 
+- **`docs/project_plan.md` — START HERE on a cold start.** Phase-by-phase plan and current state
+  of play: what is done, what is next, which decisions are already settled (do not re-open them),
+  and the traps that have already cost us time.
 - `README.md` — public overview, provenance tables, quickstart.
 - `ROADMAP.md` — the multi-week plan and technical-debt track.
 - `PROGRESS.md` — current status, task board, changelog.
