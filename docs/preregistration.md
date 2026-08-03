@@ -205,5 +205,5 @@ Carried into the final report as-is.
 | Their split seed was never published; ours is seed 7 | permanent, unfixable |
 | RIT sub-corpus excluded at Step 1 | inferred from pair count (2,123 vs 2,119) and corroborated by Table 3's "4 signers"; the paper never states it |
 | Step 2 drops whole pairs containing classifiers | inferred from the count (1,840 vs 1,843); the paper says only that classifiers were "excluded" |
-| Dictionary at 3,139 word→gloss pairs vs their 3,915 | our Sign Bank CSV export has no English-translation column; blocked pending retrieval |
+| Dictionary at 9,816 word→gloss pairs vs their 3,915 | RESOLVED as to source (translation field harvested 2026-08-02, coverage 65.0%→85.3%) but ours is 2.5x larger and no principled restriction reproduces their count. A larger dictionary is a WEAKER constraint, so the vocabulary effect we measure is a LOWER bound on theirs. Bracketed: `merged_translations` as primary, corpus-restricted variant as a sensitivity arm. |
 | NMM gold labels are ours, not theirs | permanent; comparable in protocol, not in membership |
