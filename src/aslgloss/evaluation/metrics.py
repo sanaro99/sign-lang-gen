@@ -175,6 +175,41 @@ def normalize_real_asl(gloss: str) -> str:
     return " ".join(out)
 
 
+def paired_significance(hyps_a: list[str], hyps_b: list[str], references: list[str],
+                        n_samples: int = 10000) -> dict:
+    """Pre-registered significance test for a BLEU-4 delta: PAR for the p-value, bootstrap for
+    the interval.
+
+    `docs/preregistration.md` §5 names **paired approximate randomization** (Riezler & Maxwell
+    2005) as the test, because it is less anti-conservative than the bootstrap. That comes from
+    `sacrebleu.significance.PairedTest` — a peer-reviewed implementation, preferred over
+    anything hand-rolled here.
+
+    The bootstrap below is NOT redundant and was not deleted. sacrebleu's interval is on a
+    system's own score; what a comparison table needs is an interval on the DELTA between two
+    systems, which sacrebleu does not expose. So: p-value from sacrebleu, delta interval from
+    `paired_bootstrap_bleu`. Returns both, plus the sacrebleu signature string, which pins the
+    tokenizer and sample count into the record.
+    """
+    import sacrebleu as _sb
+    from sacrebleu.significance import PairedTest
+
+    boot = paired_bootstrap_bleu(hyps_a, hyps_b, references)
+    if boot["n"] == 0:
+        return {**boot, "p_value_ar": 1.0, "signature": ""}
+
+    res = PairedTest([("baseline", hyps_a), ("system", hyps_b)],
+                     {"BLEU": _sb.BLEU(tokenize="none")},
+                     references=[references], test_type="ar", n_samples=n_samples)()
+    p_ar = res[1]["BLEU"][1].p_value
+    return {
+        **boot,
+        # The bootstrap p-value stays in `p_value` for continuity; the pre-registered one is this.
+        "p_value_ar": float(p_ar) if p_ar is not None else 1.0,
+        "signature": str(res[0]["BLEU"]),
+    }
+
+
 def paired_bootstrap_bleu(hyps_a: list[str], hyps_b: list[str], references: list[str],
                           n_samples: int = 1000, seed: int = 7) -> dict:
     """Paired bootstrap resampling for the BLEU-4 delta between two systems (Koehn 2004).
