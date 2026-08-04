@@ -21,36 +21,17 @@ exact percentages as approximate, and see the worked examples printed at the end
 manual, code-independent check.
 """
 import json
-import re
 from pathlib import Path
 
 import sacrebleu
 
+from aslgloss.notation import lexical_core
+
 ROOT = Path(__file__).resolve().parents[2]
 
-DECORATION = re.compile(r'^\([^)]*\)')        # (S)BORN, (25)WHY, (1h)TEND
-NAMING = re.compile(r'^(?:ns-|fs-|#)+')       # ns-, fs-, # naming/loan prefixes
-LOCUS = re.compile(r':[a-z](?:/[a-z])*$')     # :i, :j, :i/j
-VARIANT = re.compile(r'_\d+$')                # TOTAL_2
-
-
-def lexical_core(tok: str) -> str | None:
-    """Strip every ASLLRP decoration down to the bare concept word. None if non-lexical."""
-    if '"' in tok:                              # prosody/gesture: no lexical core
-        return None
-    t = tok
-    while DECORATION.match(t):
-        t = DECORATION.sub("", t)
-    t = NAMING.sub("", t)
-    t = LOCUS.sub("", t)
-    t = VARIANT.sub("", t)
-    # compounds/alternates/loans: take the first element (MOTHER+FATHER -> MOTHER)
-    t = re.split(r'[+/^]', t)[0]
-    t = re.sub(r'[^A-Za-z-]', "", t)
-    # multiword lexicalized sign: keep first segment (AGE-THREE -> AGE, UP-TO-NOW -> UP)
-    if "-" in t:
-        t = t.split("-")[0]
-    return t.upper() or None
+# `lexical_core` now comes from aslgloss.notation, the single canonical definition. This file and
+# hard_vocab_constraint.py each held an identical private copy of it, alongside three DIFFERENT
+# copies of the classifier pattern elsewhere in the repo.
 
 
 def to_core(gloss: str) -> str:

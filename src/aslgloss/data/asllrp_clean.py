@@ -35,14 +35,17 @@ import string
 
 from .loaders import Example
 
-# Classifier sign families per ASLLRP conventions (paper drops them in Step 2).
-_CLASSIFIER_RE = re.compile(r'^(?:\((?:2h|1h|alt\.?)\))?(?:D|L|S|B|I|BP|P)CL\b')
-# One-hand / two-hand / alternating-hands markers (meaning-preserving; dropped in Step 2).
-_HAND_MARKER_RE = re.compile(r'\((?:2h|1h|alt\.?)\)')
-# fs- followed by a plain word (not already letter-hyphenated single letters).
+# Token categories come from aslgloss.notation, the single canonical definition (they had
+# drifted across eight files; see that module's docstring). The TRANSFORMS below stay here —
+# Step-2 cleaning expands notation, while evaluation/metrics.py collapses it, and merging the
+# two directions would be wrong.
+from ..notation import HAND_MARKER as _HAND_MARKER_RE
+from ..notation import LOCUS_SUFFIX as _LOCUS_RE
+from ..notation import is_classifier as _is_classifier
+
+# fs- followed by a plain word (not already letter-hyphenated single letters). Specific to the
+# Step-2 fingerspelling expansion, so it has no counterpart in the shared module.
 _FS_WORD_RE = re.compile(r'^fs-([A-Za-z]{2,})$')
-# A locus suffix at token end: :i, :j, :i/j …
-_LOCUS_RE = re.compile(r':([a-z](?:/[a-z])*)$')
 
 
 def normalize_fingerspelling(token: str) -> str:
@@ -65,8 +68,11 @@ def strip_repetition(token: str) -> str:
 
 
 def is_classifier(token: str) -> bool:
-    """True for classifier/depiction signs (DCL:, BCL:, (2h)LCL: …) — dropped per Step 2."""
-    return bool(_CLASSIFIER_RE.match(token))
+    """True for classifier/depiction signs (DCL:, BCL:, (2h)LCL: …) — dropped per Step 2.
+
+    Re-exported from `aslgloss.notation` so existing callers keep working.
+    """
+    return _is_classifier(token)
 
 
 def unify_spatial_indices(tokens: list[str]) -> list[str]:
