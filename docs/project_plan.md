@@ -5,7 +5,7 @@ arriving with **no prior context** can pick the work up without re-deriving anyt
 starting cold, read this file, then `docs/preregistration.md`, then `docs/decision_log.md`
 (newest entries first). Everything else is detail.
 
-**Last updated:** 2026-08-03.
+**Last updated:** 2026-08-04.
 
 ---
 
@@ -24,13 +24,15 @@ own contributions: RAG example retrieval and a paragraph context buffer.
 
 | Phase | Status |
 |---|---|
-| **Phase 0** — free groundwork, no API spend | ✅ **complete except the R=5 pilot** |
+| **Phase 0** — free groundwork, no API spend | ✅ **COMPLETE** |
 | **Phase 1** — code cleanup | ⬜ not started |
-| **Phase 2** — the paid run | ⬜ blocked on Phase 0's pilot + pre-registration freeze |
+| **Phase 2** — the paid run | ⬜ blocked on two user decisions (§9) + pre-registration freeze |
 | **Phase 3** — analysis and write-up | ⬜ not started |
 
-**The single next action** is the free R=5 local pilot (§5.1). It is the last unknown in the
-power calculation and it costs nothing.
+**Nothing is blocked on development.** Phase 2 waits on two things only the user can settle:
+whether `gpt-4o-2024-05-13` is still reachable, and the budget/model choice (§9). Once a model is
+chosen: add its rate to `PRICING`, run the determinism check, `--dry-run` to price it, freeze the
+pre-registration at a git SHA, then run.
 
 ---
 
@@ -112,7 +114,7 @@ through PR #6.
 
 ---
 
-## 4. Phase 0 — findings (complete except the pilot)
+## 4. Phase 0 — findings (complete)
 
 ### 4.1 The oracle ceiling is 0.435, not ~0.05
 The earlier "20% of tokens are unreachable, therefore BLEU is capped near our score" conclusion
@@ -155,21 +157,35 @@ which is exactly what the pilot is for.
 
 ---
 
-## 5. Phase 0 — the one remaining item
+## 5. The variance pilot — DONE, and it changed the design
 
-### 5.1 The free R=5 local pilot
-Run one configuration **five times** on the local model and measure the standard deviation of
-BLEU-4 across runs.
+Five repetitions of one configuration (n=368, seeds 1–5, `gemma3:4b`, free) returned
+**byte-identical output on all five runs. SD = 0.000000 on every metric.**
 
-**Why it gates everything:** our power number assumes the only noise is which sentences are in
-the test set. But several models ignore `temperature=0` and are not repeatable, so there is a
-second noise source we have never measured. If run-to-run SD turns out larger than the SESOI
-(0.01), the paid run cannot detect the effects we care about **and we would only discover that
-after paying**.
+Diagnosed rather than assumed: a direct probe shows the seed IS honoured (temperature 0.8 and 1.5
+give different text per seed) — at `temperature=0` decoding is greedy, so nothing is sampled.
 
-Pre-committed rule: if the pilot implies a real MDE above the SESOI, the design is revised — more
-sentences, more repetitions, or a narrower hypothesis set — and the revision is logged **before**
-the paid run.
+**Two consequences, both already applied:**
+
+1. **R is now conditional** (`docs/preregistration.md` §5, amended before freezing): R=1 for a
+   verified-deterministic backend, R=5 for one that ignores `temperature=0` (reasoning models).
+   Determinism is **verified** by a two-run byte-identical check, never assumed from a vendor
+   claim. This cuts the paid run ~5×, roughly $240 → $48 on GPT-4o.
+2. **The power estimate is now tight, not a lower bound.** MDE 0.0081 at n=368 excluded decoding
+   variance; that term is exactly zero for a deterministic backend, so it clears the 0.01 SESOI.
+
+### 5.1 ⚠️ The other thing the pilot found
+`gemma3:4b` scored BLEU-4 **0.0240** against a **0.0761** copy baseline — **−0.0521 above copy**.
+A zero-ability nearest-neighbour copier beats it outright.
+
+**No BLEU number from `gemma3:4b` may be reported as a result**; it is a plumbing model only, and
+every prior local-model BLEU in this repo inherits that caveat. This is also the first real-data
+vindication of the copy-baseline machinery: raw BLEU read "0.024, low but plausible", while
+BLEU-above-copy showed the run was worse than not translating at all.
+
+NMM was the better half — macro **0.745 / 0.929** against the paper's 0.91 / 0.97, from a 4B
+local model, with the consistent pattern being high recall and low precision (over-predicting
+markers). The gold pipeline joined 368/368 rows, so it is validated end to end.
 
 ---
 
