@@ -22,14 +22,35 @@ load_dotenv()
 # `openai` is imported lazily inside LLMClient.__init__ so that the pure-logic modules
 # (vocab, context buffer, error analysis) remain importable and testable without API deps.
 
-# USD per 1M tokens. Update from the provider's pricing page; recorded in each run manifest.
-# An entry MUST exist for any paid model, or BudgetGuard sees $0 and never trips (see
-# LLMClient.__init__, which warns loudly rather than letting that pass silently).
+# USD per 1M tokens, per model. Recorded in every run manifest.
+#
+# An entry MUST exist for any model on a PAID provider. Until 2026-08-04 a missing entry made
+# `LLMResponse.cost_usd` return 0.00, so every call looked free, BudgetGuard never tripped, and
+# `--max-cost-usd` silently enforced nothing — every paid run in `results/summary.csv` records
+# $0.00 for exactly this reason. An uncapped spend is not a warning-level problem, so
+# `LLMClient.__init__` now REFUSES to construct instead of warning. The refusal happens before
+# any request is sent, so a mispriced run costs nothing.
+#
+# `checked` is the date the rate was last confirmed against the provider's own pricing page. A
+# stale rate mis-reports cost just as silently as a missing one, so the date travels with the
+# number rather than living in a comment.
+#
+# DELIBERATELY ABSENT — do not guess these; add them from your own billing page:
+#   gpt-5-mini, llama-3-3-70b-instruct, gpt-oss-120b, and any other Azure/Foundry deployment.
+# Azure rates are region- and commitment-dependent, so there is no correct global value to
+# hardcode. A wrong number here is worse than none: it yields a cap that looks enforced and
+# isn't. The guard below prints the exact line to add the first time you hit it.
 PRICING = {
-    "gpt-4o-2024-05-13": {"in": 5.00, "out": 15.00},
-    "gpt-4o": {"in": 2.50, "out": 10.00},
-    "gpt-4o-mini": {"in": 0.15, "out": 0.60},
+    # Inherited from this repo's original table and NOT independently re-verified. Confirm
+    # against the provider's pricing page and update `checked` before relying on a cap.
+    "gpt-4o-2024-05-13": {"in": 5.00, "out": 15.00, "checked": "unverified-inherited"},
+    "gpt-4o": {"in": 2.50, "out": 10.00, "checked": "unverified-inherited"},
+    "gpt-4o-mini": {"in": 0.15, "out": 0.60, "checked": "unverified-inherited"},
 }
+
+
+class UnpricedModelError(RuntimeError):
+    """A paid model has no PRICING entry, so spend can be neither tracked nor capped."""
 
 
 @dataclass(frozen=True)
@@ -118,6 +139,7 @@ class LLMClient:
     def __init__(self, provider: str = "openai", model: str = "gpt-4o-2024-05-13",
                  temperature: float = 0.0, max_tokens: int = 512, seed: int | None = 7,
                  max_rpm: float | None = None, reasoning_effort: str | None = "minimal",
+                 allow_unpriced: bool = False,
                  num_ctx: int | None = None):
         """Build a client for one model.
 
@@ -184,14 +206,26 @@ class LLMClient:
                 raise RuntimeError(
                     f"provider {provider!r} needs {spec.key_env} in your environment or .env"
                 ) from None
-            # A paid model with no PRICING entry reports $0/call, which would make BudgetGuard
-            # a no-op — exactly when the cap matters most. Warn rather than fail: the run is
-            # still valid, its cost accounting is not.
-            if model not in PRICING:
+            # A paid model with no PRICING entry reports $0/call, which makes BudgetGuard a
+            # no-op — exactly when the cap matters most. This used to warn; a warning does not
+            # stop a spend. Nothing has been sent at this point, so refusing is free.
+            if model not in PRICING and not allow_unpriced:
+                raise UnpricedModelError(
+                    f"no PRICING entry for {model!r} (provider {provider!r}).\n"
+                    f"Cost would be recorded as $0.00 and --max-cost-usd could not enforce any "
+                    f"cap, so this run is refused before a request is sent.\n\n"
+                    f"Fix — add per-1M-token rates to aslgloss.llm.client.PRICING:\n"
+                    f'    "{model}": {{"in": <usd_per_1M_in>, "out": <usd_per_1M_out>, '
+                    f'"checked": "<YYYY-MM-DD>"}},\n'
+                    f"Take them from your own billing page: Azure rates are region- and "
+                    f"commitment-dependent, so there is no safe default to guess.\n"
+                    f"To proceed anyway with cost accounting known-broken: --allow-unpriced."
+                )
+            if PRICING.get(model, {}).get("checked", "").startswith("unverified"):
                 warnings.warn(
-                    f"no PRICING entry for {model!r} ({provider}) — cost will be recorded as "
-                    f"$0.00 and --max-cost-usd cannot enforce a cap. Add per-1M-token rates to "
-                    f"aslgloss.llm.client.PRICING from the provider's pricing page.",
+                    f"PRICING for {model!r} is inherited and has never been checked against the "
+                    f"provider's pricing page, so the cap would be enforced against a possibly "
+                    f"stale rate. Verify it and update its 'checked' date before a large run.",
                     stacklevel=2,
                 )
         if spec.azure:

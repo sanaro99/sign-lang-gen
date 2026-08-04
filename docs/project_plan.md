@@ -211,10 +211,11 @@ call instead of ~2,000 — **that one condition costs more than all the others c
 GPT-4o). Options: prompt caching (the examples are identical every call), fewer repetitions for
 that arm, or drop it.
 
-⚠️ **Cost tracking is currently broken.** `results/summary.csv` records $0.00 for every run
-because the price table only has GPT-4o entries and the models actually used (gpt-5-mini, Llama,
-gpt-oss) are missing. **Fix before any budgeted run** — otherwise `--max-cost-usd` cannot enforce
-a cap.
+✅ **Cost tracking fixed (2026-08-04).** A paid model with no `PRICING` entry is now REFUSED at
+construction rather than silently costed at $0.00 — which is why every historical paid run in
+`results/summary.csv` shows $0.00. Before the paid run you must still **add the chosen model's
+rate from your own billing page**; the error message prints the exact line. Azure rates are
+account-specific, so none are guessed for you.
 
 ---
 

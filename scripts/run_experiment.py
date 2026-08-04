@@ -68,6 +68,11 @@ def main():
     ap.add_argument("--max-rpm", type=float, default=None,
                     help="cap outgoing requests per minute (e.g. 3 for a tight free-tier limit). "
                          "Retries count against it. Default: uncapped.")
+    ap.add_argument("--allow-unpriced", action="store_true",
+                    help="run a PAID model that has no aslgloss.llm.client.PRICING entry. Cost "
+                         "will be recorded as $0.00 and --max-cost-usd will enforce NOTHING. "
+                         "Without this flag such a run is refused before any request is sent. "
+                         "Prefer adding the rate from your billing page.")
     ap.add_argument("--dry-run", action="store_true",
                     help="price the run from a single sentence, print the projected total, and exit "
                          "without spending the rest. Use before any paid run.")
@@ -104,7 +109,8 @@ def main():
         vocab = build_gloss_vocab(pool)
     glossary = load_gloss_dictionary(cfg.gloss_dictionary) if cfg.gloss_dictionary else None
 
-    llm = LLMClient(**dataclasses.asdict(cfg.llm), max_rpm=args.max_rpm)
+    llm = LLMClient(**dataclasses.asdict(cfg.llm), max_rpm=args.max_rpm,
+                    allow_unpriced=args.allow_unpriced)
     if llm.limiter.enabled:
         # Two calls per sentence unless --no-nmm, and the throttle dominates wall time — say
         # up front how long this will actually take rather than letting it look hung.
