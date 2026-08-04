@@ -53,6 +53,12 @@ def main():
                          "for Ollama, set OLLAMA_CONTEXT_LENGTH=<n> when starting `ollama serve` "
                          "instead; see llm/client.py docstring)")
     ap.add_argument("--n-examples", type=int, help="override n_examples (smaller = faster/cheaper)")
+    ap.add_argument("--seed", type=int,
+                    help="override llm.seed. Repeated runs for a variance estimate must VARY this: "
+                         "repeating an identical seed on a deterministic backend measures nothing "
+                         "and would report SD=0 as if decoding variance did not exist. The run_id "
+                         "records the seed so repetitions stay distinguishable.")
+    ap.add_argument("--tag", help="suffix appended to run_id, to keep repetitions apart on disk")
     ap.add_argument("--no-nmm", action="store_true",
                     help="skip the NMM classifier call (halves LLM calls; NMM is not scored without "
                          "gold labels anyway). Use for cheap/low-thermal gloss-only runs.")
@@ -76,7 +82,11 @@ def main():
         cfg.llm.num_ctx = args.num_ctx
     if args.n_examples is not None:
         cfg.n_examples = args.n_examples
+    if args.seed is not None:
+        cfg.llm.seed = args.seed
     run_id = f"{cfg.name}_{datetime.now(timezone.utc):%Y%m%dT%H%M%SZ}"
+    if args.tag:
+        run_id = f"{run_id}_{args.tag}"
     out_dir = RESULTS / run_id
     out_dir.mkdir(parents=True, exist_ok=True)
 
