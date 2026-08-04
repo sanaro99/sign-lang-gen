@@ -111,10 +111,28 @@ not a mean of per-sentence scores, and per-sentence BLEU-4 here is heavily zero-
 (4-gram precision ≈ 1%). A sentence-level t-test would test the wrong estimand under violated
 assumptions.
 
-**Repeated runs.** Each condition is run **R = 5** times. Headline = mean ± SD across runs. The
-bootstrap above captures test-set sampling variance only; decoding variance is a second,
-independent source (several models we use ignore `temperature=0`, and the paper's own RAG
-appendix averages 10 repetitions, Table 7).
+**Repeated runs — R is CONDITIONAL on the backend, amended 2026-08-04 before freezing.**
+
+The R=5 pilot (`configs/asllrp_pilot.yaml`, 5 seeds, n=368) returned **SD = 0.0000** on every
+metric: four seeds, byte-identical output. Diagnosed rather than assumed — a direct probe shows
+the seed IS honoured (temperature 0.8 and 1.5 give different text per seed), but at
+`temperature=0` decoding is greedy, so there is nothing to sample.
+
+Therefore:
+
+- **Backend verified deterministic → R = 1.** Repetitions would return identical numbers and
+  measure nothing, at 5x the cost. The bootstrap already covers test-set variance, which is then
+  the only variance there is.
+- **Backend not deterministic → R = 5**, as originally specified. This is the real case for
+  reasoning models (gpt-5/o-series, gpt-oss), which accept only `temperature=1.0` and ignore the
+  setting entirely; `llm/client.py` already warns on exactly this.
+
+**Determinism is VERIFIED, never assumed:** before any paid run, the chosen model runs the same
+20-sentence slice twice and the outputs must be byte-identical. A vendor claim is not evidence.
+The check is recorded in the manifest.
+
+This amendment is logged before the freeze and before any spend, per §6's revision provision. It
+moves R down, not up, so it is recorded here explicitly rather than left as a quiet saving.
 
 **A run-level t-test IS valid and will be used**: take the paired delta per repetition, test the
 R deltas against zero. Sentence level, invalid; run level, fine.
@@ -146,8 +164,10 @@ Measured minimum detectable effect (`scripts/diagnostics/power_analysis.py`, pai
 At n=368 the MDE (0.0081) sits just **below** the SESOI (0.01), so the design can detect effects
 we would want to claim — but only just. Two consequences, both pre-committed:
 
-1. **This MDE is a lower bound.** It reflects test-set variance only; decoding variance will
-   raise it. The true MDE is not yet known.
+1. **This MDE was a lower bound; for a deterministic backend it is now TIGHT.** It reflects
+   test-set variance only, and the pilot measured the missing term at exactly zero for a model
+   honouring `temperature=0`. For such a model MDE 0.0081 < SESOI 0.01 and the design holds. For
+   a non-deterministic backend the term is still unmeasured and must be piloted separately.
 2. **A free pilot runs first.** Before any paid run, the same configuration is run R=5 times on
    the local model to measure run-to-run SD. If that SD implies a real MDE above the SESOI, the
    design is revised — more sentences, more repetitions, or a narrower hypothesis set — and the
@@ -170,7 +190,7 @@ Labeled exploratory wherever it appears; no p-values, no claims of support:
 
 ## 8. Stopping and reporting rules
 
-- **Sample size is fixed in advance** (n=368, R=5). We do not inspect results and then extend the
+- **Sample size is fixed in advance** (n=368; R per the conditional rule in §5). We do not inspect results and then extend the
   run — that inflates false positives.
 - **Every condition that is run is reported**, including failures and conditions that turn out
   uninteresting. No silent dropping.
