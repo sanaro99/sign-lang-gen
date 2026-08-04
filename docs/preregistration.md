@@ -1,10 +1,10 @@
 # Pre-registration — Module 1 reproduction and extensions
 
 **Status:** FROZEN 2026-08-04 for the H1 (faithful) condition on `llama-3-3-70b-instruct` via
-`azure_foundry`, at commit `PENDING` (filled in by the immediately following commit — see
-`docs/decision_log.md` 2026-08-04 for the determinism finding that delayed this freeze). Other
-conditions (H2–H4, other models/protocols) remain DRAFT until each is checked and frozen in turn.
-Any analysis not described below is **exploratory** and must be labeled as such wherever it appears.
+`azure_foundry`, at commit `3583fe5` (see `docs/decision_log.md` 2026-08-04 for the determinism
+finding that delayed this freeze). Other conditions (H2–H4, other models/protocols) remain DRAFT
+until each is checked and frozen in turn. Any analysis not described below is **exploratory** and
+must be labeled as such wherever it appears.
 
 ---
 
