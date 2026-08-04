@@ -46,6 +46,14 @@ PRICING = {
     "gpt-4o-2024-05-13": {"in": 5.00, "out": 15.00, "checked": "unverified-inherited"},
     "gpt-4o": {"in": 2.50, "out": 10.00, "checked": "unverified-inherited"},
     "gpt-4o-mini": {"in": 0.15, "out": 0.60, "checked": "unverified-inherited"},
+    # Azure AI Foundry serverless. Microsoft's own pricing page renders its rate table in JS and
+    # could not be read directly, so this comes from two third-party aggregators that DISAGREE:
+    # $0.59 in / $0.79 out (May 2026) and $0.71 in / $0.71 out (June 2026). Taking the HIGHER of
+    # each column is deliberate, not laziness — for a spend cap the errors are asymmetric: an
+    # over-estimate stops a run early (annoying, recoverable), an under-estimate overspends
+    # (not recoverable). Confirm against Azure Cost Management after the first real run and set
+    # `checked` to that date.
+    "llama-3-3-70b-instruct": {"in": 0.71, "out": 0.79, "checked": "third-party-upper-bound-2026-08-04"},
 }
 
 
