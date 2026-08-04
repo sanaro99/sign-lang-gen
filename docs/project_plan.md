@@ -5,7 +5,7 @@ arriving with **no prior context** can pick the work up without re-deriving anyt
 starting cold, read this file, then `docs/preregistration.md`, then `docs/decision_log.md`
 (newest entries first). Everything else is detail.
 
-**Last updated:** 2026-08-04.
+**Last updated:** 2026-08-04 (post-pilot, model and budget settled).
 
 ---
 
@@ -247,13 +247,37 @@ failures for the community the tool is meant to serve.
 
 ## 9. Open items and blockers
 
+### 9.1 THE ONE THING BLOCKING PHASE 2
+
+**There is no `.env` on this machine.** `AZURE_OPENAI_API_KEY` and `AZURE_OPENAI_ENDPOINT` are
+both absent — they lived on whichever machine ran the July Azure experiments. Nothing paid can
+run, and neither the determinism check nor `--dry-run` can execute, until they exist here:
+
+```bash
+cp .env.example .env
+#   AZURE_OPENAI_API_KEY=<key>
+#   AZURE_OPENAI_ENDPOINT=https://<account>.cognitiveservices.azure.com/
+```
+
+Also confirm the `llama-3-3-70b-instruct` deployment is still live — it was verified 2026-07-30.
+
+### 9.2 Settled since the last revision
+
+| Item | Outcome |
+|---|---|
+| `gpt-4o-2024-05-13` | **Unreachable — permanent.** Exact model match is impossible for anyone reproducing this paper now. Report as a property of the paper's reproducibility, not our shortcoming. |
+| Model choice | **`llama-3-3-70b-instruct`** (Azure Foundry). Classic chat model, so it should honour `temperature=0` and qualify for R=1. Already deployed and verified here; best real run in the repo (0.075). |
+| Budget | $100–200 Azure credits. **Not the binding constraint** — the full design including the multi-prompt arm prices at ~$20. |
+| PRICING mechanism | Fixed. Unpriced paid models are refused at construction. Llama rate added as a deliberate upper bound. |
+
+### 9.3 Still open
+
 | Item | Who | Notes |
 |---|---|---|
-| Is `gpt-4o-2024-05-13` still reachable? | user | If retired, exact model match is permanently impossible and must be stated as such |
-| Budget decision | user | See §7 |
-| Fix the PRICING table | dev | Blocks cost caps |
-| Seed-sweep replication of the paper's split | dev | Required before *any* quantified claim about their leakage |
+| Verify the Llama rate against Azure Cost Management | user | Current entry is a third-party upper bound, not a verified rate |
+| Seed-sweep replication of the paper's split | dev | Required before *any* quantified claim about their leakage. **Now affordable** — spend the budget headroom here. |
 | Sign Bank: can the 3,915 count be reconstructed? | open | Probably not — their snapshot predates ours by ~2 years |
+| Phase 1 code cleanup | dev | Not blocking Phase 2; can run in parallel |
 
 ---
 
