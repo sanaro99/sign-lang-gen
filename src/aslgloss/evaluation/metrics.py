@@ -25,13 +25,19 @@ Measurement-stack additions (2026-07-18, gap G2 of the architecture map):
 from __future__ import annotations
 
 import random
-import re
 import statistics
 
 import sacrebleu
 from sklearn.metrics import precision_recall_fscore_support
 
 from ..config import NMM_LABELS
+# Token categories come from aslgloss.notation (single canonical definition — they had
+# drifted across eight files). This module's transform runs OPPOSITE to
+# data/asllrp_clean.py's: that one expands notation for data prep, this collapses it
+# for scoring. Sharing the category definitions is right; merging the transforms is not.
+from ..notation import HAND_PREFIX as _HAND_PREFIX_RE
+from ..notation import LOCUS_SUFFIX as _LOCUS_SUFFIX_RE
+from ..notation import is_classifier as _is_classifier
 
 
 def corpus_bleu(hypotheses: list[str], references: list[str]) -> float:
@@ -118,12 +124,6 @@ def rouge_l(hypotheses: list[str], references: list[str]) -> float:
 # Reachable-token normalization for real-ASL (ASLLRP/NCSLGR) references — G2.
 # ---------------------------------------------------------------------------
 
-# ASLLRP classifier families (paper Step 2 drops classifiers as too sparse).
-_CLASSIFIER_RE = re.compile(r'^(?:\(\w+\.?\))?(?:D|L|S|B|I|BP|P)CL\b')
-# Handedness / alternation prefixes: (2h), (1h), (alt.), ...
-_HAND_PREFIX_RE = re.compile(r'^\((?:2h|1h|alt\.?)\)')
-# Spatial locus suffixes: :i, :j, :i/j, ... (spatial coreference set up in signing space).
-_LOCUS_SUFFIX_RE = re.compile(r':[a-z](?:/[a-z])*$')
 
 
 def normalize_real_asl(gloss: str) -> str:
@@ -150,7 +150,7 @@ def normalize_real_asl(gloss: str) -> str:
     """
     out = []
     for tok in gloss.split():
-        if _CLASSIFIER_RE.match(tok):
+        if _is_classifier(tok):
             continue
         if '"' in tok:
             continue
@@ -173,6 +173,41 @@ def normalize_real_asl(gloss: str) -> str:
         if t:
             out.append(t)
     return " ".join(out)
+
+
+def paired_significance(hyps_a: list[str], hyps_b: list[str], references: list[str],
+                        n_samples: int = 10000) -> dict:
+    """Pre-registered significance test for a BLEU-4 delta: PAR for the p-value, bootstrap for
+    the interval.
+
+    `docs/preregistration.md` §5 names **paired approximate randomization** (Riezler & Maxwell
+    2005) as the test, because it is less anti-conservative than the bootstrap. That comes from
+    `sacrebleu.significance.PairedTest` — a peer-reviewed implementation, preferred over
+    anything hand-rolled here.
+
+    The bootstrap below is NOT redundant and was not deleted. sacrebleu's interval is on a
+    system's own score; what a comparison table needs is an interval on the DELTA between two
+    systems, which sacrebleu does not expose. So: p-value from sacrebleu, delta interval from
+    `paired_bootstrap_bleu`. Returns both, plus the sacrebleu signature string, which pins the
+    tokenizer and sample count into the record.
+    """
+    import sacrebleu as _sb
+    from sacrebleu.significance import PairedTest
+
+    boot = paired_bootstrap_bleu(hyps_a, hyps_b, references)
+    if boot["n"] == 0:
+        return {**boot, "p_value_ar": 1.0, "signature": ""}
+
+    res = PairedTest([("baseline", hyps_a), ("system", hyps_b)],
+                     {"BLEU": _sb.BLEU(tokenize="none")},
+                     references=[references], test_type="ar", n_samples=n_samples)()
+    p_ar = res[1]["BLEU"][1].p_value
+    return {
+        **boot,
+        # The bootstrap p-value stays in `p_value` for continuity; the pre-registered one is this.
+        "p_value_ar": float(p_ar) if p_ar is not None else 1.0,
+        "signature": str(res[0]["BLEU"]),
+    }
 
 
 def paired_bootstrap_bleu(hyps_a: list[str], hyps_b: list[str], references: list[str],

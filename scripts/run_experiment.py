@@ -53,6 +53,12 @@ def main():
                          "for Ollama, set OLLAMA_CONTEXT_LENGTH=<n> when starting `ollama serve` "
                          "instead; see llm/client.py docstring)")
     ap.add_argument("--n-examples", type=int, help="override n_examples (smaller = faster/cheaper)")
+    ap.add_argument("--reasoning-effort",
+                    help="override llm.reasoning_effort. With --provider/--model this makes a "
+                         "model swap fully expressible from the CLI, so a new model does NOT "
+                         "need a new config file: reasoning families need their own vocabulary "
+                         "('none' for gpt-oss, 'minimal' for gpt-5) and that was the last field "
+                         "forcing a duplicate. See configs/README.md.")
     ap.add_argument("--seed", type=int,
                     help="override llm.seed. Repeated runs for a variance estimate must VARY this: "
                          "repeating an identical seed on a deterministic backend measures nothing "
@@ -89,6 +95,8 @@ def main():
         cfg.n_examples = args.n_examples
     if args.seed is not None:
         cfg.llm.seed = args.seed
+    if args.reasoning_effort:
+        cfg.llm.reasoning_effort = args.reasoning_effort
     run_id = f"{cfg.name}_{datetime.now(timezone.utc):%Y%m%dT%H%M%SZ}"
     if args.tag:
         run_id = f"{run_id}_{args.tag}"
