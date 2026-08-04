@@ -1,0 +1,27 @@
+# PHASE 2 — the pre-registered paid run, paper-protocol split (docs/preregistration.md).
+# Same design as asllrp_faithful_llama.yaml (k=50 retrieval, paper's minimal prompt, dictionary
+# ON, non-reasoning model so temperature=0 is real) but pointed at the reconstructed
+# paper-protocol corpus (data/processed/asllrp_paper/, 368 test sentences, random 80/20, no
+# leakage guard) instead of the older document-split data/processed/asllrp/ (220 sentences).
+#
+# Still NOT faithful in: model (not gpt-4o-2024-05-13 -- permanently unreachable, see
+# docs/preregistration.md §10), their exact split seed (ours is seed 7, theirs unpublished),
+# and their embedding model. Report BLEU above the 1-NN copy baseline (0.0761 on this split),
+# never raw BLEU, per docs/preregistration.md §2-3.
+name: asllrp_paper_faithful_llama
+dataset: asllrp
+data_dir: data/processed/asllrp_paper
+n_examples: null              # all 368 test sentences -- the pre-registered n
+constrain_vocab: true
+gloss_dictionary: data/processed/asllrp_paper/gloss_dictionary_merged_translations.json
+gloss_prompt: data/paper_src/prompts/gloss_faithful.md
+nmm_prompt: baseline_nmm.md
+llm: {provider: azure_foundry, model: llama-3-3-70b-instruct, temperature: 0.0, seed: 7}
+retrieval:
+  enabled: true
+  embedding_model: sentence-transformers/all-MiniLM-L6-v2
+  k: 50
+  index_path: data/processed/asllrp_paper/example_pool.faiss
+  pool_path: data/processed/asllrp_paper/example_pool.jsonl
+  order: similarity_desc
+context: {enabled: false}

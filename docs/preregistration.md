@@ -1,8 +1,10 @@
 # Pre-registration — Module 1 reproduction and extensions
 
-**Status:** DRAFT, not yet frozen. Freeze this file at a git SHA **before the first paid run**,
-and record that SHA here. Any analysis not described below is **exploratory** and must be
-labeled as such wherever it appears.
+**Status:** FROZEN 2026-08-04 for the H1 (faithful) condition on `llama-3-3-70b-instruct` via
+`azure_foundry`, at commit `PENDING` (filled in by the immediately following commit — see
+`docs/decision_log.md` 2026-08-04 for the determinism finding that delayed this freeze). Other
+conditions (H2–H4, other models/protocols) remain DRAFT until each is checked and frozen in turn.
+Any analysis not described below is **exploratory** and must be labeled as such wherever it appears.
 
 ---
 
@@ -123,16 +125,35 @@ Therefore:
 - **Backend verified deterministic → R = 1.** Repetitions would return identical numbers and
   measure nothing, at 5x the cost. The bootstrap already covers test-set variance, which is then
   the only variance there is.
-- **Backend not deterministic → R = 5**, as originally specified. This is the real case for
-  reasoning models (gpt-5/o-series, gpt-oss), which accept only `temperature=1.0` and ignore the
-  setting entirely; `llm/client.py` already warns on exactly this.
+- **Backend not deterministic → R = 5**, as originally specified. This was written for the known
+  case of reasoning models (gpt-5/o-series, gpt-oss), which accept only `temperature=1.0` and
+  ignore the setting entirely; `llm/client.py` already warns on exactly this.
 
-**Determinism is VERIFIED, never assumed:** before any paid run, the chosen model runs the same
-20-sentence slice twice and the outputs must be byte-identical. A vendor claim is not evidence.
-The check is recorded in the manifest.
+**Determinism is VERIFIED per model+provider, never assumed from model family:** before any paid
+run on a given model+provider combination, it runs the same 20-sentence slice twice (or more, if
+the first pair disagrees) and the outputs must be byte-identical. A vendor claim is not evidence,
+and neither is "this model accepted `temperature=0` without an error" — see the 2026-08-04
+amendment immediately below, which is exactly this check catching a case the R=1/R=5 split above
+did not anticipate. The check is recorded in the manifest.
 
-This amendment is logged before the freeze and before any spend, per §6's revision provision. It
-moves R down, not up, so it is recorded here explicitly rather than left as a quiet saving.
+**Amendment, 2026-08-04 — `llama-3-3-70b-instruct` via `azure_foundry` is R = 5, despite being a
+classic (non-reasoning) model.** Four repetitions of the same 20-sentence slice
+(`configs/asllrp_paper_faithful_llama.yaml`, `temperature=0.0`, `seed=7`, all four requests
+accepted with no error) disagreed pairwise on 20–45% of sentences — far beyond occasional
+argmax tie-flipping, and one repetition additionally produced three degenerate completions
+(repetition loops / truncation) not seen in the other three. This model is not a reasoning model
+and does accept `temperature=0`, so it does not match either branch of the R=1/R=5 rule as
+written — the rule's two categories were not exhaustive. `docs/project_plan.md` §3's claim that
+this model gets "R=1... a classic chat model" was based on the *local* `gemma3:4b` determinism
+pilot above, not on a check of this specific Azure deployment; that gap is what this check was
+supposed to close, and did. See `docs/decision_log.md` 2026-08-04 for the full measurement.
+**Rule, going forward: determinism is a property of the model+provider pair, not of the
+reasoning/classic distinction — check every one before assuming R=1, regardless of model family.**
+
+This amendment is logged before the freeze and before any spend, per §6's revision provision. The
+2026-08-04 (variance pilot) amendment moved R down for a deterministic local model; this one moves
+R back up for a specific paid deployment, and both are recorded here rather than left as quiet
+changes.
 
 **A run-level t-test IS valid and will be used**: take the paired delta per repetition, test the
 R deltas against zero. Sentence level, invalid; run level, fine.
