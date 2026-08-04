@@ -221,7 +221,7 @@ Carried into the final report as-is.
 
 | Deviation | Status |
 |---|---|
-| Model is not `gpt-4o-2024-05-13` unless it proves reachable | open — verify availability |
+| Model is not `gpt-4o-2024-05-13` | **PERMANENT, confirmed 2026-08-04: the snapshot is unreachable.** Exact model match is impossible for anyone reproducing this paper now, not just for us. Our BLEU-4 is therefore never a like-for-like reproduction of 0.276 and must not be presented as one. State it as a property of the paper's reproducibility, not as a shortcoming of this study. |
 | Their split seed was never published; ours is seed 7 | permanent, unfixable |
 | RIT sub-corpus excluded at Step 1 | inferred from pair count (2,123 vs 2,119) and corroborated by Table 3's "4 signers"; the paper never states it |
 | Step 2 drops whole pairs containing classifiers | inferred from the count (1,840 vs 1,843); the paper says only that classifiers were "excluded" |
