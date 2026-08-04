@@ -137,6 +137,9 @@ Requires a `.env` with `OPENAI_API_KEY` (copy `.env.example`), or point at an op
 
 ## Pointers
 
+- **`docs/project_plan.md` — START HERE on a cold start.** Phase-by-phase plan and current state
+  of play: what is done, what is next, which decisions are already settled (do not re-open them),
+  and the traps that have already cost us time.
 - `README.md` — public overview, provenance tables, quickstart.
 - `ROADMAP.md` — the multi-week plan and technical-debt track.
 - `PROGRESS.md` — current status, task board, changelog.
@@ -148,4 +151,6 @@ Requires a `.env` with `OPENAI_API_KEY` (copy `.env.example`), or point at an op
 - `docs/related_work.md` — which paper touches which part of the code.
 - `docs/reproduction_gap_analysis.md` — why our BLEU-4 sits far below the paper's 0.276. Read its
   §4 (measured / inferred / open) before citing any reproduction-gap number in a write-up.
+- `docs/preregistration.md` — hypotheses, primary metric, sample size, and statistical plan,
+  fixed BEFORE the paid run. Anything analysed that is not in it is exploratory, and must say so.
 - `ATTRIBUTION.md` — full citations, licenses, and dataset terms.

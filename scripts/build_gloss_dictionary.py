@@ -47,7 +47,7 @@ import re
 from collections import Counter, defaultdict
 from pathlib import Path
 
-from aslgloss.data.signbank import load_signbank
+from aslgloss.data.signbank import load_signbank, load_signbank_translations
 
 # ASLLRP gloss decorations to strip when reducing a gloss token to its lexical "core".
 # (Spatial/reference/prosodic markers like IX-3p:i, SELF-3p:j, 5"pause" have NO English-word
@@ -116,6 +116,50 @@ def build_merged(pool: list[dict], top_k: int) -> tuple[dict, list[str], dict]:
             "n_gloss_labels": len(pool_gloss_freq),
         },
         "source_signbank": signbank["meta"],
+    }
+    return entries, vocab, source_meta
+
+
+def build_merged_translations(pool: list[dict], top_k: int) -> tuple[dict, list[str], dict]:
+    """`merged`, plus the Sign Bank's "Related English Words" translation field.
+
+    That field is absent from every CSV export and had to be harvested from the DAI web
+    interface (`src/aslgloss/data/signbank.py::load_signbank_translations`). It is the field the
+    paper used -- it is what lets "ask, inquire, query, question" all reach ASK, where a
+    label-only reading reaches only "ask".
+
+    Translations WIN over both other sources: they are ASLLRP's own statement of which English
+    words a sign means, whereas the Sign Bank label path infers the word by stripping the gloss
+    label, and the pool path infers it from corpus co-occurrence. Both of those are proxies for
+    exactly this field.
+
+    SIZE DEVIATION -- read before using this for a paper comparison. This yields far more
+    word->gloss pairs than the paper's 3,915, and no principled restriction we tried reproduces
+    that count (video-backed labels only, ASLLVD only, Step-2 normalisation, restriction to our
+    corpus's vocabulary -- all land at ~1.9k or ~8.7k, never ~3.9k; see docs/decision_log.md
+    2026-08-03). A LARGER dictionary is a WEAKER constraint, so any vocabulary-constraint effect
+    measured with it is expected to UNDERSTATE the paper's +0.033. Report it as a lower bound,
+    and run the corpus-restricted variant alongside so the paper's configuration is bracketed
+    rather than guessed at.
+    """
+    entries, vocab, source_meta = build_merged(pool, top_k)
+    translations = load_signbank_translations()
+    entries = {**entries, **{w: g[:top_k] for w, g in translations.items()}}
+    vocab = sorted(set(vocab) | {g for gs in translations.values() for g in gs})
+    source_meta = {
+        **source_meta,
+        "source": "MERGED + Sign Bank 'Related English Words' (translation field, harvested from "
+                  "the DAI web interface; absent from every CSV export)",
+        "source_translations": {
+            "what": "ASLLRP's own English wording per sign variant — the paper's Step-3 source",
+            "n_word_entries": len(translations),
+            "n_pairs": sum(len(v) for v in translations.values()),
+            "retrieved": "2026-08-02",
+            "licence": "research/education, non-commercial, NO redistribution",
+            "size_deviation_vs_paper": "paper reports 3,915 text-to-gloss pairs; ours is larger "
+                                       "and no principled restriction reproduces their count — "
+                                       "a weaker constraint, so effects are a LOWER bound",
+        },
     }
     return entries, vocab, source_meta
 
@@ -190,10 +234,15 @@ def _test_coverage(test: list[dict], entries: dict, vocab_freq: Counter) -> dict
 
 def main() -> None:
     ap = argparse.ArgumentParser()
-    ap.add_argument("--source", choices=["corpus", "signbank", "merged"], default="corpus",
+    ap.add_argument("--source",
+                    choices=["corpus", "signbank", "merged", "merged_translations"],
+                    default="corpus",
                     help="corpus = pool-derived approximation (default, unchanged); "
                          "signbank = the real ASLLRP Sign Bank (gap G5); "
-                         "merged = union, Sign Bank wins ties (highest coverage)")
+                         "merged = union, Sign Bank wins ties; "
+                         "merged_translations = + the harvested 'Related English "
+                         "Words' field (the paper's Step-3 source; needs "
+                         "data/signbank/signbank_translations_raw_*.jsonl)")
     ap.add_argument("--data-dir", default="data/processed/asllrp")
     ap.add_argument("--top-k", type=int, default=3, help="max gloss candidates kept per word")
     ap.add_argument("--emit-placebo", action="store_true",
@@ -209,15 +258,16 @@ def main() -> None:
         vocab = signbank["vocab"]                             # full label set, incl. words with no core match
         meta = {**signbank["meta"], **_test_coverage(test, entries, Counter(vocab))}
         out_path = d / "gloss_dictionary_signbank.json"
-    elif args.source == "merged":
-        entries, vocab, source_meta = build_merged(pool, args.top_k)
+    elif args.source in ("merged", "merged_translations"):
+        builder = build_merged if args.source == "merged" else build_merged_translations
+        entries, vocab, source_meta = builder(pool, args.top_k)
         meta = {
             **source_meta,
             "n_word_entries": len(entries),
             "n_gloss_vocab": len(vocab),
             **_test_coverage(test, entries, Counter(vocab)),
         }
-        out_path = d / "gloss_dictionary_merged.json"
+        out_path = d / f"gloss_dictionary_{args.source}.json"
     else:
         word2gloss, gloss_freq = build(pool)
         entries = {
@@ -249,7 +299,7 @@ def main() -> None:
           f"(IX-/SELF-/prosody) and")
     print("    are not text-derivable from any dictionary — the BLEU ceiling this cannot lift.")
 
-    if args.emit_placebo and args.source in ("signbank", "merged"):
+    if args.emit_placebo and args.source in ("signbank", "merged", "merged_translations"):
         placebo_entries = build_placebo(entries)
         placebo_meta = {**meta, "PLACEBO": "CONTROL ONLY — word->gloss mapping is DERANGED "
                         "(every word carries a DIFFERENT word's real candidates, same list "
