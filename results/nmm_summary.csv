@@ -1,8 +1,8 @@
 condition,run_id,label,n,precision,recall,f1
-baseline,baseline_20260712T161126Z,yes_no_question,20,0.0,0.0,0.0
-baseline,baseline_20260712T161126Z,wh_question,20,0.0,0.0,0.0
-baseline,baseline_20260712T161126Z,conditional,20,0.0,0.0,0.0
-baseline,baseline_20260712T161126Z,negation,20,0.4444,1.0,0.6154
+baseline,baseline_20260803T001509Z,yes_no_question,2,0.0,0.0,0.0
+baseline,baseline_20260803T001509Z,wh_question,2,0.0,0.0,0.0
+baseline,baseline_20260803T001509Z,conditional,2,0.0,0.0,0.0
+baseline,baseline_20260803T001509Z,negation,2,1.0,1.0,1.0
 baseline_az,baseline_az_20260730T032029Z,yes_no_question,369,1.0,1.0,1.0
 baseline_az,baseline_az_20260730T032029Z,wh_question,369,0.5556,1.0,0.7143
 baseline_az,baseline_az_20260730T032029Z,conditional,369,0.5,1.0,0.6667

@@ -143,7 +143,15 @@ def main():
     # latest run per condition name; older ones stay on disk for audit but don't reach the table.
     latest_by_condition: dict[str, Path] = {}
     for run in sorted(Path(args.results_dir).glob("*/manifest.json")):
-        name = json.loads(run.read_text())["config"]["name"]
+        manifest = json.loads(run.read_text())
+        name = manifest.get("config", {}).get("name")
+        if name is None:
+            # Not an aslgloss run_experiment.py manifest (e.g. scripts/run_poc_march.py's
+            # flatter schema) -- skip rather than crash, since this script only ever compared
+            # run_experiment.py conditions in the first place.
+            print(f"  skipping {run.parent.name}: manifest has no config.name, not an "
+                  f"experiment-condition run")
+            continue
         if name in latest_by_condition:
             print(f"  superseded: {latest_by_condition[name].parent.name} -> "
                   f"{run.parent.name} (same condition {name!r}, keeping the later run)")
