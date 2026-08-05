@@ -26,6 +26,7 @@ from __future__ import annotations
 
 import random
 import statistics
+from collections import Counter
 
 import sacrebleu
 from sklearn.metrics import precision_recall_fscore_support
@@ -36,6 +37,7 @@ from ..config import NMM_LABELS
 # data/asllrp_clean.py's: that one expands notation for data prep, this collapses it
 # for scoring. Sharing the category definitions is right; merging the transforms is not.
 from ..notation import HAND_PREFIX as _HAND_PREFIX_RE
+from ..notation import lexical_core
 from ..notation import LOCUS_SUFFIX as _LOCUS_SUFFIX_RE
 from ..notation import is_classifier as _is_classifier
 
@@ -173,6 +175,63 @@ def normalize_real_asl(gloss: str) -> str:
         if t:
             out.append(t)
     return " ".join(out)
+
+
+def sign_f1(hypotheses: list[str], references: list[str]) -> dict:
+    """Order-free sign-selection F1 on lexical cores. SECONDARY / EXPLORATORY.
+
+    Asks the question BLEU cannot separate out: **did the system choose the right signs?**,
+    independent of whether it spelled them in ASLLRP's citation form. `WHY` and `(25)WHY` are the
+    same sign; BLEU scores the pair as a total miss, and `docs/reproduction_gap_analysis.md` §2.4
+    measured that reference recall roughly DOUBLES once citation form is stripped from both sides.
+
+    Multiset-based, so a sign required twice must be produced twice. Averaged over sentences,
+    which makes this a genuine per-sentence mean — unlike corpus BLEU, so a paired t-test or
+    Wilcoxon IS valid on it.
+
+    STATUS: not in the frozen pre-registration (`docs/preregistration.md` §3 names BLEU-4 as the
+    primary and lists the permitted secondaries). This was proposed after the freeze, so it is
+    reported as exploratory and **may not carry a confirmatory significance claim** — the same
+    rule the pre-registration applies to every other secondary metric. Reported because it
+    measures something the primary metric structurally cannot, not because BLEU disappointed.
+    """
+    if not hypotheses:
+        return {"sign_f1": 0.0, "sign_precision": 0.0, "sign_recall": 0.0}
+    ps, rs, fs = [], [], []
+    for h, r in zip(hypotheses, references):
+        hc = Counter(c for c in (lexical_core(t) for t in h.split()) if c)
+        rc = Counter(c for c in (lexical_core(t) for t in r.split()) if c)
+        overlap = sum((hc & rc).values())
+        p = overlap / sum(hc.values()) if hc else 0.0
+        rec = overlap / sum(rc.values()) if rc else 0.0
+        ps.append(p)
+        rs.append(rec)
+        fs.append(2 * p * rec / (p + rec) if (p + rec) else 0.0)
+    return {"sign_f1": statistics.mean(fs),
+            "sign_precision": statistics.mean(ps),
+            "sign_recall": statistics.mean(rs)}
+
+
+def order_score(hypotheses: list[str], references: list[str]) -> float:
+    """How well are the CORRECTLY-CHOSEN signs sequenced? SECONDARY / EXPLORATORY.
+
+    Longest common subsequence over lexical cores, normalised by the number of signs actually
+    matched — so a system that picks few signs but orders them correctly scores high here, and
+    lexical selection (`sign_f1`) is measured separately. Splitting the two matters: the gap
+    decomposition found ordering worth <=0.024 BLEU-4, i.e. almost all the loss is selection, and
+    a single blended number hides that.
+
+    Same status caveat as `sign_f1`: exploratory, no confirmatory claim.
+    """
+    if not hypotheses:
+        return 0.0
+    scores = []
+    for h, r in zip(hypotheses, references):
+        hc = [c for c in (lexical_core(t) for t in h.split()) if c]
+        rc = [c for c in (lexical_core(t) for t in r.split()) if c]
+        matched = sum((Counter(hc) & Counter(rc)).values())
+        scores.append(_lcs_len(hc, rc) / matched if matched else 0.0)
+    return statistics.mean(scores)
 
 
 def paired_significance(hyps_a: list[str], hyps_b: list[str], references: list[str],

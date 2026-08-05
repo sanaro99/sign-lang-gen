@@ -37,7 +37,7 @@ import pandas as pd
 from aslgloss.config import NMM_LABELS
 from aslgloss.evaluation import (
     bleu_components, corpus_chrf, exact_match, load_gold, nmm_scores,
-    normalize_real_asl, paired_significance, rouge_l,
+    normalize_real_asl, order_score, paired_significance, rouge_l, sign_f1,
 )
 
 # Datasets whose references use real ASLLRP-family notation (vs. ASLG-PC12 pseudo-gloss).
@@ -235,6 +235,11 @@ def main():
             "chrf": round(corpus_chrf(hyps, refs), 4),
             "exact_match": round(exact_match(hyps, refs), 4),
             "rougeL": round(rouge_l(hyps, refs), 4),
+            # SECONDARY/EXPLORATORY (not in the frozen pre-registration): sign
+            # SELECTION separated from citation-form spelling, and ordering separated
+            # from selection. No confirmatory claim rests on these.
+            **{k: round(v, 4) for k, v in sign_f1(hyps, refs).items()},
+            "order_score": round(order_score(hyps, refs), 4),
             "avg_prompt_tokens": round(sum(p["prompt_tokens"] for p in preds) / len(preds)),
             "latency_p50_s": round(lat[len(lat) // 2], 2),
             "latency_p95_s": round(lat[int(len(lat) * 0.95)], 2),
