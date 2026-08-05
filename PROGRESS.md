@@ -40,18 +40,20 @@ partially-quantified question about comparability to the paper's own (unpublishe
 epistemic accounting — what's measured vs. inferred vs. still open — is in that document; read
 it before citing any "reproduction gap" claim in the final report.
 
-**2026-08-04 — Phase 0 is COMPLETE.** The corpus now reconstructs to within 0.2% of the paper's
-published counts at every checkpoint (2,123 vs 2,119; 1,840 vs 1,843; 1,472/368 vs 1,474/369),
-after two undocumented discoveries: the RIT sub-corpus is excluded at Step 1 (corroborated by the
-paper's own Table 3, "4 signers") and Step 2 drops whole classifier-bearing sentences rather than
-just the tokens. Both split protocols are built, the Sign Bank translation field is in (coverage
-65%→85.3%), the NMM gold set is built on the paper split (368 sentences, κ 0.985–1.000, all four
-labels stable), and the variance pilot returned SD=0.0000, which cut R from 5 to 1 and ~5x off the
-paid run. Model settled: `llama-3-3-70b-instruct` — `gpt-4o-2024-05-13` is permanently
-unreachable, so no one can reproduce 0.276 like-for-like any more. Budget is not the constraint
-(~$20 for the full design against $100–200). **Blocked only on a `.env` with Azure credentials.**
-Read `docs/project_plan.md` first; it is the durable handoff.
-**Last updated:** 2026-08-04.
+**2026-08-05 — Phase 0 and Phase 1 withdrawn from `main`.** The pre-registered experimental
+design (preregistration, project plan, R=5 variance pilot, power analysis, paper-protocol
+split) has been reverted off `main` wholesale, along with the Phase 1 work built on it. The
+design rested on three premises that do not hold: the sentence-level 80/20 split leaks
+(ASLLRP has duplicate sentences and multiple signers per utterance — see the copy-baseline
+measurement above), BLEU-4's 4-gram term is worth roughly 1% of the score on ~8-token
+glosses so it cannot rank conditions, and the paper's 0.276 reports no variance, no
+repetition count, and no split seed, so it is not a reproducible target. **A replacement
+design has not been written yet — nothing on `main` should cite a pre-registration until it
+is.** Rationale, recovery SHAs, and what is worth salvaging: `docs/decision_log.md`
+(2026-08-05 row). The diagnostic work that produced these conclusions
+(`docs/reproduction_gap_analysis.md`, `scripts/diagnostics/`) stays and is unaffected.
+
+**Last updated:** 2026-08-05.
 
 - Code scaffolding is complete and modular: all `src/aslgloss/` modules, four scripts, four condition
   configs, and four prompt templates are in place.

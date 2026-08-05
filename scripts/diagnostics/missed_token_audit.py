@@ -8,41 +8,34 @@ This is the decisive question for the project's strategy:
   * missed mostly LEXICAL   -> ordinary translation quality; there is real headroom
 """
 import json
+import re
 from collections import Counter
 from pathlib import Path
 
-from aslgloss.notation import (
-    has_locus,
-    is_classifier,
-    is_discourse,
-    is_name_or_loan,
-    is_pointing,
-    is_prosody,
-    starts_with_hand_marker,
-)
-
 ROOT = Path(__file__).resolve().parents[2]
 
-# Categories come from aslgloss.notation, the single canonical definition. Note this audit uses
-# `is_name_or_loan` (ns-, #) and NOT fingerspelling: a fingerspelled word IS derivable from
-# English text — you can spell a name you were given — whereas a name sign is a lexical item you
-# would have to already know. That is exactly why the shared module keeps the two apart instead
-# of folding fs- into the naming pattern.
+LOCUS = re.compile(r':[a-z](?:/[a-z])*$')
+HANDED = re.compile(r'^\((?:1h|2h|alt\.?)\)')
+QUOTED = re.compile(r'"')
+CLASSIFIER = re.compile(r'^(?:\([^)]*\))?(?:D|L|S|B|I|BP|P)CL[:\b]')
+POINTING = re.compile(r'^(?:IX|POSS|SELF)\b')
+NAMING = re.compile(r'^(?:ns-|#)')
+STRUCTURAL = re.compile(r'^(?:part:|BUOY|QUOTE/TOPIC)')
 
 
 def categorize(tok: str) -> str:
     """Bucket a reference token by whether English text could plausibly yield it."""
-    if is_prosody(tok):
+    if QUOTED.search(tok):
         return "prosody/gesture (NOT derivable)"
-    if is_classifier(tok):
+    if CLASSIFIER.match(tok):
         return "classifier (NOT derivable)"
-    if is_pointing(tok):
+    if POINTING.match(tok):
         return "pointing IX/POSS/SELF (NOT derivable)"
-    if is_discourse(tok):
+    if STRUCTURAL.match(tok):
         return "discourse machinery (NOT derivable)"
-    if has_locus(tok) or starts_with_hand_marker(tok):
+    if LOCUS.search(tok) or HANDED.match(tok):
         return "locus/handedness marked (NOT derivable)"
-    if is_name_or_loan(tok):
+    if NAMING.match(tok):
         return "name/loan sign (derivable-ish)"
     return "ORDINARY LEXICAL SIGN (derivable)"
 

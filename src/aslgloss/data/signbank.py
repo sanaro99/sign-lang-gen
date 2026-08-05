@@ -21,7 +21,6 @@ letters.
 from __future__ import annotations
 
 import csv
-import json
 import re
 from collections import Counter, defaultdict
 from pathlib import Path
@@ -76,66 +75,6 @@ def signbank_core(label: str) -> str | None:
         t = t.split("-")[0]              # multiword lexicalized signs: BLUSH-BRUSH -> BLUSH
     core = re.sub(r"[^A-Za-z]", "", t).lower()
     return core or None
-
-
-# --------------------------------------------------------------------------------------
-# "Related English Words" — the translation field the CSV exports do not carry (2026-08-03)
-# --------------------------------------------------------------------------------------
-
-# The harvested master file: one row per Sign Bank variant, from the DAI web interface's
-# `translation?id=<id_SignBankVariant>` field. This is the field Zhang et al. Appendix B.1
-# Step 3 built their dictionary from ("isolated signs along with their corresponding
-# English-based glosses AND TRANSLATIONS"), and it is why they could map "ask, inquire,
-# query, question" all onto ASK while a label-only reading gets just "ask".
-TRANSLATIONS_RAW = SIGNBANK_DIR / "signbank_translations_raw_2026_08_02.jsonl"
-
-_PARENTHETICAL_RE = re.compile(r"\([^)]*\)")
-
-
-def english_keys(phrase: str) -> list[str]:
-    """Single-word lookup keys for one 'Related English Words' entry.
-
-    ASLLRP wrote this field in its own words, so ~23% of entries are phrases ("air
-    conditioner", "all of them") and a few carry parentheticals. Splitting a phrase and letting
-    each token inherit the whole phrase's glosses is DELIBERATELY LOSSY -- "air" alone does not
-    mean the AC sign -- but it is what makes the dictionary usable as a per-word lookup, and it
-    only ever ADDS candidates to a prompt hint, never removes a correct one. Keep the raw phrase
-    (see the .csv artifact) when you need what ASLLRP actually wrote.
-    """
-    cleaned = _PARENTHETICAL_RE.sub(" ", phrase.lower())
-    return [t for t in re.findall(r"[a-z]+(?:'[a-z]+)?", cleaned) if t]
-
-
-def load_signbank_translations(path=TRANSLATIONS_RAW) -> dict[str, list[str]]:
-    """Read the harvested translation field into {english word: [gloss labels]}.
-
-    Labels are ranked by how many distinct English words point at them, so the most general
-    sense of a word comes first -- `ask` yields ASK before REQUEST.
-
-    Rows whose `related_english_words` is empty are skipped and are EXPECTED, not failures:
-    classifiers, name signs, fingerspelled loans and spatial indices have no standalone English
-    equivalent (809 of 6,581 rows in the 2026-08-02 harvest, categorised in its .meta.json).
-    """
-    path = Path(path)
-    if not path.exists():
-        raise FileNotFoundError(
-            f"{path} not found. This is the harvested Sign Bank translation field; it is "
-            "gitignored and non-redistributable, so it must be copied in from your own data "
-            "bundle. See docs/decision_log.md 2026-08-03."
-        )
-    word2labels: dict[str, Counter] = defaultdict(Counter)
-    with path.open(encoding="utf-8") as fh:
-        for line in fh:
-            if not line.strip():
-                continue
-            row = json.loads(line)
-            label = (row.get("variant_label") or "").strip()
-            if not label:
-                continue
-            for phrase in row.get("related_english_words") or []:
-                for key in english_keys(phrase):
-                    word2labels[key][label] += 1
-    return {w: [lbl for lbl, _ in cnt.most_common()] for w, cnt in sorted(word2labels.items())}
 
 
 def _iter_labels(paths=SIGNBANK_FILES):
