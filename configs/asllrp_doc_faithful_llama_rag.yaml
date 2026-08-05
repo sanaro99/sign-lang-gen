@@ -1,0 +1,62 @@
+# EXPLORATORY SCOUTING ARM (A) -- the RAG-only control for the context-buffer probe.
+#
+# Identical to asllrp_doc_faithful_llama_ctxrag.yaml in every field except `context.enabled`.
+# Run the two together; the pair is the only clean A/B we have for Contribution 2 on real
+# discourse. Do NOT pair either of them against the historical `asllrp_faithful_llama` row in
+# results/summary.csv (BLEU-4 0.075, n=218, 2026-07-30): that run used an older revision of
+# data/paper_src/prompts/gloss_faithful.md (prompt_hash 3c926131 vs the current 6d476d71,
+# corrected 2026-07-30 to restore the missing output-vocabulary instruction), so a delta against
+# it would mix the context buffer with a prompt correction. It also used
+# gloss_dictionary.json rather than the merged_translations dictionary that Phase 2 settled on
+# (docs/preregistration.md §3.4). New condition names are deliberate -- scripts/evaluate.py
+# merges summary rows by condition name, and reusing the old name would overwrite a historical
+# result whose raw run dir is gitignored and gone (docs/project_plan.md §10).
+#
+# WHY THE DOCUMENT PROTOCOL AND NOT data/processed/asllrp_paper/:
+# the context buffer needs contiguous sentences. build_paragraphs() groups CONSECUTIVE test rows
+# by doc_id, and the paper protocol's random 80/20 shuffle scatters them -- measured on
+# data/processed/asllrp_paper/test.jsonl: 357 paragraphs formed, 346 of them singletons, so only
+# 22 of 368 sentences (6%) would receive a context block at all. On this document-protocol split
+# (whole collections held out) all 248 sentences sit in a multi-sentence paragraph (verified).
+#
+# WHY data/processed/asllrp_doc_faithful/ AND NOT the older data/processed/asllrp/:
+# built 2026-08-05 by `scripts/download_data.py --dataset asllrp --split document
+# --faithful-corpus` -- the SAME 1,840-pair faithful reconstruction Phase 2 runs on (paper
+# Appendix B Steps 1-2), where data/processed/asllrp/ is the pre-faithful 2026-07-29 build
+# (2,286 pairs). The difference is not cosmetic: all three held-out documents in that older split
+# are RIT collections (signers P02/P03), which faithful_corpus() excludes at Step 1
+# (docs/project_plan.md §2), and its pool carries only 60 RIT rows -- so retrieval would have
+# served mostly non-RIT neighbours to an all-RIT test set. This split holds out 6 documents /
+# 248 sentences from a 1,587-pair pool, leakage guard on (5 near-duplicates dropped).
+#
+# KNOWN LIMITATION of this split: all 6 held-out documents are from one signer (Rachel). That is
+# a property of holding out whole collections, not a bug, but it means these numbers describe
+# generalization to one signer's narratives -- say so alongside any result.
+#
+# EXPLORATORY, R=1. docs/preregistration.md §5 requires R=5 for llama-3-3-70b-instruct via
+# azure_foundry (it failed the determinism check, 2026-08-04), and the measured run-to-run SD is
+# ~0.005 BLEU-4 (`tokenize=none`). A single run cannot support an H3/H4 claim and its delta
+# cannot be claimed below that SD -- this pair is a scouting probe to see whether the context
+# buffer does anything visible before committing to the pre-registered R=5 family.
+#
+# NOT comparable to the paper's 0.276: this is the document protocol (leakage guard on), which
+# docs/preregistration.md §2 states is explicitly not comparable. It is also the older
+# 2026-07-29 corpus build (2,066 pool / 220 test), not the faithful reconstruction that lives in
+# data/processed/asllrp_paper/.
+name: asllrp_doc_faithful_llama_rag
+dataset: asllrp
+data_dir: data/processed/asllrp_doc_faithful
+n_examples: 248
+constrain_vocab: true          # OOV flagging only; does not alter the prompt
+gloss_dictionary: data/processed/asllrp_doc_faithful/gloss_dictionary_merged_translations.json
+gloss_prompt: data/paper_src/prompts/gloss_faithful.md
+nmm_prompt: baseline_nmm.md
+llm: {provider: azure_foundry, model: llama-3-3-70b-instruct, temperature: 0.0, seed: 7}
+retrieval:
+  enabled: true
+  embedding_model: sentence-transformers/all-MiniLM-L6-v2
+  k: 50
+  index_path: data/processed/asllrp_doc_faithful/example_pool.faiss
+  pool_path: data/processed/asllrp_doc_faithful/example_pool.jsonl
+  order: similarity_desc
+context: {enabled: false}

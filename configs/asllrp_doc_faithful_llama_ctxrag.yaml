@@ -1,0 +1,40 @@
+# EXPLORATORY SCOUTING ARM (B) -- both contributions on at once: RAG retrieval (k=50) AND the
+# paragraph context buffer. The paired control is asllrp_doc_faithful_llama_rag.yaml, which is
+# byte-identical to this file except for the `context` block below. Read that file's header
+# first: it carries the full rationale (why the document protocol, why new condition names, why
+# the historical 0.075 row is not a valid comparator, and the R=1 exploratory caveat).
+#
+# What the context block does here: src/aslgloss/baseline/gloss.py injects it into the USER
+# message ("### Surrounding discourse (for disambiguation only)"), independently of the system
+# prompt, so both arms share the same gloss_faithful.md and therefore the same prompt_hash --
+# the retrieval and context layers are the only difference between them.
+#
+# include_prior_glosses feeds back OUR OWN generated glosses for preceding sentences (keyed by
+# (doc_id, sent_idx) in scripts/run_experiment.py), never the reference glosses -- so this is
+# self-conditioning, not reference leakage. Window values match the settled defaults used by the
+# asllrp_dict_context_rag* configs.
+#
+# Watch `err_context_leak` in the summary: the context block is for disambiguation only, and the
+# model copying neighbouring content into the target gloss is a known failure mode
+# (docs/error_taxonomy.md; it fired 57/220 times on the 2026-07-17 gemma pilot).
+#
+# Verified offline before spending: on this split the buffer returns a real block for 248/248
+# sentences (6 documents of 12-62 contiguous sentences). On the paper-protocol split it would
+# have fired for 22/368.
+name: asllrp_doc_faithful_llama_ctxrag
+dataset: asllrp
+data_dir: data/processed/asllrp_doc_faithful
+n_examples: 248
+constrain_vocab: true          # OOV flagging only; does not alter the prompt
+gloss_dictionary: data/processed/asllrp_doc_faithful/gloss_dictionary_merged_translations.json
+gloss_prompt: data/paper_src/prompts/gloss_faithful.md
+nmm_prompt: baseline_nmm.md
+llm: {provider: azure_foundry, model: llama-3-3-70b-instruct, temperature: 0.0, seed: 7}
+retrieval:
+  enabled: true
+  embedding_model: sentence-transformers/all-MiniLM-L6-v2
+  k: 50
+  index_path: data/processed/asllrp_doc_faithful/example_pool.faiss
+  pool_path: data/processed/asllrp_doc_faithful/example_pool.jsonl
+  order: similarity_desc
+context: {enabled: true, window_before: 2, window_after: 1, include_prior_glosses: true}
