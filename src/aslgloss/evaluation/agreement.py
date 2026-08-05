@@ -10,9 +10,7 @@ annotators and adjudicated. Workflow (driven by scripts/nmm_annotation.py):
     4. Disagreements are adjudicated together (a third sheet with just those rows).
     5. `merge_gold` -> data/processed/nmm_gold.jsonl, consumed by scripts/evaluate.py.
 
-Sheets contain ASLLRP sentence text (since 2026-08-02), so they live under gitignored data/ —
-never commit them, and never share one with anyone who lacks their own DAI access grant:
-ASLLRP redistribution is prohibited. See docs/nmm_annotation_rubric.md.
+Sheets contain ASLG-PC12 sentence text, so they live under gitignored data/ — never commit them.
 """
 from __future__ import annotations
 

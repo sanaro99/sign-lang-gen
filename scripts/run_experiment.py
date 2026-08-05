@@ -53,12 +53,6 @@ def main():
                          "for Ollama, set OLLAMA_CONTEXT_LENGTH=<n> when starting `ollama serve` "
                          "instead; see llm/client.py docstring)")
     ap.add_argument("--n-examples", type=int, help="override n_examples (smaller = faster/cheaper)")
-    ap.add_argument("--seed", type=int,
-                    help="override llm.seed. Repeated runs for a variance estimate must VARY this: "
-                         "repeating an identical seed on a deterministic backend measures nothing "
-                         "and would report SD=0 as if decoding variance did not exist. The run_id "
-                         "records the seed so repetitions stay distinguishable.")
-    ap.add_argument("--tag", help="suffix appended to run_id, to keep repetitions apart on disk")
     ap.add_argument("--no-nmm", action="store_true",
                     help="skip the NMM classifier call (halves LLM calls; NMM is not scored without "
                          "gold labels anyway). Use for cheap/low-thermal gloss-only runs.")
@@ -68,11 +62,6 @@ def main():
     ap.add_argument("--max-rpm", type=float, default=None,
                     help="cap outgoing requests per minute (e.g. 3 for a tight free-tier limit). "
                          "Retries count against it. Default: uncapped.")
-    ap.add_argument("--allow-unpriced", action="store_true",
-                    help="run a PAID model that has no aslgloss.llm.client.PRICING entry. Cost "
-                         "will be recorded as $0.00 and --max-cost-usd will enforce NOTHING. "
-                         "Without this flag such a run is refused before any request is sent. "
-                         "Prefer adding the rate from your billing page.")
     ap.add_argument("--dry-run", action="store_true",
                     help="price the run from a single sentence, print the projected total, and exit "
                          "without spending the rest. Use before any paid run.")
@@ -87,11 +76,7 @@ def main():
         cfg.llm.num_ctx = args.num_ctx
     if args.n_examples is not None:
         cfg.n_examples = args.n_examples
-    if args.seed is not None:
-        cfg.llm.seed = args.seed
     run_id = f"{cfg.name}_{datetime.now(timezone.utc):%Y%m%dT%H%M%SZ}"
-    if args.tag:
-        run_id = f"{run_id}_{args.tag}"
     out_dir = RESULTS / run_id
     out_dir.mkdir(parents=True, exist_ok=True)
 
@@ -109,8 +94,7 @@ def main():
         vocab = build_gloss_vocab(pool)
     glossary = load_gloss_dictionary(cfg.gloss_dictionary) if cfg.gloss_dictionary else None
 
-    llm = LLMClient(**dataclasses.asdict(cfg.llm), max_rpm=args.max_rpm,
-                    allow_unpriced=args.allow_unpriced)
+    llm = LLMClient(**dataclasses.asdict(cfg.llm), max_rpm=args.max_rpm)
     if llm.limiter.enabled:
         # Two calls per sentence unless --no-nmm, and the throttle dominates wall time — say
         # up front how long this will actually take rather than letting it look hung.

@@ -39,19 +39,7 @@ random-split copy-only baseline (no LLM) nearly matches our best real run, raisi
 partially-quantified question about comparability to the paper's own (unpublished) split. Full
 epistemic accounting — what's measured vs. inferred vs. still open — is in that document; read
 it before citing any "reproduction gap" claim in the final report.
-
-**2026-08-04 — Phase 0 is COMPLETE.** The corpus now reconstructs to within 0.2% of the paper's
-published counts at every checkpoint (2,123 vs 2,119; 1,840 vs 1,843; 1,472/368 vs 1,474/369),
-after two undocumented discoveries: the RIT sub-corpus is excluded at Step 1 (corroborated by the
-paper's own Table 3, "4 signers") and Step 2 drops whole classifier-bearing sentences rather than
-just the tokens. Both split protocols are built, the Sign Bank translation field is in (coverage
-65%→85.3%), the NMM gold set is built on the paper split (368 sentences, κ 0.985–1.000, all four
-labels stable), and the variance pilot returned SD=0.0000, which cut R from 5 to 1 and ~5x off the
-paid run. Model settled: `llama-3-3-70b-instruct` — `gpt-4o-2024-05-13` is permanently
-unreachable, so no one can reproduce 0.276 like-for-like any more. Budget is not the constraint
-(~$20 for the full design against $100–200). **Blocked only on a `.env` with Azure credentials.**
-Read `docs/project_plan.md` first; it is the durable handoff.
-**Last updated:** 2026-08-04.
+**Last updated:** 2026-07-31.
 
 - Code scaffolding is complete and modular: all `src/aslgloss/` modules, four scripts, four condition
   configs, and four prompt templates are in place.

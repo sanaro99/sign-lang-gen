@@ -36,12 +36,7 @@ def cmd_sheets(args):
     for i in range(1, args.annotators + 1):
         path = write_sheet(rows, out_dir / f"nmm_sheet_a{i}.csv")
         print(f"annotator {i}: {path}  ({len(rows)} sentences, labels blank)")
-    # Echo the source loudly: the previous round was labeled against the ASLG-PC12 split by way
-    # of a silent default, and nothing downstream could have detected it -- gold is joined to
-    # predictions by sentence TEXT, so labels from the wrong corpus simply match nothing.
-    print(f"\nSOURCE: {args.test}  ({len(rows)} sentences)")
-    print("Check that is the corpus you meant BEFORE anyone starts filling cells.")
-    print("Fill each sheet INDEPENDENTLY per docs/nmm_annotation_rubric.md (0 or 1 per cell).")
+    print("\nFill each sheet INDEPENDENTLY per docs/nmm_annotation_rubric.md (0 or 1 per cell).")
 
 
 def cmd_agreement(args):
@@ -81,12 +76,7 @@ def main():
     sub = ap.add_subparsers(dest="cmd", required=True)
 
     s = sub.add_parser("sheets", help="emit blank annotation CSVs from the test split")
-    # REQUIRED, not defaulted: the old default (data/processed/test.jsonl = ASLG-PC12) silently
-    # produced a gold set on the wrong corpus, whose yes/no-question and conditional labels had
-    # ~3 and ~5 positives respectively -- unusable, and indistinguishable from a real result in
-    # results/nmm_summary.csv. Make the caller name the corpus.
-    s.add_argument("--test", required=True,
-                   help="test split JSONL to label, e.g. data/processed/asllrp_paper/test.jsonl")
+    s.add_argument("--test", default="data/processed/test.jsonl")
     s.add_argument("--n", type=int, default=None, help="first N test sentences (default: all)")
     s.add_argument("--annotators", type=int, default=2)
     s.add_argument("--out-dir", default="data/annotations/")

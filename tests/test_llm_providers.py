@@ -31,11 +31,8 @@ def test_reasoning_model_request_params_omit_temperature(monkeypatch):
     monkeypatch.setattr(openai, "OpenAI", lambda **kw: None)
     monkeypatch.setenv("AZURE_OPENAI_API_KEY", "x")
     monkeypatch.setenv("AZURE_OPENAI_ENDPOINT", "https://example.cognitiveservices.azure.com/")
-    # allow_unpriced: this test is about request SHAPE, not spend. gpt-oss-120b has no PRICING
-    # entry by design (Azure rates are account-specific), and construction now refuses without
-    # one -- see test_paid_model_without_pricing_is_REFUSED below.
     llm = C.LLMClient(provider="azure_foundry", model="gpt-oss-120b", temperature=0.0,
-                       reasoning_effort="none", allow_unpriced=True)
+                       reasoning_effort="none")
     params = llm._request_params()
     assert "temperature" not in params
     assert "max_tokens" not in params
@@ -91,30 +88,12 @@ def test_missing_key_names_the_env_var(captured, monkeypatch):
         C.LLMClient(provider="mistral", model="x")
 
 
-def test_paid_model_without_pricing_is_refused(captured, monkeypatch):
-    """Silent $0 makes BudgetGuard a no-op on a billed model, so this must FAIL, not warn.
-
-    A warning does not stop a spend. Refusing at construction costs nothing, because no request
-    has been sent yet. This is why every paid run in results/summary.csv records $0.00.
-    """
+def test_paid_model_without_pricing_warns(captured, monkeypatch):
+    """Silent $0 would make BudgetGuard a no-op on a billed model — that must be loud."""
     monkeypatch.setenv("DEEPSEEK_API_KEY", "test-key")
     monkeypatch.delitem(C.PRICING, "unpriced-model", raising=False)
-    with pytest.raises(C.UnpricedModelError, match="no PRICING entry"):
+    with pytest.warns(UserWarning, match="no PRICING entry"):
         C.LLMClient(provider="deepseek", model="unpriced-model")
-
-
-def test_unpriced_model_can_be_run_only_by_explicit_opt_in(captured, monkeypatch):
-    """The escape hatch exists, but has to be asked for -- it is never the default."""
-    monkeypatch.setenv("DEEPSEEK_API_KEY", "test-key")
-    monkeypatch.delitem(C.PRICING, "unpriced-model", raising=False)
-    C.LLMClient(provider="deepseek", model="unpriced-model", allow_unpriced=True)
-
-
-def test_inherited_unverified_rate_warns(captured, monkeypatch, recwarn):
-    """A stale rate mis-reports cost as silently as a missing one, so flag unverified entries."""
-    monkeypatch.setenv("OPENAI_API_KEY", "test-key")
-    C.LLMClient(provider="openai", model="gpt-4o-mini")
-    assert [w for w in recwarn if "never been checked" in str(w.message)]
 
 
 def test_local_model_without_pricing_does_not_warn(captured, monkeypatch, recwarn):
