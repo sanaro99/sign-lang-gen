@@ -39,7 +39,21 @@ random-split copy-only baseline (no LLM) nearly matches our best real run, raisi
 partially-quantified question about comparability to the paper's own (unpublished) split. Full
 epistemic accounting — what's measured vs. inferred vs. still open — is in that document; read
 it before citing any "reproduction gap" claim in the final report.
-**Last updated:** 2026-07-31.
+
+**2026-08-05 — Phase 0 and Phase 1 withdrawn from `main`.** The pre-registered experimental
+design (preregistration, project plan, R=5 variance pilot, power analysis, paper-protocol
+split) has been reverted off `main` wholesale, along with the Phase 1 work built on it. The
+design rested on three premises that do not hold: the sentence-level 80/20 split leaks
+(ASLLRP has duplicate sentences and multiple signers per utterance — see the copy-baseline
+measurement above), BLEU-4's 4-gram term is worth roughly 1% of the score on ~8-token
+glosses so it cannot rank conditions, and the paper's 0.276 reports no variance, no
+repetition count, and no split seed, so it is not a reproducible target. **A replacement
+design has not been written yet — nothing on `main` should cite a pre-registration until it
+is.** Rationale, recovery SHAs, and what is worth salvaging: `docs/decision_log.md`
+(2026-08-05 row). The diagnostic work that produced these conclusions
+(`docs/reproduction_gap_analysis.md`, `scripts/diagnostics/`) stays and is unaffected.
+
+**Last updated:** 2026-08-05.
 
 - Code scaffolding is complete and modular: all `src/aslgloss/` modules, four scripts, four condition
   configs, and four prompt templates are in place.
