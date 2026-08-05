@@ -22,17 +22,38 @@ Three mappings, each strictly stronger than the last:
 """
 import difflib
 import json
+import re
 from collections import Counter
 from pathlib import Path
 
 import sacrebleu
 
-from aslgloss.notation import lexical_core
-
 ROOT = Path(__file__).resolve().parents[2]
 
-# `lexical_core` now comes from aslgloss.notation. This file and form_vs_concept.py each held an
-# identical private copy, alongside three DIFFERENT copies of the classifier pattern elsewhere.
+# Same decoration-stripping rules as form_vs_concept.py. Kept local for now: five copies of
+# these regexes exist across the repo and consolidating them into one notation module is a
+# separate, tracked cleanup -- doing it here would mix a refactor into a measurement.
+DECORATION = re.compile(r'^\([^)]*\)')
+NAMING = re.compile(r'^(?:ns-|fs-|#)+')
+LOCUS = re.compile(r':[a-z](?:/[a-z])*$')
+VARIANT = re.compile(r'_\d+$')
+
+
+def lexical_core(tok: str) -> str | None:
+    """Bare concept word for a gloss token, or None if it carries no lexical core."""
+    if '"' in tok:
+        return None
+    t = tok
+    while DECORATION.match(t):
+        t = DECORATION.sub("", t)
+    t = NAMING.sub("", t)
+    t = LOCUS.sub("", t)
+    t = VARIANT.sub("", t)
+    t = re.split(r'[+/^]', t)[0]
+    t = re.sub(r'[^A-Za-z-]', "", t)
+    if "-" in t:
+        t = t.split("-")[0]
+    return t.upper() or None
 
 
 def build_vocab(pool_path: Path):

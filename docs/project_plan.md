@@ -191,26 +191,16 @@ markers). The gold pipeline joined 368/368 rows, so it is validated end to end.
 
 ## 6. Phase 1 — code cleanup (not started)
 
-1. ✅ **One module for ASL notation.** `src/aslgloss/notation.py` replaces eight drifted copies
-   and fixes the `[:\b]` bug (a character class containing backspace, not a word boundary —
-   a bare `DCL` was being missed). Categories consolidated; the three transforms stay separate
-   because they run in different directions. All five diagnostics verified byte-identical
-   before/after. 15 tests.
-2. ✅ **Pre-registered test wired in.** `paired_significance()` takes the p-value from
-   `sacrebleu.significance` (paired approximate randomization, per preregistration §5).
-   **The hand-rolled bootstrap was NOT deleted** — sacrebleu's interval is on a system's own
-   score, and a comparison table needs one on the DELTA, which sacrebleu does not expose. So:
-   p-value from sacrebleu, delta interval from ours. `evaluate.py` now reports both p-values.
-3. ⚠️ **Config consolidation: the premise was wrong, so it was not done.** The claim was "nine
-   differ only by which model they name". Measured: **six**, and they differ by `n_examples` and
-   provider too. They are kept — each records a run that happened and `results/summary.csv`
-   refers to them by name, so deleting them would orphan those rows. Instead
-   `--reasoning-effort` was added (the last field that forced a duplicate) and `configs/README.md`
-   documents that new model comparisons use CLI overrides, not new files.
-4. ⬜ **Graduate `scripts/diagnostics/` into `src/` with tests.** Not done. Those findings still
-   depend on gitignored run folders that have been lost once already.
-5. ✅ **Secondary metrics demoted explicitly** in `evaluate.py`'s output, naming the primary and
-   stating that a secondary may not carry a significance claim or be substituted for it.
+1. **One module for ASL notation regexes.** They are copy-pasted across ~5 files and have
+   drifted; one copy has a latent bug (`[:\b]` is a character class containing backspace, not a
+   word boundary). "What counts as a classifier" currently has five answers.
+2. **Delete the hand-rolled significance code; use `sacrebleu.significance`.** Shorter *and* more
+   rigorous — a peer-reviewed implementation plus multi-system correction for free.
+3. **38 configs → ~8.** Nine differ only by which model they name, and the run script already
+   takes the model as a CLI flag.
+4. **Graduate `scripts/diagnostics/` into `src/` with tests.** Those findings currently depend on
+   run folders that are gitignored and have already been lost once.
+5. **Demote the ~14 secondary metrics explicitly**, so no one can cherry-pick.
 
 ⚠️ Run folders cannot be committed — they contain ASLLRP reference glosses and redistribution is
 prohibited. Commit summaries and checksums; raw files stay local.

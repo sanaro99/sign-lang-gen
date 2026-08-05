@@ -13,50 +13,35 @@ Run under both sacrebleu tokenizations (`none` = our exact-token convention, `13
 default) to separate "the system is bad" from "the tokenizer disagrees with the paper's".
 """
 import json
+import re
 import sys
 from pathlib import Path
 
 import sacrebleu
 
-from aslgloss.notation import HAND_PREFIX as HANDED
-from aslgloss.notation import LOCUS_SUFFIX as LOCUS
-from aslgloss.notation import (
-    is_classifier,
-    is_discourse,
-    is_name_or_loan,
-    is_pointing,
-    is_prosody,
-)
-
 ROOT = Path(__file__).resolve().parents[2]
 TEST = ROOT / "data/processed/asllrp/test.jsonl"
 
-
-# Token categories now come from aslgloss.notation, the single canonical definition. They had
-# drifted across eight files, and the copy that lived here carried a real bug: `[:\b]` is a
-# character class containing BACKSPACE, not a word boundary. It behaved correctly only because
-# every classifier token in this corpus happens to be followed by a colon.
-def _is_structural(tok: str) -> bool:
-    """Discourse machinery, plus the naming markers THIS oracle folds in with it.
-
-    `is_discourse` deliberately excludes ns-/# so other analyses can count name signs
-    separately, so L6's wider union is spelled out here rather than hidden in the shared
-    predicate.
-    """
-    return is_discourse(tok) or is_name_or_loan(tok)
+# --- token categories a text-only model cannot recover from English input ---------------
+LOCUS = re.compile(r':[a-z](?:/[a-z])*$')          # IX-3p:i, SELF-3p:j, IX-loc:i/j
+HANDED = re.compile(r'^\((?:1h|2h|alt\.?)\)')      # (1h)WANT, (2h)ALL
+QUOTED = re.compile(r'"')                          # 5"pause", 5"looking for words"
+CLASSIFIER = re.compile(r'^(?:\([^)]*\))?(?:D|L|S|B|I|BP|P)CL[:\b]')
+STRUCTURAL = re.compile(r'^(?:part:|BUOY|QUOTE/TOPIC|ns-|#)')  # discourse/naming machinery
+POINTING = re.compile(r'^(?:IX|POSS|SELF)\b')      # pointing signs: exist only in signing space
 
 
 def strip(gloss: str, drop_locus=False, drop_handed=False, drop_quoted=False,
           drop_classifier=False, drop_pointing=False, drop_structural=False) -> str:
     out = []
     for tok in gloss.split():
-        if drop_quoted and is_prosody(tok):
+        if drop_quoted and QUOTED.search(tok):
             continue
-        if drop_classifier and is_classifier(tok):
+        if drop_classifier and CLASSIFIER.match(tok):
             continue
-        if drop_pointing and is_pointing(tok):
+        if drop_pointing and POINTING.match(tok):
             continue
-        if drop_structural and _is_structural(tok):
+        if drop_structural and STRUCTURAL.match(tok):
             continue
         t = tok
         if drop_handed:

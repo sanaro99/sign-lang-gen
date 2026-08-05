@@ -37,7 +37,7 @@ import pandas as pd
 from aslgloss.config import NMM_LABELS
 from aslgloss.evaluation import (
     bleu_components, corpus_chrf, exact_match, load_gold, nmm_scores,
-    normalize_real_asl, paired_significance, rouge_l,
+    normalize_real_asl, paired_bootstrap_bleu, rouge_l,
 )
 
 # Datasets whose references use real ASLLRP-family notation (vs. ASLG-PC12 pseudo-gloss).
@@ -110,13 +110,10 @@ def _significance_cols(rows: list[dict], run_preds: dict[int, list[dict]]) -> No
             if len(paired) < 10:
                 continue
             hyps_a, hyps_b, refs = map(list, zip(*paired))
-            r = paired_significance(hyps_a, hyps_b, refs)
+            r = paired_bootstrap_bleu(hyps_a, hyps_b, refs)
             rows[i]["delta_vs_baseline"] = round(r["delta"], 4)
             rows[i]["delta_ci95"] = f"[{r['ci_low']:+.4f},{r['ci_high']:+.4f}]"
-            # Pre-registered test is paired approximate randomization (preregistration
-            # 5); the bootstrap p-value is kept beside it so the two can be compared.
-            rows[i]["p_vs_baseline"] = round(r["p_value_ar"], 4)
-            rows[i]["p_bootstrap"] = round(r["p_value"], 4)
+            rows[i]["p_vs_baseline"] = round(r["p_value"], 3)
             rows[i]["sig_n"] = r["n"]
 
 
@@ -240,16 +237,6 @@ def main():
         print(nmm_df.to_string(index=False))
         print(f"-> {nmm_out}")
 
-    print("\n" + "=" * 78)
-    print("PRIMARY metric (docs/preregistration.md §3): bleu4 — corpus BLEU-4, sacrebleu.")
-    print("Everything else in this table is SECONDARY AND DESCRIPTIVE: chrf, exact_match,")
-    print("rougeL, bleu4_norm, chrf_norm, p1, brevity, oov_rate, latency, cost, err_* tags.")
-    print("A secondary metric may not carry a significance claim, and may not be substituted")
-    print("for the primary one if the primary one disappoints. With ~15 columns here, that is")
-    print("the difference between a result and a metric chosen after seeing the numbers.")
-    print("p_vs_baseline is paired approximate randomization (pre-registered); p_bootstrap is")
-    print("the bootstrap p-value beside it for comparison. Holm-correct across the family.")
-    print("=" * 78)
     print("\nReminders: (1) bleu4_norm/chrf_norm are the deliberately lossy reachable-token "
           "scores for real-ASL notation — report alongside raw, never against the paper's 0.276. "
           "(2) A delta with p_vs_baseline > 0.05 or a CI spanning zero is NOT a finding. "
