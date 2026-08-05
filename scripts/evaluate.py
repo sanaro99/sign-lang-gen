@@ -120,6 +120,53 @@ def _significance_cols(rows: list[dict], run_preds: dict[int, list[dict]]) -> No
             rows[i]["sig_n"] = r["n"]
 
 
+def _run_level_summary(df, out_path: Path) -> None:
+    """Aggregate repetitions per condition: mean ± SD, and the run-level paired t-test.
+
+    `docs/preregistration.md` §5: the bootstrap covers test-set sampling variance only, so with a
+    non-deterministic backend each condition is run R times and the headline is mean ± SD. The
+    paired test is at the RUN level — take the delta against the baseline within each seed, then
+    test those R deltas against zero. A sentence-level t-test on BLEU would be invalid (BLEU is a
+    corpus ratio, not a mean); a run-level one is fine, because the R deltas ARE independent
+    draws.
+
+    Conditions with a single repetition get a mean and no SD, and no test — reported as such
+    rather than silently treated as if the variance were zero.
+    """
+    import pandas as pd
+    from scipy import stats
+
+    if "seed" not in df.columns:
+        return
+    rows = []
+    for (dataset, model), grp in df.groupby(["dataset", "model"], dropna=False):
+        base_name = next((c for c in grp["condition"] if c.endswith("_baseline")), None)
+        base = grp[grp["condition"] == base_name].set_index("seed")["bleu4"] if base_name else None
+        for cond, g in grp.groupby("condition"):
+            vals = g["bleu4"].astype(float)
+            rec = {"dataset": dataset, "model": model, "condition": cond, "R": len(vals),
+                   "bleu4_mean": round(vals.mean(), 4),
+                   "bleu4_sd": round(vals.std(ddof=1), 4) if len(vals) > 1 else None}
+            if base is not None and cond != base_name and len(vals) > 1:
+                paired = g.set_index("seed")["bleu4"].astype(float).sub(base, fill_value=float("nan")).dropna()
+                if len(paired) > 1:
+                    t, p = stats.ttest_1samp(paired, 0.0)
+                    rec.update(delta_mean=round(paired.mean(), 4),
+                               delta_sd=round(paired.std(ddof=1), 4),
+                               t_stat=round(float(t), 3), p_run_level=round(float(p), 4),
+                               n_pairs=len(paired))
+            rows.append(rec)
+    if not rows:
+        return
+    out = pd.DataFrame(rows).sort_values(["dataset", "model", "condition"])
+    out.to_csv(out_path, index=False)
+    print("\nRUN-LEVEL SUMMARY (mean ± SD across repetitions; paired t-test on per-seed deltas)")
+    print(out.to_string(index=False))
+    print(f"-> {out_path}")
+    print("Hard rule (preregistration §5): no improvement smaller than the baseline's own")
+    print("run-to-run SD is claimed, whatever the p-value says. Holm-correct across {H2,H3,H4}.")
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--results-dir", default="results/")
@@ -141,13 +188,20 @@ def main():
     # self-vs-self entries (delta=0.0, p=1.0) that read like real ablation results. Directory
     # names sort chronologically (ISO8601 timestamp suffix), so the fix is to keep only the
     # latest run per condition name; older ones stay on disk for audit but don't reach the table.
-    latest_by_condition: dict[str, Path] = {}
+    # KEYED ON (condition, seed), NOT condition alone (fixed 2026-08-05). The original
+    # de-duplication existed to stop a RERUN of one condition being scored against itself, and
+    # that protection is kept. But under the pre-registered R=5 design all five repetitions share
+    # one `config.name` and differ only by seed, so keying on the name alone silently kept ONE
+    # and discarded the other four — collapsing R=5 back to R=1 at scoring time, after the run
+    # had already been paid for. The seed is what makes a repetition a repetition.
+    latest_by_condition: dict[tuple[str, object], Path] = {}
     for run in sorted(Path(args.results_dir).glob("*/manifest.json")):
-        name = json.loads(run.read_text())["config"]["name"]
-        if name in latest_by_condition:
-            print(f"  superseded: {latest_by_condition[name].parent.name} -> "
-                  f"{run.parent.name} (same condition {name!r}, keeping the later run)")
-        latest_by_condition[name] = run
+        cfg_j = json.loads(run.read_text())["config"]
+        key = (cfg_j["name"], cfg_j.get("llm", {}).get("seed"))
+        if key in latest_by_condition:
+            print(f"  superseded: {latest_by_condition[key].parent.name} -> "
+                  f"{run.parent.name} (same condition+seed {key}, keeping the later run)")
+        latest_by_condition[key] = run
 
     rows, nmm_rows, run_preds = [], [], {}
     for run in sorted(latest_by_condition.values()):
@@ -189,6 +243,12 @@ def main():
             **{f"err_{k}": v for k, v in tags.items()},
             "prompt_hash": manifest["gloss_prompt_hash"],
             "model": manifest["config"]["llm"]["model"],
+            # Without this the five repetitions are indistinguishable in the table and the
+            # run-level test below has nothing to group on.
+            "seed": manifest["config"]["llm"].get("seed"),
+            # .get, not [...]: manifests predating the run_id field exist on disk and in
+            # fixtures, and a scoring script must never fail on a run it can otherwise read.
+            "run_id": manifest.get("run_id"),
         }
         if dataset in REAL_ASL_DATASETS:
             n_hyps = [normalize_real_asl(h) for h in hyps]
@@ -226,6 +286,8 @@ def main():
     df.to_csv(args.out, index=False)
     print(df.to_string(index=False))
     print(f"\n-> {args.out}")
+
+    _run_level_summary(df, Path(args.out).parent / "conditions.csv")
 
     if gold is None:
         print(f"\nNMM P/R not scored: no gold labels at {args.nmm_gold}. "
