@@ -1,7 +1,7 @@
 # Pre-registration — Module 1 reproduction and extensions
 
-**Status:** DRAFT, not yet frozen. Freeze this file at a git SHA **before the first paid run**,
-and record that SHA here. Any analysis not described below is **exploratory** and must be
+**Status:** FROZEN 2026-08-05, before the first paid run. The freezing commit is the one that
+sets this line; anything analysed beyond what is described below is **exploratory** and says so. Any analysis not described below is **exploratory** and must be
 labeled as such wherever it appears.
 
 ---
@@ -120,16 +120,19 @@ the seed IS honoured (temperature 0.8 and 1.5 give different text per seed), but
 
 Therefore:
 
-- **Backend verified deterministic → R = 1.** Repetitions would return identical numbers and
-  measure nothing, at 5x the cost. The bootstrap already covers test-set variance, which is then
-  the only variance there is.
-- **Backend not deterministic → R = 5**, as originally specified. This is the real case for
-  reasoning models (gpt-5/o-series, gpt-oss), which accept only `temperature=1.0` and ignore the
-  setting entirely; `llm/client.py` already warns on exactly this.
+- **Backend verified deterministic → R = 1.**
+- **Backend not deterministic → R = 5.**
 
-**Determinism is VERIFIED, never assumed:** before any paid run, the chosen model runs the same
-20-sentence slice twice and the outputs must be byte-identical. A vendor claim is not evidence.
-The check is recorded in the manifest.
+**MEASURED 2026-08-05 for the chosen model — R = 5 applies.** `llama-3-3-70b-instruct` on Azure
+AI Foundry, `temperature=0`, `seed=7`, the same 20 sentences twice: **14/20 identical, 6
+divergent** (e.g. `...LOVE CAMPING` vs `...LOVE CAMP`). A classic chat model was *expected* to be
+deterministic, and on local Ollama one is — but this backend is not, and the assumption would
+have been wrong in the direction that silently invalidates comparisons. This is precisely why the
+rule says verify rather than assume.
+
+**Determinism is VERIFIED, never assumed:** the chosen model runs the same 20-sentence slice
+twice and the outputs must be byte-identical. A vendor claim is not evidence. Runs
+`asllrp_pilot_*_detA` / `_detB` are that check for this study; it FAILED, so R=5.
 
 This amendment is logged before the freeze and before any spend, per §6's revision provision. It
 moves R down, not up, so it is recorded here explicitly rather than left as a quiet saving.
@@ -221,7 +224,9 @@ Carried into the final report as-is.
 
 | Deviation | Status |
 |---|---|
-| Model is not `gpt-4o-2024-05-13` | **PERMANENT, confirmed 2026-08-04: the snapshot is unreachable.** Exact model match is impossible for anyone reproducing this paper now, not just for us. Our BLEU-4 is therefore never a like-for-like reproduction of 0.276 and must not be presented as one. State it as a property of the paper's reproducibility, not as a shortcoming of this study. |
+| **Faithful multi-prompt arm (~1,474 static shots) NOT run** | **Infeasible on this subscription, not a choice.** One such call is ~30,000 tokens against a 20,000 TPM ceiling — a single request exceeds the per-minute quota. Consequence: the RAG comparison tests retrieval against an 8-shot baseline, i.e. retrieval quality, NOT retrieval-vs-full-pool efficiency. State that plainly; it is the "baseline fairness" open question in `docs/decision_log.md`, resolved by force rather than by choice. |
+| Model is `llama-3-3-70b-instruct`, not `gpt-4o-2024-05-13` | **PERMANENT.** The snapshot is retired on the OpenAI API. It is listed in Azure's model catalogue, but this subscription has **zero deployment quota** for it and for every other classic OpenAI chat model (`gpt-4.1`, `gpt-4o`, `gpt-4o-mini` all 0). Llama-3.3-70B is the strongest non-reasoning model with quota; Claude/DeepSeek-V3/Mistral-Large are 0 or unoffered. Catalogue availability is not deployability. |
+| ~~old row~~ | **superseded 2026-08-05:** Exact model match is impossible for anyone reproducing this paper now, not just for us. Our BLEU-4 is therefore never a like-for-like reproduction of 0.276 and must not be presented as one. State it as a property of the paper's reproducibility, not as a shortcoming of this study. |
 | Their split seed was never published; ours is seed 7 | permanent, unfixable |
 | RIT sub-corpus excluded at Step 1 | inferred from pair count (2,123 vs 2,119) and corroborated by Table 3's "4 signers"; the paper never states it |
 | Step 2 drops whole pairs containing classifiers | inferred from the count (1,840 vs 1,843); the paper says only that classifiers were "excluded" |

@@ -1,0 +1,14 @@
+# Phase 2 confirmatory run — PAPER-PROTOCOL split (random 80/20, seed 7, no leakage guard).
+# Pre-registered condition; see docs/preregistration.md. Model set by --model at run time.
+name: paper_context
+dataset: asllrp
+data_dir: data/processed/asllrp_paper
+n_examples: null
+static_shots: 8
+constrain_vocab: true
+vocab_dictionary_path: data/processed/asllrp_paper/gloss_dictionary_merged_translations.json
+gloss_prompt: asllrp_context_gloss.md
+nmm_prompt: baseline_nmm.md
+llm: {provider: azure_foundry, model: llama-3-3-70b-instruct, temperature: 0.0, seed: 7}
+retrieval: {enabled: false}
+context: {enabled: true, window_before: 2, window_after: 1}
