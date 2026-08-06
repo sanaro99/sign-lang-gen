@@ -1,4 +1,14 @@
 # Data — NEVER commit. ASLLRP redistribution is prohibited by its license.
+#
+# ARCHIVES TOO. `/data/` matches the DIRECTORY only, so a zip or tarball of it sat outside every
+# rule and was committed and pushed to a PUBLIC repo on 2026-08-06 before being removed. Any
+# archive of the corpus carries the same licence restriction as the corpus.
+data.zip
+*.zip
+*.tar.gz
+*.tgz
+*.7z
+*.rar
 # Anchored with a leading slash so ONLY the top-level corpus dir is ignored — a bare `data/`
 # also matched src/aslgloss/data/ and silently kept the entire data-loader module out of git.
 /data/

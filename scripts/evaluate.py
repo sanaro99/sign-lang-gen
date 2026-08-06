@@ -88,11 +88,14 @@ def _significance_cols(rows: list[dict], run_preds: dict[int, list[dict]]) -> No
     (gap G4) — where the two answer different questions and must not be picked ambiguously by
     directory-listing order.
     """
-    by_dataset: dict[tuple[str, str], list[int]] = {}
+    by_dataset: dict[tuple[str, str, str], list[int]] = {}
     for i, row in enumerate(rows):
-        by_dataset.setdefault((row["dataset"], row.get("model", "")), []).append(i)
+        # Keyed on the SPLIT as well: two protocols over one corpus are different test sets, and
+        # a delta across them compares nothing.
+        by_dataset.setdefault(
+            (row["dataset"], row.get("model", ""), row.get("data_dir", "")), []).append(i)
 
-    for (dataset, _model), idxs in by_dataset.items():
+    for (dataset, _model, _split), idxs in by_dataset.items():
         base_i = next((i for i in idxs if rows[i]["condition"] == f"{dataset}_baseline"), None)
         if base_i is None:
             base_i = next((i for i in idxs if "baseline" in rows[i]["condition"]), None)
@@ -139,7 +142,9 @@ def _run_level_summary(df, out_path: Path) -> None:
     if "seed" not in df.columns:
         return
     rows = []
-    for (dataset, model), grp in df.groupby(["dataset", "model"], dropna=False):
+    group_keys = ["dataset", "model"] + (["data_dir"] if "data_dir" in df.columns else [])
+    for keys, grp in df.groupby(group_keys, dropna=False):
+        dataset, model = keys[0], keys[1]
         base_name = next((c for c in grp["condition"] if c.endswith("_baseline")), None)
         base = grp[grp["condition"] == base_name].set_index("seed")["bleu4"] if base_name else None
         for cond, g in grp.groupby("condition"):
@@ -251,6 +256,10 @@ def main():
             # Without this the five repetitions are indistinguishable in the table and the
             # run-level test below has nothing to group on.
             "seed": manifest["config"]["llm"].get("seed"),
+            # The comparison family is (dataset, model, SPLIT). Without the split, two protocols
+            # over the same corpus and model pool into one family and every condition gets
+            # differenced against whichever baseline sorts first -- across different test sets.
+            "data_dir": manifest["config"].get("data_dir", ""),
             # .get, not [...]: manifests predating the run_id field exist on disk and in
             # fixtures, and a scoring script must never fail on a run it can otherwise read.
             "run_id": manifest.get("run_id"),
