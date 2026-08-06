@@ -64,6 +64,17 @@ def signbank_core(label: str) -> str | None:
     m = _FS_LETTERS_RE.match(t)
     if m:
         return m.group(1).replace("-", "").lower() or None
+    if t.startswith("fs-"):
+        # Whole-word fingerspelling ("fs-HANGUPS", distinct from the letter-joined "fs-J-O-H-N"
+        # form above). Each fingerspelled word must be its own distinct core -- it must never
+        # collapse with another fingerspelled word, which is what happened before this check
+        # existed: falling through to the generic hyphen-compound rule below truncated every
+        # "fs-WORD" token to the bare "fs" prefix, merging every fingerspelled word in the
+        # dictionary onto one core. Found via citation_form.py's snap: it was silently rewriting
+        # real fingerspelled output to an unrelated fingerspelled word that happened to win that
+        # merged core's vote (docs/decision_log.md).
+        core = re.sub(r"[^A-Za-z]", "", t[3:]).lower()
+        return core or None
     for p in _PREFIXES:
         if t.startswith(p):
             t = t[len(p):]

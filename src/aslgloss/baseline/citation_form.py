@@ -24,32 +24,46 @@ root), so a snap can occasionally rewrite a token to the WRONG sign that merely 
 This is exactly why this module ships behind an opt-in config flag and is validated with a paired
 bootstrap comparison (see docs/decision_log.md's own convention) before being reported or relied
 upon -- it is not assumed to help.
+
+WHERE THE INDEX IS BUILT FROM MATTERS, MEASURED, NOT ASSUMED. The first version of this module
+built the index from the DICTIONARY's word->candidate entries (Sign Bank citation forms, voted
+across synonym words by rank). Tested on real ASLLRP (n=220, doc split): BLEU-4 delta -0.0125,
+chrF significantly WORSE (p=0.022) -- it actively hurt. Root cause: a `signbank_core` bug where
+every whole-word fingerspelled token ("fs-HANGUPS", "fs-RIT", ...) collapsed onto one shared core,
+so real fingerspelled output was overwritten with an unrelated fingerspelled word. Fixed that bug
+and reran: still not a win (BLEU -0.0116, p=0.070). `docs/run_report_phase2.md` section 7
+independently validates a DIFFERENT construction -- built from the TRAINING POOL's actual
+reference-gloss frequency, not the dictionary's catalog -- getting +0.0132 to +0.0152 BLEU-4,
+p<0.0001, on the same corpus. `build_citation_form_index` below implements that validated
+approach. The dictionary-entries version is not kept as an alternative: it has a measured negative
+result and no evidence in its favor, so carrying it forward as a config option would just be a
+second way to get this wrong.
 """
 from __future__ import annotations
 
 from collections import Counter
 
+from ..data.loaders import Example
 from ..data.signbank import signbank_core
 
 
-def build_citation_form_index(entries: dict[str, list[str]]) -> dict[str, str]:
-    """`entries` (a `gloss_dictionary.json`'s word -> ranked candidate-glosses field) -> a
-    lexical-core -> single preferred citation-form gloss token.
+def build_citation_form_index(examples: list[Example]) -> dict[str, str]:
+    """Training pool -> lexical-core -> most frequent citation-form gloss token sharing that core.
 
-    A core can be reachable from more than one word's candidate list (e.g. "why" and "reason"
-    both ranking "(25)WHY" first). Each word's candidates are weighted by inverse rank (a word's
-    top choice counts more than its 5th), and votes for the same surface form accumulate across
-    words -- the most cross-word-attested citation form wins for that core, on the theory that
-    agreement across independent words is less noisy than any single word's ranking.
+    Counts directly from real reference glosses (`example_pool.jsonl`), so the preferred form for
+    a core is whichever decoration ASLLRP signers actually use most often for it, not whichever
+    ranks first in a Sign Bank catalog entry. This is the construction `docs/run_report_phase2.md`
+    section 7 validated (+0.0132 to +0.0152 BLEU-4, p<0.0001) -- see the module docstring for why
+    the dictionary-entries alternative was tried first and dropped.
     """
-    votes: dict[str, Counter] = {}
-    for candidates in entries.values():
-        for rank, tok in enumerate(candidates):
+    freq: dict[str, Counter] = {}
+    for ex in examples:
+        for tok in ex.gloss.split():
             core = signbank_core(tok)
             if core is None:
                 continue
-            votes.setdefault(core, Counter())[tok] += 1.0 / (rank + 1)
-    return {core: counter.most_common(1)[0][0] for core, counter in votes.items()}
+            freq.setdefault(core, Counter())[tok] += 1
+    return {core: counter.most_common(1)[0][0] for core, counter in freq.items()}
 
 
 def snap_hypothesis(hypothesis: str, citation_index: dict[str, str]) -> tuple[str, int]:

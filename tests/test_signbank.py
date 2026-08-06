@@ -35,6 +35,15 @@ def test_known_letter_prefixes_stripped():
     assert signbank_core("ns-GREECE_2") == "greece"
 
 
+def test_whole_word_fingerspelling_keeps_a_distinct_core_per_word():
+    # Regression: these must NOT all collapse to "fs" via the generic hyphen-compound rule --
+    # that bug made every fingerspelled word in the corpus indistinguishable from every other.
+    assert signbank_core("fs-HANGUPS") == "hangups"
+    assert signbank_core("fs-RIT") == "rit"
+    assert signbank_core("fs-IS") == "is"
+    assert signbank_core("fs-HANGUPS") != signbank_core("fs-RIT")
+
+
 def test_non_lexical_tokens_return_none():
     assert signbank_core("IX-honorific:i") is None
     assert signbank_core('(V)5"pause"') is None

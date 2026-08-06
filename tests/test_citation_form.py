@@ -1,22 +1,34 @@
 """citation_form.py: building the core->citation-form index and snapping hypotheses onto it."""
 from aslgloss.baseline.citation_form import build_citation_form_index, snap_hypothesis
+from aslgloss.data.loaders import Example
 
 
-def test_index_prefers_decorated_form_over_bare_word():
-    entries = {"why": ["(25)WHY", "WHY"]}
-    index = build_citation_form_index(entries)
+def test_index_prefers_the_pools_most_frequent_form():
+    pool = [
+        Example(text="a", gloss="(25)WHY YOU"),
+        Example(text="b", gloss="(25)WHY THERE"),
+        Example(text="c", gloss="WHY NOT"),  # bare form appears once, decorated form twice
+    ]
+    index = build_citation_form_index(pool)
     assert index["why"] == "(25)WHY"
 
 
-def test_index_breaks_ties_by_cross_word_agreement():
-    # Two words both rank "(25)WHY" first; a third ranks a rival form first but only once.
-    entries = {
-        "why": ["(25)WHY"],
-        "reason": ["(25)WHY"],
-        "cause": ["WHY-2"],
-    }
-    index = build_citation_form_index(entries)
+def test_index_counts_each_core_independently():
+    pool = [
+        Example(text="a", gloss="(25)WHY (S)BORN"),
+        Example(text="b", gloss="(S)BORN WANT+"),
+    ]
+    index = build_citation_form_index(pool)
     assert index["why"] == "(25)WHY"
+    assert index["born"] == "(S)BORN"
+    assert index["want"] == "WANT+"
+
+
+def test_index_skips_non_lexical_tokens():
+    pool = [Example(text="a", gloss="IX-loc:i WHY .")]
+    index = build_citation_form_index(pool)
+    assert "IX-loc:i" not in index.values()
+    assert index["why"] == "WHY"
 
 
 def test_snap_rewrites_matching_core():

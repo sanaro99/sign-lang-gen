@@ -55,8 +55,9 @@ def main():
                          "instead; see llm/client.py docstring)")
     ap.add_argument("--n-examples", type=int, help="override n_examples (smaller = faster/cheaper)")
     ap.add_argument("--snap-citation-form", action="store_true",
-                    help="override snap_citation_form: True (requires gloss_dictionary to be "
-                         "set). See src/aslgloss/baseline/citation_form.py")
+                    help="override snap_citation_form: True. Index is built from the training "
+                         "pool's own reference-gloss frequency. See "
+                         "src/aslgloss/baseline/citation_form.py")
     ap.add_argument("--no-nmm", action="store_true",
                     help="skip the NMM classifier call (halves LLM calls; NMM is not scored without "
                          "gold labels anyway). Use for cheap/low-thermal gloss-only runs.")
@@ -82,10 +83,6 @@ def main():
         cfg.n_examples = args.n_examples
     if args.snap_citation_form:
         cfg.snap_citation_form = True
-    if cfg.snap_citation_form and not cfg.gloss_dictionary:
-        raise SystemExit("snap_citation_form requires gloss_dictionary to be set (the citation "
-                          "index is built from its entries) — set config.gloss_dictionary or "
-                          "drop --snap-citation-form.")
     run_id = f"{cfg.name}_{datetime.now(timezone.utc):%Y%m%dT%H%M%SZ}"
     out_dir = RESULTS / run_id
     out_dir.mkdir(parents=True, exist_ok=True)
@@ -103,10 +100,10 @@ def main():
     else:
         vocab = build_gloss_vocab(pool)
     glossary = load_gloss_dictionary(cfg.gloss_dictionary) if cfg.gloss_dictionary else None
-    citation_index = build_citation_form_index(glossary) if cfg.snap_citation_form else None
+    citation_index = build_citation_form_index(pool) if cfg.snap_citation_form else None
     if citation_index is not None:
         print(f"  snap_citation_form: {len(citation_index)} lexical cores indexed from "
-              f"{cfg.gloss_dictionary}")
+              f"{cfg.data_dir}/example_pool.jsonl ({len(pool)} pairs)")
 
     llm = LLMClient(**dataclasses.asdict(cfg.llm), max_rpm=args.max_rpm)
     if llm.limiter.enabled:
