@@ -65,9 +65,86 @@ def _split_aslg_pc12(args):
     return pool_candidates, test
 
 
+_BEN_RE = re.compile(r"^\d+-([A-Za-z]+)-")
+
+
+def _signer(doc_id: str) -> str:
+    """Participant identifier behind a DAI collection name.
+
+    ASLLRP collections are named <participant>_<date>_sc<session>_<n>, except the Ben narratives
+    (<n>-Ben-<topic>_<n>) and the RIT sub-corpus (RIT-P0<n>...). Anything unrecognized falls back
+    to the whole doc_id, which degrades stratification to per-document -- never to a silent
+    mis-grouping.
+    """
+    d = doc_id or ""
+    if d.upper().startswith("RIT"):
+        return "RIT"
+    m = _BEN_RE.match(d)
+    if m:
+        return m.group(1)
+    return re.split(r"[_-]", d)[0] or d
+
+
+def _choose_test_documents(docs: dict, args) -> list[str]:
+    """Pick whole documents for the test set.
+
+    Default (stratified): hold out documents from EVERY signer in proportion to that signer's
+    share of the corpus, so the test set is not one participant's idiolect. The previous
+    behaviour -- walk documents in reverse load order until test-size is reached -- is an
+    unstratified tail slice: whichever signer happened to sort last became the entire test set
+    (measured: 220/220 RIT, and 248/248 Rachel on the faithful-cleaned variant). Pass
+    --no-stratify to restore it.
+
+    Documents are never split across pool/test either way, so within-document adjacency survives
+    for the context conditions.
+    """
+    if not args.stratify:
+        test_docs, n = [], 0
+        for doc_id in reversed(list(docs)):
+            if n >= args.test_size:
+                break
+            test_docs.append(doc_id)
+            n += len(docs[doc_id])
+        return test_docs
+
+    import random
+
+    by_signer: dict[str, list[str]] = {}
+    for doc_id in docs:
+        s = _signer(doc_id)
+        if s in args.exclude_signer:
+            continue
+        by_signer.setdefault(s, []).append(doc_id)
+
+    rng = random.Random(args.seed)
+    test_docs: list[str] = []
+    for signer in sorted(by_signer):
+        doc_ids = sorted(by_signer[signer])
+        rng.shuffle(doc_ids)
+        total = sum(len(docs[d]) for d in doc_ids)
+        target = args.test_frac * total
+        acc = 0
+        for i, d in enumerate(doc_ids):
+            # Always leave the signer at least one document in the pool: a signer present only
+            # in test is the same generalization failure this function exists to prevent.
+            if i == len(doc_ids) - 1:
+                break
+            n = len(docs[d])
+            # Stop when adding this document would land further from the target than stopping
+            # here does. Accumulating until acc >= target instead overshoots by up to a whole
+            # document, which on Cory's ~72-sentence collections is a 12-point error.
+            if acc and abs(acc + n - target) >= abs(acc - target):
+                break
+            test_docs.append(d)
+            acc += n
+        print(f"  {signer:<10} {len(doc_ids):>3} docs, {total:>4} sents -> "
+              f"test {acc:>4} ({100 * acc / total:.0f}%), pool keeps {total - acc}")
+    return test_docs
+
+
 def _split_by_document(load, args, kind: str):
     """Document-level split: hold out whole documents (stories / DAI collections) as test so
-    no document straddles pool/test. Last documents (up to ~test-size sentences) become test.
+    no document straddles pool/test. Which documents is decided by _choose_test_documents.
 
     `load` is the loader callable (not the loaded list) so the paper's Step-2 cleaning can be
     applied to the raw pairs *before* exact-dedup -- cleaning merges gloss variants, so dedup
@@ -83,20 +160,35 @@ def _split_by_document(load, args, kind: str):
         print("Step-2 faithful cleaning applied (paper Appendix B; see data/asllrp_clean.py)")
     full = _dedup_exact(raw)
     print(f"{kind} real-ASL pairs (exact-deduped): {len(full)}")
+    if args.stratify and args.exclude_signer:
+        excluded = {s.upper() for s in args.exclude_signer}
+        before = len(full)
+        full = [e for e in full if _signer(e.doc_id).upper() not in excluded]
+        if before != len(full):
+            print(f"Excluded signer(s) {sorted(excluded)} from pool AND test: "
+                  f"{before - len(full)} pairs dropped, {len(full)} remain")
     docs: dict[str, list] = {}
     for e in full:
         docs.setdefault(e.doc_id, []).append(e)
     doc_ids = list(docs)
-    test, test_docs = [], []
-    for doc_id in reversed(doc_ids):
-        if len(test) >= args.test_size:
-            break
-        test = docs[doc_id] + test
-        test_docs.append(doc_id)
+    if args.stratify:
+        print(f"Stratified document holdout (test_frac={args.test_frac}, seed={args.seed}"
+              + (f", excluding {sorted(args.exclude_signer)}" if args.exclude_signer else "") + "):")
+    test_docs = _choose_test_documents(docs, args)
     test_doc_set = set(test_docs)
+    # Keep corpus order in the test set so within-document adjacency survives for the context
+    # conditions; _choose_test_documents returns documents grouped by signer, not in corpus order.
+    test = [e for e in full if e.doc_id in test_doc_set]
     pool_candidates = [e for e in full if e.doc_id not in test_doc_set]
-    print(f"Held-out test documents: {len(test_docs)} -> {len(test)} sentences; "
+    signers = sorted({_signer(d) for d in test_docs})
+    print(f"Held-out test documents: {len(test_docs)} -> {len(test)} sentences "
+          f"across {len(signers)} signer(s) {signers}; "
           f"pool documents: {len(doc_ids) - len(test_docs)} -> {len(pool_candidates)} sentences")
+    if args.stratify and len(signers) < 2:
+        raise SystemExit(
+            f"Stratified split produced a single-signer test set ({signers}). That is the exact "
+            "defect this mode exists to prevent -- check --exclude-signer and the corpus contents."
+        )
     return pool_candidates, test
 
 
@@ -119,6 +211,19 @@ def main():
                     help="apply the paper's Step-2 gloss cleaning (ncslgr/asllrp only): drop "
                          "classifiers + hand markers + repetition '+', expand fingerspelling, "
                          "unify spatial loci. See src/aslgloss/data/asllrp_clean.py (PROVISIONAL).")
+    ap.add_argument("--no-stratify", dest="stratify", action="store_false",
+                    help="restore the pre-2026-08 behaviour: fill the test set by walking documents "
+                         "in reverse load order. That is an unstratified tail slice -- it produced "
+                         "a 220/220 RIT test set and a 248/248 Rachel one, i.e. single-signer tests "
+                         "nobody chose. Kept only for reproducing older runs.")
+    ap.add_argument("--test-frac", type=float, default=0.3,
+                    help="stratified mode: share of EACH signer's sentences held out as test")
+    ap.add_argument("--seed", type=int, default=7,
+                    help="stratified mode: seed for which documents each signer contributes")
+    ap.add_argument("--exclude-signer", nargs="*", default=["RIT"],
+                    help="signers dropped from BOTH pool and test. Default RIT: it is a separate "
+                         "elicitation study (different participants and register), and the paper's "
+                         "corpus counts reconcile only with it excluded. Pass empty to keep it.")
     ap.add_argument("--out-dir", default=None,
                     help="where to write example_pool.jsonl/test.jsonl "
                          "(default: data/processed/ for aslg_pc12, data/processed/<dataset>/ otherwise, "
@@ -154,7 +259,12 @@ def main():
     out_dir.mkdir(parents=True, exist_ok=True)
     save_example_pool(pool, out_dir / "example_pool.jsonl")
     save_example_pool(test, out_dir / "test.jsonl")
-    rel = out_dir.relative_to(DATA_PROCESSED.parent.parent)
+    # out_dir may be relative (a plain --out-dir argument) or outside the repo; neither should
+    # crash the script after the split has already been written to disk.
+    try:
+        rel = out_dir.resolve().relative_to(DATA_PROCESSED.parent.parent)
+    except ValueError:
+        rel = out_dir
     print(f"Example pool: {len(pool)} pairs -> {rel}/example_pool.jsonl")
     print(f"Held-out test: {len(test)} pairs -> {rel}/test.jsonl")
     print(f"\nDataset: {args.dataset}. Guarantees: exact duplicates removed; no pool sentence is "
