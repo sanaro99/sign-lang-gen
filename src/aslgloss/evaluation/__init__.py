@@ -1,6 +1,6 @@
 from .metrics import (
     bleu_components, corpus_bleu, corpus_chrf, exact_match, nmm_scores,
-    normalize_real_asl, paired_bootstrap_bleu, rouge_l,
+    normalize_real_asl, paired_bootstrap_bleu, paired_ttest_chrf, rouge_l,
 )
 from .error_analysis import tag_errors, ERROR_CATEGORIES
 from .agreement import (
@@ -9,7 +9,7 @@ from .agreement import (
 )
 __all__ = [
     "bleu_components", "corpus_bleu", "corpus_chrf", "exact_match", "nmm_scores",
-    "normalize_real_asl", "paired_bootstrap_bleu", "rouge_l",
+    "normalize_real_asl", "paired_bootstrap_bleu", "paired_ttest_chrf", "rouge_l",
     "tag_errors", "ERROR_CATEGORIES",
     "agreement_report", "cohen_kappa", "load_gold", "make_sheet_rows", "merge_gold",
     "read_sheet", "save_gold", "write_sheet",

@@ -24,7 +24,7 @@ import argparse
 import json
 from pathlib import Path
 
-from aslgloss.evaluation import corpus_bleu, corpus_chrf, paired_bootstrap_bleu
+from aslgloss.evaluation import corpus_bleu, corpus_chrf, paired_bootstrap_bleu, paired_ttest_chrf
 
 
 def _resolve(spec: str, results_dir: Path) -> Path:
@@ -79,6 +79,7 @@ def main():
     refs = [pa["reference"] for pa, _ in paired]  # references identical on both sides by construction
 
     r = paired_bootstrap_bleu(hyps_a, hyps_b, refs)
+    t = paired_ttest_chrf(hyps_a, hyps_b, refs)
     bleu_a, bleu_b = corpus_bleu(hyps_a, refs), corpus_bleu(hyps_b, refs)
     chrf_a, chrf_b = corpus_chrf(hyps_a, refs), corpus_chrf(hyps_b, refs)
 
@@ -86,18 +87,31 @@ def main():
     print(f"B = {args.b!r} ({dir_b.name})")
     print(f"n shared sentences: {r['n']} (of {len(preds_a)} / {len(preds_b)} total)")
     print()
+    print("-- Primary: paired bootstrap on corpus BLEU-4 (Koehn 2004) --")
     print(f"BLEU-4   A={bleu_a:.4f}  B={bleu_b:.4f}  delta={r['delta']:+.4f}  "
           f"95% CI [{r['ci_low']:+.4f}, {r['ci_high']:+.4f}]  p={r['p_value']:.3f}")
     print(f"chrF     A={chrf_a:.4f}  B={chrf_b:.4f}  delta={chrf_b - chrf_a:+.4f}  "
-          f"(not bootstrapped -- reported alongside per project convention, not tested)")
+          f"(corpus-level, not bootstrapped here -- reported alongside per project convention)")
+    print()
+    print("-- Supplementary: paired t-test on PER-SENTENCE chrF (not BLEU -- see")
+    print("   paired_ttest_chrf's docstring for why per-sentence BLEU is degenerate here) --")
+    print(f"chrF(sent)  meanA={t['mean_chrf_a']:.4f}  meanB={t['mean_chrf_b']:.4f}  "
+          f"delta={t['mean_delta']:+.4f}  95% CI [{t['ci_low']:+.4f}, {t['ci_high']:+.4f}]  "
+          f"t({t['n'] - 1})={t['t_stat']:+.3f}  p={t['p_value']:.3f}  d={t['cohens_d']:+.3f}")
     print()
     if r["p_value"] < 0.05 and r["ci_low"] > 0:
-        print("VERDICT: B significantly BETTER than A (CI excludes zero, p<0.05).")
+        print("VERDICT (BLEU, primary): B significantly BETTER than A (CI excludes zero, p<0.05).")
     elif r["p_value"] < 0.05 and r["ci_high"] < 0:
-        print("VERDICT: B significantly WORSE than A (CI excludes zero, p<0.05).")
+        print("VERDICT (BLEU, primary): B significantly WORSE than A (CI excludes zero, p<0.05).")
     else:
-        print("VERDICT: not statistically distinguishable (CI spans zero or p>=0.05). "
-              "Do not report this as a win either direction.")
+        print("VERDICT (BLEU, primary): not statistically distinguishable (CI spans zero or "
+              "p>=0.05). Do not report this as a win either direction.")
+    if t["p_value"] < 0.05 and t["ci_low"] > 0:
+        print("VERDICT (chrF t-test, supplementary): B significantly BETTER than A.")
+    elif t["p_value"] < 0.05 and t["ci_high"] < 0:
+        print("VERDICT (chrF t-test, supplementary): B significantly WORSE than A.")
+    else:
+        print("VERDICT (chrF t-test, supplementary): not statistically distinguishable.")
 
 
 if __name__ == "__main__":

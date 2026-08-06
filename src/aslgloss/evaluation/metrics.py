@@ -212,6 +212,78 @@ def paired_bootstrap_bleu(hyps_a: list[str], hyps_b: list[str], references: list
             "p_value": min(p, 1.0), "n": n}
 
 
+def paired_ttest_chrf(hyps_a: list[str], hyps_b: list[str], references: list[str]) -> dict:
+    """Paired (dependent-samples) t-test on PER-SENTENCE chrF between two systems.
+
+    Deliberately NOT a t-test on BLEU. BLEU-4 is a corpus-level statistic (a ratio of aggregate
+    n-gram counts, not a mean of independent per-sentence scores), and per-SENTENCE BLEU on short
+    glosses is degenerate: most sentences score exactly 0 because they contain no 4-gram match at
+    all, so the paired differences are a spike at zero plus rare large values — nowhere near the
+    t-test's own normality assumption. (This project's decision log already flags the same root
+    cause for corpus BLEU-4 on ~8-token glosses: "the 4-gram term contributes on the order of 1%
+    of the geometric mean.") `paired_bootstrap_bleu` above is the metric-appropriate significance
+    test for corpus BLEU and should stay the primary citation for a BLEU claim.
+
+    chrF is different: a character n-gram F-score, continuous and well-defined for a single
+    sentence pair (no degenerate zero-inflation), which is exactly why this project already
+    reports it as the metric that "discriminates between conditions in exactly the regime where
+    exact-token BLEU-4 floors out" (see `corpus_chrf`'s docstring). That makes it the metric a
+    classical paired t-test is actually valid on here — this function exists for whoever
+    specifically needs a "t-test" by name, not because it supersedes the bootstrap result.
+
+    Returns per-system mean chrF, the mean paired delta (B - A), its t-based 95% CI, the
+    t-statistic, a two-sided p-value, Cohen's d for paired samples (mean delta / SD of deltas),
+    and n.
+    """
+    from scipy import stats
+
+    assert len(hyps_a) == len(hyps_b) == len(references), "paired design requires aligned lists"
+    n = len(references)
+    if n < 2:
+        return {"mean_chrf_a": 0.0, "mean_chrf_b": 0.0, "mean_delta": 0.0, "ci_low": 0.0,
+                "ci_high": 0.0, "t_stat": 0.0, "p_value": 1.0, "cohens_d": 0.0, "n": n}
+
+    scores_a = [sacrebleu.sentence_chrf(h, [r]).score / 100.0 for h, r in zip(hyps_a, references)]
+    scores_b = [sacrebleu.sentence_chrf(h, [r]).score / 100.0 for h, r in zip(hyps_b, references)]
+    diffs = [b - a for a, b in zip(scores_a, scores_b)]
+
+    mean_delta = statistics.mean(diffs)
+    sd_diff = statistics.stdev(diffs)
+    if sd_diff == 0:
+        # Every sentence has the identical delta -- scipy's t-test divides by zero variance and
+        # returns nan here, which would silently fail any p_value < 0.05 check. Two honest cases:
+        # mean_delta == 0 (truly identical systems) is "no evidence of a difference" -> p=1.0, the
+        # conventional value, not nan. mean_delta != 0 (every sentence moved by the same amount)
+        # is a perfectly separated, zero-spread comparison -- rare on real per-sentence data, but
+        # when it happens the correct t/Cohen's d is unbounded, not zero.
+        if mean_delta == 0:
+            t_stat, p_value, cohens_d = 0.0, 1.0, 0.0
+        else:
+            t_stat = float("inf") if mean_delta > 0 else float("-inf")
+            p_value = 0.0
+            cohens_d = t_stat
+        ci_low = ci_high = mean_delta
+    else:
+        t_stat, p_value = stats.ttest_rel(scores_b, scores_a)
+        t_stat, p_value = float(t_stat), float(p_value)
+        se = sd_diff / (n ** 0.5)
+        t_crit = stats.t.ppf(0.975, df=n - 1)
+        ci_low, ci_high = mean_delta - t_crit * se, mean_delta + t_crit * se
+        cohens_d = mean_delta / sd_diff
+
+    return {
+        "mean_chrf_a": statistics.mean(scores_a),
+        "mean_chrf_b": statistics.mean(scores_b),
+        "mean_delta": mean_delta,
+        "ci_low": ci_low,
+        "ci_high": ci_high,
+        "t_stat": t_stat,
+        "p_value": p_value,
+        "cohens_d": cohens_d,
+        "n": n,
+    }
+
+
 def nmm_scores(preds: list[dict], golds: list[dict]) -> dict:
     """Per-label and macro-averaged precision/recall/F1 for the non-manual markers.
 
