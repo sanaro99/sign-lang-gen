@@ -78,6 +78,11 @@ class ExperimentConfig:
     # built — gap G5) instead of approximating vocab from the example pool. None = old pool
     # behavior, unchanged for every existing config (esp. aslg_pc12, which has no Sign Bank).
     vocab_dictionary_path: str | None = None
+    # Hard version of `gloss_dictionary`: post-hoc rewrites each output token to its dictionary
+    # citation form when they share a lexical core, instead of only hinting it in the prompt.
+    # Requires `gloss_dictionary` to be set (the index is built from its `entries`). See
+    # src/aslgloss/baseline/citation_form.py for the mechanism, rationale, and known limitations.
+    snap_citation_form: bool = False
     gloss_prompt: str = "baseline_gloss.md"
     nmm_prompt: str = "baseline_nmm.md"
     llm: LLMConfig = field(default_factory=LLMConfig)

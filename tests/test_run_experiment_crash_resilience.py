@@ -39,7 +39,7 @@ class _CrashingGenerator:
         if self.n == 3:
             raise RuntimeError("simulated network timeout")
         return SimpleNamespace(gloss=f"GLOSS{self.n}", prompt_tokens=5, completion_tokens=2,
-                               latency_s=0.01, cost_usd=0.001, n_shots=1, oov=[], context_used=False)
+                               latency_s=0.01, cost_usd=0.001, n_shots=1, oov=[], context_used=False, snapped_tokens=0)
 
 
 def test_uncaught_exception_still_persists_predictions_and_manifest(tmp_path, monkeypatch):
@@ -96,7 +96,7 @@ class _WorkingGenerator:
     def generate(self, ex, prior_glosses=None):
         self.n += 1
         return SimpleNamespace(gloss=f"GLOSS{self.n}", prompt_tokens=5, completion_tokens=2,
-                               latency_s=0.01, cost_usd=0.5, n_shots=1, oov=[], context_used=False)
+                               latency_s=0.01, cost_usd=0.5, n_shots=1, oov=[], context_used=False, snapped_tokens=0)
 
 
 class _NMMContentFilterOnce:

@@ -19,6 +19,7 @@ from dataclasses import dataclass
 from ..config import PROMPTS, ROOT
 from ..data.loaders import Example
 from ..llm import LLMClient
+from .citation_form import snap_hypothesis
 from .vocab import oov_tokens
 
 _WORD = re.compile(r"[A-Za-z]+")
@@ -54,6 +55,7 @@ class GlossResult:
     n_shots: int
     oov: list[str]
     context_used: str | None = None
+    snapped_tokens: int = 0
 
 
 def format_shots(examples: list[Example]) -> str:
@@ -65,6 +67,7 @@ class GlossGenerator:
     def __init__(self, llm: LLMClient, static_shots: list[Example] | None = None,
                  retriever=None, context_builder=None, vocab: set[str] | None = None,
                  glossary: dict[str, list[str]] | None = None,
+                 citation_index: dict[str, str] | None = None,
                  prompt_file: str = "baseline_gloss.md",
                  shots_as_messages: bool = False, shot_batch_size: int = 200):
         """Assemble the generator. `retriever` and `context_builder` are the pluggable
@@ -72,7 +75,10 @@ class GlossGenerator:
         supplying a retriever enables Contribution 1 (RAG) and a context_builder enables
         Contribution 2 (paragraph context). `vocab`, when given, is used to flag OOV output.
         `glossary` (word -> permitted gloss tokens) injects per-sentence dictionary hints into
-        the prompt — our stand-in for the paper's "limited vocabulary" condition.
+        the prompt — our stand-in for the paper's "limited vocabulary" condition. `citation_index`
+        (lexical core -> preferred citation-form gloss token, from `citation_form.py`) is the
+        HARD version of that same idea: a post-hoc rewrite applied to the model's raw output
+        rather than a prompt hint it's free to ignore. See citation_form.py's module docstring.
 
         `shots_as_messages` switches to the paper's recovered "multi-prompting" structure
         (gap G4): examples are injected as repeated ASSISTANT messages, `shot_batch_size` pairs
@@ -85,6 +91,7 @@ class GlossGenerator:
         self.context_builder = context_builder  # contribution 2 — None => sentence-isolated
         self.vocab = vocab
         self.glossary = glossary
+        self.citation_index = citation_index
         self.shots_as_messages = shots_as_messages
         self.shot_batch_size = max(1, shot_batch_size)
         self.system = resolve_prompt(prompt_file).read_text()
@@ -152,6 +159,10 @@ class GlossGenerator:
         if not gloss:
             logger.warning("Empty gloss output for text=%r", example.text[:80])
 
+        snapped_tokens = 0
+        if gloss and self.citation_index:
+            gloss, snapped_tokens = snap_hypothesis(gloss, self.citation_index)
+
         return GlossResult(
             text=example.text,
             gloss=gloss,
@@ -162,4 +173,5 @@ class GlossGenerator:
             n_shots=len(shots),
             oov=oov_tokens(gloss, self.vocab) if self.vocab else [],
             context_used=context_block,
+            snapped_tokens=snapped_tokens,
         )
