@@ -5,7 +5,7 @@ arriving with **no prior context** can pick the work up without re-deriving anyt
 starting cold, read this file, then `docs/preregistration.md`, then `docs/decision_log.md`
 (newest entries first). Everything else is detail.
 
-**Last updated:** 2026-08-04 (post-pilot, model and budget settled).
+**Last updated:** 2026-08-07 (Phase 2 run complete; screening complete).
 
 ---
 
@@ -254,6 +254,21 @@ human-produced but high BLEU still is not proof of ASL quality, and "works on av
 failures for the community the tool is meant to serve.
 
 ---
+
+## 8b. Where the results stand (2026-08-07)
+
+Phase 2 (confirmatory, pre-registered) is complete and reported in `docs/run_report_phase2.md`.
+Screening (exploratory) is complete and reported in `docs/screening_report.md`.
+
+The screening changes what the next confirmatory run should be. Phase 2 used 8 static examples
+and no dictionary in the prompt. Raising examples to 200 moves BLEU-4 from 0.0320 to 0.0933
+(Holm p=0.026). The dictionary as we implement it lowers BLEU-4 and is not the mechanism the
+paper describes.
+
+**The binding constraint is the 20,000 TPM deployment quota.** At 200 examples it permits 3
+requests per minute, putting a full confirmatory run at roughly 74 hours. It also makes the
+paper's dictionary mechanism untestable, since a paper-sized dictionary alone is ~18,700 tokens.
+A quota increase request to 100K is the highest-value pending action and costs nothing.
 
 ## 9. Open items and blockers
 

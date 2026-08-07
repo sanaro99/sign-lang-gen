@@ -153,4 +153,8 @@ Requires a `.env` with `OPENAI_API_KEY` (copy `.env.example`), or point at an op
   §4 (measured / inferred / open) before citing any reproduction-gap number in a write-up.
 - `docs/preregistration.md` — hypotheses, primary metric, sample size, and statistical plan,
   fixed BEFORE the paid run. Anything analysed that is not in it is exploratory, and must say so.
+- `docs/run_report_phase2.md` — the confirmatory run: configuration, every metric defined, what
+  it supports and does not.
+- `docs/screening_report.md` — exploratory 2x2 on shot count and vocabulary dictionary, and why
+  our dictionary implementation differs from the paper's.
 - `ATTRIBUTION.md` — full citations, licenses, and dataset terms.
