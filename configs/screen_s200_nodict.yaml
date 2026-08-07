@@ -1,0 +1,18 @@
+# SCREENING (exploratory, not confirmatory). 2x2: shot count x dictionary-in-prompt.
+# Phase 2 ran with gloss_dictionary UNSET, so the paper's largest single lever
+# (Table 1: +0.033 at 1,474 examples; Table 5: +0.053 at 300) was never applied.
+# n=100 keeps the detectable effect at ~0.0122, well inside the effects being screened.
+# Retrieval and context are OFF so the two levers here are isolated.
+name: screen_s200_nodict
+dataset: asllrp
+data_dir: data/processed/asllrp_paper
+n_examples: 100
+static_shots: 200
+constrain_vocab: true
+vocab_dictionary_path: data/processed/asllrp_paper/gloss_dictionary_merged_translations.json
+
+gloss_prompt: asllrp_gloss.md
+nmm_prompt: baseline_nmm.md
+llm: {provider: azure_foundry, model: llama-3-3-70b-instruct, temperature: 0.0, seed: 7}
+retrieval: {enabled: false}
+context: {enabled: false}
