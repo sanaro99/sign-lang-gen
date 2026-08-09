@@ -1,0 +1,23 @@
+# CLEAN citation-form snap test: asllrp_baseline + snap_citation_form, nothing else changed.
+#
+# docs/screening_report.md found the per-sentence gloss_dictionary hint actively HURTS BLEU-4
+# (-0.0049 to -0.0232) -- the paper restricts vocabulary globally, this project's per-word
+# candidate menu instead invites literal word-by-word substitution over idiomatic signing. The
+# earlier asllrp_dict_translations vs asllrp_dict_snap comparison had that harmful hint active in
+# BOTH arms, confounding the snap-only effect (which is exactly why that comparison came out much
+# weaker than asllrp_context vs asllrp_context_snap -- the latter never had the hint to begin
+# with). This config isolates the snap the same clean way: asllrp_baseline carries no
+# gloss_dictionary, so snap_citation_form is the only variable against it.
+name: asllrp_baseline_snap
+dataset: asllrp
+data_dir: data/processed/asllrp
+n_examples: 220
+static_shots: 8
+constrain_vocab: true
+vocab_dictionary_path: data/processed/asllrp/gloss_dictionary_merged.json
+snap_citation_form: true
+gloss_prompt: asllrp_gloss.md
+nmm_prompt: baseline_nmm.md
+llm: {provider: open, model: gemma4:latest, temperature: 0.0, seed: 7}
+retrieval: {enabled: false}
+context: {enabled: false}
