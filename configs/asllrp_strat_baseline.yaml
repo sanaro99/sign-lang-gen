@@ -20,6 +20,16 @@
 #
 # constrain_vocab with no vocab_dictionary_path => vocabulary is derived from this split's own
 # example pool, which is the honest default for a split with no dictionary file built for it yet.
+#
+# KNOWN CONFOUND, deliberate: this config leaves `shots_as_messages` unset (flattened prompt)
+# while asllrp_strat_s200 and _multiprompt both set it true, so a baseline -> s200 contrast moves
+# TWO variables, shot count and prompt structure, and its delta is not attributable to shot count
+# alone. Kept this way because configs/asllrp_paper_baseline.yaml (the `raj` branch's 8-shot
+# comparator) has the same shape, so the cross-track comparison stays like-for-like; changing it
+# here would clean up our internal contrast at the cost of the external one. The decisive
+# comparison -- multiprompt against the copy floor on this split -- does not depend on this
+# config at all. If the 8 -> 200 slope itself becomes load-bearing, add a flattened 200-shot arm
+# rather than reinterpreting this one.
 name: asllrp_strat_baseline
 dataset: asllrp          # free-text label; keep "asllrp" so REAL_ASL_DATASETS enables the
                          # reachable-token metric. data_dir is what identifies the split.
