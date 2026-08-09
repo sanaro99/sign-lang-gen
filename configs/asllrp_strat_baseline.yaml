@@ -24,7 +24,7 @@
 # KNOWN CONFOUND, deliberate: this config leaves `shots_as_messages` unset (flattened prompt)
 # while asllrp_strat_s200 and _multiprompt both set it true, so a baseline -> s200 contrast moves
 # TWO variables, shot count and prompt structure, and its delta is not attributable to shot count
-# alone. Kept this way because configs/asllrp_paper_baseline.yaml (the `raj` branch's 8-shot
+# alone. Kept this way because configs/asllrp_paper_baseline.yaml (the teammate branch's 8-shot
 # comparator) has the same shape, so the cross-track comparison stays like-for-like; changing it
 # here would clean up our internal contrast at the cost of the external one. The decisive
 # comparison -- multiprompt against the copy floor on this split -- does not depend on this

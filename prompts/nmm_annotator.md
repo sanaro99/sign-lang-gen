@@ -6,7 +6,8 @@ Read this before changing anything here:
 `prompts/baseline_nmm.md` is the SYSTEM BEING EVALUATED. This file is a third annotator whose
 labels are compared against human ones. If the two files converge -- same wording, same examples,
 same model -- then scoring the classifier against labels this file produced measures nothing: the
-system would be graded against its own output. Raj's v0.2 fitted baseline_nmm.md's `conditional`
+system would be graded against its own output. The teammate branch's v0.2 fitted
+baseline_nmm.md's `conditional`
 definition to docs/nmm_annotation_rubric.md verbatim, which makes that collapse easy to reach by
 accident.
 

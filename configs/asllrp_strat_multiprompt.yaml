@@ -4,7 +4,7 @@
 # This cell has never been occupied. The paper's real configuration (all pool examples injected as
 # repeated assistant messages) was never run on the confirmatory Azure infrastructure -- one such
 # request exceeds the 20,000 TPM deployment quota (docs/run_report_phase2.md section 1.1). The
-# `raj` branch showed it runs locally for free in about 15 minutes: llama-server caches the shared
+# teammate branch showed it runs locally for free in about 15 minutes: llama-server caches the shared
 # example prefix, so only the first call pays the full prefill (89s cold, ~1.5-2.2s thereafter).
 # But that run used the paper split, whose near-duplicate leakage makes copying easy. Every
 # stratified-split run so far has used 8 shots, the bottom of the curve.
