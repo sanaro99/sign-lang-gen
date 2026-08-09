@@ -1,0 +1,31 @@
+# gpt-oss-120b arm of the stratified series. IDENTICAL to configs/asllrp_strat_multiprompt.yaml except the model.
+#
+# Runs in parallel with the local gemma4 arm because it executes on Azure -- no CPU contention --
+# and because gpt-oss-120b's 500K TPM quota fits the 27k-token multiprompt call that llama-3.3-70b's
+# 20K TPM never could (docs/screening_report.md sec 5.5, the reason the paper's own full-pool
+# configuration was never run on the confirmatory infrastructure).
+#
+# NOT COMPARABLE TO THE gemma4 ARM SENTENCE-BY-SENTENCE. Different model, and gpt-oss is a
+# reasoning model whose temperature is forced to 1.0 -- these runs are NOT deterministic despite
+# the seed, unlike every gemma4 run here. What IS comparable is the SHAPE: whether sign-F1 and
+# BLEU-4 move in opposite directions across shot count on a second, stronger model. That
+# replication is the point of this arm; absolute numbers are not.
+#
+# Two request-shape requirements, both found the hard way (src/aslgloss/llm/client.py):
+#   - reasoning_effort MUST be 'none' -- gpt-oss rejects gpt-5's "minimal" default with a 400.
+#   - max_tokens 2048, not the 512 default -- even at effort=none this backend does not fully
+#     suppress reasoning-channel tokens, and 512 was hit exactly on 21.5% of sentences, returning
+#     EMPTY completions that looked like model failure and were a token-budget bug.
+name: asllrp_strat_gptoss_multiprompt
+dataset: asllrp
+data_dir: data/processed/asllrp_strat
+n_examples: 643
+static_shots: 1249        # full stratified pool -> the paper's actual "all examples" baseline
+shots_as_messages: true   # paper's multi-prompting structure (repeated assistant messages)
+shot_batch_size: 200
+constrain_vocab: true
+gloss_prompt: asllrp_gloss.md
+nmm_prompt: baseline_nmm.md
+llm: {provider: azure_foundry, model: gpt-oss-120b, temperature: 0.0, seed: 7, reasoning_effort: none, max_tokens: 2048}
+retrieval: {enabled: false}
+context: {enabled: false}

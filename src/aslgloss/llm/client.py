@@ -29,6 +29,15 @@ PRICING = {
     "gpt-4o-2024-05-13": {"in": 5.00, "out": 15.00},
     "gpt-4o": {"in": 2.50, "out": 10.00},
     "gpt-4o-mini": {"in": 0.15, "out": 0.60},
+    # UNVERIFIED against an invoice — entered 2026-08-09 so `--max-cost-usd` has something to
+    # enforce at all. Without an entry, `cost_usd` is recorded as 0.00 for every call and the
+    # budget cap silently never fires, which is the worst possible failure mode for a paid run:
+    # the guard appears armed and is not. Deliberately set at 2x the rate believed to be list
+    # ($0.15/$0.60 per 1M) so the cap trips EARLY in real-money terms rather than late; a run that
+    # stops short is recoverable, one that overspends is not. RECONCILE against the actual Azure
+    # bill after the first run and correct these numbers — until then, treat every `cost_usd` this
+    # produces as an upper bound, not a measurement, and do not quote it in a write-up.
+    "gpt-oss-120b": {"in": 0.30, "out": 1.20},
 }
 
 
