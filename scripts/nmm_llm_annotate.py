@@ -37,6 +37,8 @@ import json
 import sys
 from pathlib import Path
 
+from openai import BadRequestError
+
 from aslgloss.config import NMM_LABELS, PROMPTS
 from aslgloss.llm import LLMClient
 
@@ -55,6 +57,14 @@ def _refuse_if_same_model(model: str, under_test: str | None) -> None:
             f"precision/recall would be an artefact, not a measurement. Pick a different "
             f"annotator model (`ollama list` for local options)."
         )
+
+
+def _write(out: Path, rows: list[dict]) -> None:
+    out.parent.mkdir(parents=True, exist_ok=True)
+    with out.open("w", newline="", encoding="utf-8") as f:
+        w = csv.DictWriter(f, fieldnames=SHEET_FIELDS)
+        w.writeheader()
+        w.writerows(rows)
 
 
 def _parse(raw: str) -> dict | None:
@@ -101,9 +111,24 @@ def main():
     llm = LLMClient(provider=args.provider, model=args.model, temperature=0.0, seed=7,
                     max_tokens=200, max_rpm=args.max_rpm)
 
-    filled, unparsed, uncertain = [], [], 0
+    filled, unparsed, blocked, uncertain = [], [], [], 0
     for i, row in enumerate(rows, 1):
-        resp = llm.complete(system, row["source"])
+        try:
+            resp = llm.complete(system, row["source"])
+        except BadRequestError as e:
+            # Azure's filter false-positives on ordinary ASLLRP narrative text (retrying the same
+            # input just reproduces the block). Losing the whole pass over one sentence throws
+            # away every completed annotation before it -- which is what happened the first time
+            # this ran, at ~150/400. Skip the item, leave the row blank, keep going; the count is
+            # reported, never silently folded into the negatives.
+            if "content_filter" in str(e):
+                blocked.append(row["id"])
+                print(f"  [{i}/{len(rows)}] SKIPPED (content-filter false positive): "
+                      f"{row['source'][:70]!r}", flush=True)
+                filled.append({"id": row["id"], "source": row["source"],
+                               **{label: "" for label in NMM_LABELS}})
+                continue
+            raise
         obj = _parse(resp.text)
         if obj is None:
             # Left BLANK, not guessed: a sheet cell that silently became 0 would enter the gold
@@ -115,25 +140,31 @@ def main():
             uncertain += bool(obj.get("uncertain"))
             filled.append({"id": row["id"], "source": row["source"],
                            **{label: int(bool(obj[label])) for label in NMM_LABELS}})
-        if i % 50 == 0:
+        if i % 25 == 0:
+            # Flush to disk as we go. The first run of this script died on a content-filter
+            # exception at ~150/400 and lost every completed annotation; billed calls should
+            # survive a crash.
+            _write(out, filled)
             print(f"  {i}/{len(rows)}", flush=True)
 
-    out.parent.mkdir(parents=True, exist_ok=True)
-    with out.open("w", newline="", encoding="utf-8") as f:
-        w = csv.DictWriter(f, fieldnames=SHEET_FIELDS)
-        w.writeheader()
-        w.writerows(filled)
+    _write(out, filled)
 
     pos = {label: sum(1 for r in filled if r[label] == 1) for label in NMM_LABELS}
     print(f"\n{out}  ({len(filled)} sentences, model={args.model})")
     print("  positives:", "  ".join(f"{k}={v}" for k, v in pos.items()))
     print(f"  model flagged uncertain: {uncertain}")
+    if blocked:
+        print(f"  CONTENT-FILTER BLOCKED (left blank): {len(blocked)} -> "
+              f"{', '.join(blocked[:10])}{' ...' if len(blocked) > 10 else ''}")
+        print("    These are provider false positives on corpus text, not model refusals. They "
+              "are blank, NOT negative — a filtered sentence folded in as all-zeros would be a "
+              "fabricated annotation.")
     if unparsed:
         print(f"  UNPARSEABLE (left blank, must be filled by hand): {len(unparsed)} -> "
               f"{', '.join(unparsed[:10])}{' ...' if len(unparsed) > 10 else ''}")
     print("\nThis is an ANNOTATOR sheet, not gold. Do not show it to human annotators before they "
           "fill theirs — anchoring destroys the independence kappa measures.")
-    return 1 if unparsed else 0
+    return 1 if (unparsed or blocked) else 0
 
 
 if __name__ == "__main__":
