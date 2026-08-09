@@ -55,7 +55,8 @@ def main():
         print("Anonymization ON (names -> pronouns) for embeddings; "
               "ensure index_path differs from the un-anonymized index.")
     print(f"Embedding {len(pool)} examples with {cfg.retrieval.embedding_model} ...")
-    build_index(pool, cfg.retrieval.embedding_model, cfg.retrieval.index_path)
+    build_index(pool, cfg.retrieval.embedding_model, cfg.retrieval.index_path,
+                anonymize=cfg.retrieval.anonymize)
     print(f"Index written to {cfg.retrieval.index_path}")
     print("KATE (Liu et al. 2022): the embedding model matters. Try at least one alternative "
           "(e.g. all-mpnet-base-v2) and record both in the results table.")

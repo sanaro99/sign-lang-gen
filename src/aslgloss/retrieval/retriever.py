@@ -14,7 +14,9 @@ class ExampleRetriever:
         from sentence_transformers import SentenceTransformer
 
         self.pool = pool
-        self.index = load_index(index_path)
+        # Fails loudly if this index was not built the way this retriever queries it.
+        self.index = load_index(index_path, expect_anonymize=anonymize,
+                                expect_model=model_name)
         self.encoder = SentenceTransformer(model_name)
         self.k = k
         self.order = order
