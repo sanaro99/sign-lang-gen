@@ -1,0 +1,46 @@
+# THE DECISIVE RUN: the paper's own full-pool multi-prompting, on a leak-free stratified split,
+# scored against a floor measured on that same split.
+#
+# This cell has never been occupied. The paper's real configuration (all pool examples injected as
+# repeated assistant messages) was never run on the confirmatory Azure infrastructure -- one such
+# request exceeds the 20,000 TPM deployment quota (docs/run_report_phase2.md section 1.1). The
+# `raj` branch showed it runs locally for free in about 15 minutes: llama-server caches the shared
+# example prefix, so only the first call pays the full prefill (89s cold, ~1.5-2.2s thereafter).
+# But that run used the paper split, whose near-duplicate leakage makes copying easy. Every
+# stratified-split run so far has used 8 shots, the bottom of the curve.
+#
+# It is worth running because it is decisive EITHER WAY, not because it is expected to win:
+#   - clears the floor  -> the project's first genuinely positive result, on its primary metric,
+#                          on an honest split, using the paper's own mechanism.
+#   - misses the floor  -> "the paper's own mechanism, at full scale, on a leak-free split, does
+#                          not beat 1-NN copying" -- a stronger claim than anything in the repo.
+# Removing the leakage lowers the floor (0.0980 -> 0.0368 BLEU-4; 0.5160 -> 0.3612 sign-F1) but may
+# lower generation too, since pool-test similarity is part of what makes more shots help. Do not
+# pre-commit to either outcome.
+#
+# 1,249 shots = this split's ENTIRE example pool, the same "all examples" condition the paper
+# describes (their ~1,474 is 80% of 1,843; ours is smaller because the stratified holdout is 30%
+# and the leakage guard drops 114 near-duplicates).
+#
+# OLLAMA: start the server with a large context window FIRST --
+# `OLLAMA_CONTEXT_LENGTH=131072 ollama serve` -- the default (~2048) silently truncates the prompt
+# with no error. Run --dry-run first and check the reported per-call prompt tokens (expect ~27k)
+# before committing to the full 643 sentences.
+#
+# See asllrp_strat_baseline.yaml for why no gloss_dictionary is set. Note this differs from
+# configs/asllrp_baseline_multiprompt.yaml, which carries the hint in both of its arms -- constant
+# across that comparison, so its shot contrast holds, but the screening measured the hint's harm
+# GROWING with shot count, so that comparison likely understates the effect.
+name: asllrp_strat_multiprompt
+dataset: asllrp
+data_dir: data/processed/asllrp_strat
+n_examples: 643
+static_shots: 1249        # full stratified pool -> the paper's actual "all examples" baseline
+shots_as_messages: true   # paper's multi-prompting structure (repeated assistant messages)
+shot_batch_size: 200
+constrain_vocab: true
+gloss_prompt: asllrp_gloss.md
+nmm_prompt: baseline_nmm.md
+llm: {provider: open, model: gemma4:latest, temperature: 0.0, seed: 7, num_ctx: 131072}
+retrieval: {enabled: false}
+context: {enabled: false}

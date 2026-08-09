@@ -70,7 +70,8 @@ def _nmm_row(preds: list[dict], gold: dict[str, dict]) -> tuple[dict, dict]:
 
 
 def _significance_cols(rows: list[dict], run_preds: dict[int, list[dict]]) -> None:
-    """Attach paired-bootstrap delta / CI / p-value vs. the baseline of the SAME (dataset, model).
+    """Attach paired-bootstrap delta / CI / p-value vs. the baseline of the SAME
+    (dataset, model, data_dir).
 
     Grouping on dataset alone would silently compare arms across models: once the ASLLRP
     conditions existed on both gemma4 and Azure gpt-5-mini, every Azure arm was being scored
@@ -78,24 +79,43 @@ def _significance_cols(rows: list[dict], run_preds: dict[int, list[dict]]) -> No
     Each (dataset, model) is its own comparison family -- which is also what
     docs/decision_log.md 2026-07-25 pre-registers.
 
+    `data_dir` joined that key on 2026-08-09. `dataset` is a free-text config label and does NOT
+    identify the test set: every ASLLRP config carries `dataset: asllrp` whichever split it points
+    at, so `asllrp_paper_baseline` (368 paper-split sentences) and `asllrp_baseline` (220
+    document-split sentences) landed in one family and got a `delta_vs_baseline` computed across
+    two different test sets. `data_dir` is the ground truth for which split a run used, and keying
+    on it makes that class of comparison structurally impossible rather than a naming convention
+    anyone has to remember. The label stays free-text on purpose -- `REAL_ASL_DATASETS` keys off
+    it to enable the reachable-token metric, so a split-specific `dataset` value would silently
+    disable that instead.
+
     Pairing is by source sentence (intersection), so runs on partially different slices are
     compared only on shared items; `sig_n` records how many. Baseline rows get blank cells.
 
-    Baseline selection prefers an EXACT `"<dataset>_baseline"` condition name; falls back to the
-    first condition whose name merely CONTAINS "baseline" (the old behavior) only if no exact
-    match exists. This matters once a dataset has more than one baseline-shaped condition — e.g.
-    ncslgr's plain 8-shot `ncslgr_baseline` vs. the faithful-structure `ncslgr_baseline_multiprompt`
-    (gap G4) — where the two answer different questions and must not be picked ambiguously by
-    directory-listing order.
+    Baseline selection prefers an EXACT `"<dataset>_baseline"` condition name. Falling back to a
+    name that merely CONTAINS "baseline" is safe within a single split but still ambiguous when a
+    split holds more than one baseline-shaped condition -- e.g. the paper split's plain 8-shot
+    `asllrp_paper_baseline` vs. the full-pool `asllrp_baseline_multiprompt`, which answer
+    different questions. Where the fallback is ambiguous this leaves the cells blank rather than
+    picking by directory-listing order: a silently-arbitrary baseline produces a number that looks
+    real. Use `scripts/compare_conditions.py` to name both sides of such a comparison explicitly.
     """
-    by_dataset: dict[tuple[str, str], list[int]] = {}
+    by_dataset: dict[tuple[str, str, str], list[int]] = {}
     for i, row in enumerate(rows):
-        by_dataset.setdefault((row["dataset"], row.get("model", "")), []).append(i)
+        key = (row["dataset"], row.get("model", ""), row.get("data_dir", ""))
+        by_dataset.setdefault(key, []).append(i)
 
-    for (dataset, _model), idxs in by_dataset.items():
+    for (dataset, _model, _data_dir), idxs in by_dataset.items():
         base_i = next((i for i in idxs if rows[i]["condition"] == f"{dataset}_baseline"), None)
         if base_i is None:
-            base_i = next((i for i in idxs if "baseline" in rows[i]["condition"]), None)
+            loose = [i for i in idxs if "baseline" in rows[i]["condition"]]
+            if len(loose) > 1:
+                names = ", ".join(sorted(rows[i]["condition"] for i in loose))
+                print(f"  ! {dataset}: no exact '{dataset}_baseline' and {len(loose)} "
+                      f"baseline-shaped conditions ({names}) -- leaving delta_vs_baseline blank. "
+                      f"Use scripts/compare_conditions.py to name both sides explicitly.")
+                continue
+            base_i = loose[0] if loose else None
         if base_i is None:
             continue
         base = {" ".join(p["source"].split()): p for p in run_preds[base_i]}
@@ -171,6 +191,11 @@ def main():
             # summary as a bare number next to the ASLG-PC12 baseline. BLEU across datasets/conventions
             # is NOT comparable — see docs/datasets.md.
             "dataset": dataset,
+            # The actual split this run scored on. `dataset` is a free-text label shared across
+            # splits (every ASLLRP config says "asllrp"), so this is the only column that tells a
+            # reader of summary.csv which test set a row's numbers came from -- and it is what
+            # `_significance_cols` keys the comparison family on.
+            "data_dir": manifest["config"].get("data_dir", ""),
             "n": len(preds),
             "bleu4": round(bc["bleu4"], 4),
             "p1": round(bc["p1"], 1),

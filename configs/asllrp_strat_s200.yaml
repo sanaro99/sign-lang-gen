@@ -1,0 +1,32 @@
+# MIDPOINT of the stratified-split shot-count series: 200 static shots, no dictionary hint.
+#
+# Exists so this split can be placed on the same curve the other two tracks measured, rather than
+# only at its endpoints. docs/screening_report.md ran exactly this cell (200 shots, no dict) on
+# the paper split and got the largest effect measured anywhere in this project: 8 -> 200 shots is
+# +0.0613 BLEU-4, Holm p=0.026, three seeds, Llama-3.3-70B/Azure. Whether that slope survives a
+# leak-free split is the open question; this is the directly comparable cell.
+#
+# Reference points on the paper split (screening report section 3.2, first 100 sentences), with
+# the 1-NN copy floor measured on that same slice:
+#     copy floor    BLEU-4 0.0980   sign-F1 0.5160
+#     8 shots       BLEU-4 0.0320   sign-F1 0.5940
+#     200 shots     BLEU-4 0.0933   sign-F1 0.6573
+# Note the two metrics disagree about whether anything beats the floor: under BLEU-4 nothing does,
+# under sign-selection F1 (this project's primary) everything does, and the shot effect nearly
+# doubles the margin. The copy floor on THIS split is far lower (0.0368 / 0.3612) because the
+# paper split's near-duplicate leakage inflates what copying can achieve.
+#
+# See asllrp_strat_baseline.yaml for why no gloss_dictionary is set.
+name: asllrp_strat_s200
+dataset: asllrp
+data_dir: data/processed/asllrp_strat
+n_examples: 643
+static_shots: 200
+shots_as_messages: true   # paper's multi-prompting structure (repeated assistant messages)
+shot_batch_size: 200
+constrain_vocab: true
+gloss_prompt: asllrp_gloss.md
+nmm_prompt: baseline_nmm.md
+llm: {provider: open, model: gemma4:latest, temperature: 0.0, seed: 7, num_ctx: 131072}
+retrieval: {enabled: false}
+context: {enabled: false}
