@@ -10,6 +10,8 @@ Two failure modes this guards, both of which would silently manufacture a conclu
    cases is unmeasurable because those cases were never eligible for annotation. The random
    stratum is what prevents this, so its existence is a tested invariant, not a convention.
 """
+import pytest
+
 from aslgloss.config import NMM_LABELS
 from aslgloss.evaluation.nmm_sampling import (
     CUES, RANDOM_STRATUM, cue_labels, stratify_sample,
@@ -55,6 +57,19 @@ def test_cues_are_deliberately_over_inclusive_on_rubric_negatives():
             f"{label} cue does not reach {text!r}. It is a rubric NEGATIVE, so a human must "
             f"still see it -- otherwise the gold contains only easy negatives for this label."
         )
+
+
+@pytest.mark.parametrize("text", [
+    "The car didn't break down.",    # straight apostrophe
+    "The car didn`t break down.",    # BACKTICK -- what ASLLRP transcripts actually use
+    "The car didn’t break down.",   # curly
+    "The car didn´t break down.",   # acute accent
+])
+def test_negation_cue_handles_every_apostrophe_the_corpus_uses(text):
+    """Regression: the cue required a straight quote, but ASLLRP writes "didn`t" with a backtick
+    (27 pool / 9 test sentences). Six test sentences were missed outright. Caught only because
+    two of them turned up as negation positives in the random stratum."""
+    assert "negation" in cue_labels(text), f"negation cue missed {text!r}"
 
 
 def test_plain_declaratives_match_no_cue():

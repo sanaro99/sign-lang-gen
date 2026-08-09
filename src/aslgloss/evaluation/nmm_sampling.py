@@ -58,9 +58,14 @@ CUES: dict[str, re.Pattern] = {
         r"\b(?:if|unless|provided|suppose|supposing|when|whenever|as\s+long\s+as|"
         r"in\s+case|had\s+i|were\s+i|should\s+you)\b", re.I),
     # Includes the rubric's explicit 0-cases (without, affixal un-/im-, "against") on purpose.
+    # The apostrophe is a CHARACTER CLASS, not a literal "'": the ASLLRP transcripts use a
+    # BACKTICK for it ("didn`t", "can`t", "doesn`t") in 27 pool and 9 test sentences. A bare `n't`
+    # missed six test sentences outright -- found because two of them surfaced as negation
+    # positives in the random stratum, which is exactly the failure that stratum exists to catch.
     "negation": re.compile(
         r"\b(?:not|never|no|none|nothing|nobody|neither|nor|without|against|refuse[ds]?|"
-        r"den(?:y|ies|ied)|lacks?|fail(?:s|ed)?\s+to)\b|n't|\b(?:un|im|in|dis)[a-z]{4,}\b", re.I),
+        r"den(?:y|ies|ied)|lacks?|fail(?:s|ed)?\s+to)\b|n[`'’´]t\b|"
+        r"\b(?:un|im|in|dis)[a-z]{4,}\b", re.I),
 }
 
 RANDOM_STRATUM = "random"
