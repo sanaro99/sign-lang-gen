@@ -1,0 +1,26 @@
+# 8-shot comparator for asllrp_baseline_multiprompt.yaml, identical in every other respect
+# (same paper split, same model, same dictionary) so static_shots/shots_as_messages is the single
+# variable between them. docs/run_report_phase2.md's own paper_baseline (0.0320 BLEU-4) used a
+# different model (Llama-3.3-70B on Azure) and a different dictionary, so it is not a clean
+# same-model comparator for isolating the shot-count effect -- this config is.
+name: asllrp_paper_baseline
+dataset: asllrp
+data_dir: data/processed/asllrp_paper
+n_examples: 368
+static_shots: 8
+constrain_vocab: true
+gloss_dictionary: data/processed/asllrp_paper/gloss_dictionary_merged_translations.json
+gloss_prompt: asllrp_gloss.md
+nmm_prompt: baseline_nmm.md
+
+llm:
+  provider: open
+  model: gemma4:latest
+  temperature: 0.0
+  seed: 7
+
+retrieval:
+  enabled: false
+
+context:
+  enabled: false
