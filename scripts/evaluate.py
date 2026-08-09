@@ -39,6 +39,7 @@ from aslgloss.evaluation import (
     bleu_components, corpus_chrf, exact_match, load_gold, nmm_scores,
     normalize_real_asl, paired_bootstrap_bleu, rouge_l,
 )
+from aslgloss.evaluation.sign_selection import copy_floor, sign_selection_f1
 
 # Datasets whose references use real ASLLRP-family notation (vs. ASLG-PC12 pseudo-gloss).
 REAL_ASL_DATASETS = {"ncslgr", "asllrp"}
@@ -67,6 +68,52 @@ def _nmm_row(preds: list[dict], gold: dict[str, dict]) -> tuple[dict, dict]:
         "nmm_f1": round(scores["macro"]["f1"], 4),
     }
     return cols, scores
+
+
+def _floor_cols(rows: list[dict], skip: bool = False) -> None:
+    """Attach the 1-NN copy floor for each row's OWN split, plus the margin above it.
+
+    A gloss score alone is uninterpretable here. The same system scores very differently depending
+    on how the split was built -- measured copy floors on this project's splits run 0.5117
+    (paper's random 80/20, inflated by near-duplicate leakage) down to 0.3240 (document holdout).
+    Several configurations in this project's history looked publishable and sat BELOW the floor
+    for their split; nobody noticed because no floor was reported next to them. So the floor is a
+    column, computed from each row's own `data_dir`, not a thing someone remembers to check.
+
+    Cached per split: the floor depends only on the split, not the condition, so N conditions on
+    one split embed the pool once. `--no-floor` skips it (embedding needs the sentence-transformers
+    model, which a metrics-only rerun may not want to load).
+    """
+    if skip:
+        return
+    cache: dict[str, dict | None] = {}
+    for row in rows:
+        data_dir = row.get("data_dir", "")
+        if data_dir not in cache:
+            cache[data_dir] = _compute_floor(data_dir)
+        floor = cache[data_dir]
+        if floor is None:
+            continue
+        row["copy_floor_sign_f1"] = round(floor["sign_f1"], 4)
+        # The number a reader should actually look at: everything above zero is what the system
+        # adds over retrieving the nearest training sentence and copying its gloss verbatim.
+        row["sign_f1_above_floor"] = round(row["sign_f1"] - floor["sign_f1"], 4)
+
+
+def _compute_floor(data_dir: str) -> dict | None:
+    d = Path(data_dir)
+    test_p, pool_p = d / "test.jsonl", d / "example_pool.jsonl"
+    if not (test_p.exists() and pool_p.exists()):
+        print(f"  ! no copy floor for {data_dir or '<unset>'}: split files not found. Conditions "
+              f"on it get a bare score with nothing to read it against.")
+        return None
+    test = [json.loads(x) for x in test_p.read_text(encoding="utf-8").splitlines() if x.strip()]
+    pool = [json.loads(x) for x in pool_p.read_text(encoding="utf-8").splitlines() if x.strip()]
+    floor = copy_floor([r["text"] for r in test], [r["gloss"] for r in test],
+                       [r["text"] for r in pool], [r["gloss"] for r in pool])
+    print(f"  copy floor for {data_dir}: sign-F1 {floor['sign_f1']:.4f} "
+          f"(n={floor['n']}, pool={len(pool)})")
+    return floor
 
 
 def _significance_cols(rows: list[dict], run_preds: dict[int, list[dict]]) -> None:
@@ -146,6 +193,10 @@ def main():
     ap.add_argument("--no-merge", action="store_true",
                     help="overwrite --out entirely instead of merging with its existing rows "
                          "(default merges: see MERGE SAFETY in the module docstring)")
+    ap.add_argument("--no-floor", action="store_true",
+                    help="skip the 1-NN copy floor columns (they need the sentence-transformers "
+                         "embedding model). Every gloss score is uninterpretable without a floor "
+                         "for its own split -- use only for a quick metrics-only rerun.")
     args = ap.parse_args()
 
     gold = load_gold(args.nmm_gold) if Path(args.nmm_gold).exists() else None
@@ -160,7 +211,17 @@ def main():
     # latest run per condition name; older ones stay on disk for audit but don't reach the table.
     latest_by_condition: dict[str, Path] = {}
     for run in sorted(Path(args.results_dir).glob("*/manifest.json")):
-        name = json.loads(run.read_text())["config"]["name"]
+        try:
+            name = json.loads(run.read_text())["config"]["name"]
+        except (KeyError, json.JSONDecodeError) as e:
+            # Not every manifest.json under results/ came from run_experiment.py -- the PoC
+            # comparison script writes its LLM config under the same key, with no `name`. One such
+            # directory used to abort the whole aggregation with a bare KeyError, so `make eval`
+            # simply stopped working for anyone who had run that script, with nothing pointing at
+            # the cause. Skip it loudly instead: a foreign manifest is not an emergency, but a
+            # silently missing condition would be.
+            print(f"  ! skipping {run.parent.name}: not a run_experiment manifest ({type(e).__name__})")
+            continue
         if name in latest_by_condition:
             print(f"  superseded: {latest_by_condition[name].parent.name} -> "
                   f"{run.parent.name} (same condition {name!r}, keeping the later run)")
@@ -184,6 +245,7 @@ def main():
         refs = [p["reference"] for p in preds]
         dataset = manifest["config"].get("dataset", "aslg_pc12")
         bc = bleu_components(hyps, refs)
+        sf1 = sign_selection_f1(hyps, refs)
 
         row = {
             "condition": manifest["config"]["name"],
@@ -197,6 +259,15 @@ def main():
             # `_significance_cols` keys the comparison family on.
             "data_dir": manifest["config"].get("data_dir", ""),
             "n": len(preds),
+            # PRIMARY metric first, deliberately: BLEU-4's 4-gram term is worth ~1% of the score
+            # on 9.6-token glosses, and it is a corpus-level ratio so no paired t-test is valid on
+            # it. sign_f1 is a per-sentence average of multiset lexical-core overlap. Read it
+            # against `copy_floor_sign_f1` below -- alone it is uninterpretable, because the
+            # achievable score depends heavily on how the split was built (measured copy floors
+            # range 0.32-0.51 across this project's splits). See evaluation/sign_selection.py.
+            "sign_f1": round(sf1["f1"], 4),
+            "sign_precision": round(sf1["precision"], 4),
+            "sign_recall": round(sf1["recall"], 4),
             "bleu4": round(bc["bleu4"], 4),
             "p1": round(bc["p1"], 1),
             "brevity": round(bc["brevity_penalty"], 3),
@@ -232,6 +303,7 @@ def main():
         run_preds[len(rows)] = preds
         rows.append(row)
 
+    _floor_cols(rows, skip=args.no_floor)
     _significance_cols(rows, run_preds)
 
     df = pd.DataFrame(rows)
