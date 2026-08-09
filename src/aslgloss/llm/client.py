@@ -38,6 +38,10 @@ PRICING = {
     # bill after the first run and correct these numbers — until then, treat every `cost_usd` this
     # produces as an upper bound, not a measurement, and do not quote it in a write-up.
     "gpt-oss-120b": {"in": 0.30, "out": 1.20},
+    # Same UNVERIFIED status and same 2x-conservative intent as the entry above (2026-08-09):
+    # present so --max-cost-usd has something to enforce, deliberately high so the cap trips early
+    # in real-money terms. Reconcile against the invoice before any cost figure is quoted.
+    "gpt-5.4-mini": {"in": 0.50, "out": 4.00},
 }
 
 
