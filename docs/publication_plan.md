@@ -211,14 +211,17 @@ sample of the 643-sentence test set) and an LLM third-annotator pass is running 
 **What is still missing is two actual humans filling in `a1`/`a2` independently and a computed κ.**
 That is not something code can do. See `docs/confirmatory_preregistration.md` §4.
 
-**One coherent headline configuration — now specified, not yet fully run.**
+**One coherent headline configuration — done. All 5 conditions complete.**
 `docs/confirmatory_preregistration.md` names the exact conditions, model (gemma4:latest, one model
-only), metrics, and statistical plan for the run whose numbers go in the paper. `data/processed/asllrp_strat`
-(the stratified split itself) has been built and verified to match the documented 643/1,249 split.
-Two of five conditions (`asllrp_strat_baseline`, `asllrp_strat_multiprompt`, `asllrp_strat_context`)
-are runnable now; the two retrieval-dependent conditions are blocked by a local `faiss`/`torch`
-environment conflict (§2.1 of the pre-registration) — needs a decision on how to resolve it before
-those two can run.
+only), metrics, and statistical plan; `data/processed/asllrp_strat` was built and verified against
+the documented 643/1,249 split. The `faiss`/`torch` blocker (§2.1 of the pre-registration) is
+**resolved**: pinning `faiss-cpu==1.9.0.post1` (was `1.15.0` via `>=1.8`) clears the segfault,
+verified through the real `ExampleRetriever` path before being trusted. All 5 conditions ran;
+results are in `paper/main.tex` Tables `tab:main`/`tab:sig` and `docs/decision_log.md`
+(2026-08-10 entries). Headline finding: retrieval at $k{=}50$ (anonymized, the paper's own
+best-reported config) is the best condition in the project on sign-selection F1, beating even the
+full-pool baseline, at ~1/10th the token cost — this reconciles every earlier "RAG doesn't help"
+result, which was measured at $k{=}8$, not $k{=}50$.
 
 **A written, frozen pre-registration — done.** `docs/confirmatory_preregistration.md`, written
 2026-08-10, before any of its named conditions have been run to completion under it.

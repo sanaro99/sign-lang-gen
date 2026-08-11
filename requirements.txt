@@ -11,7 +11,13 @@ defusedxml>=0.7   # hardened XML parsing for NCSLGR/ASLLRP ELAN + DAI exports
 
 # retrieval
 sentence-transformers>=3.0
-faiss-cpu>=1.8
+# Pinned exactly, not >=: faiss-cpu 1.15.0 + torch (pulled in by sentence-transformers) segfault
+# unconditionally the moment both are loaded in one process on macOS arm64 / Python 3.13.13,
+# regardless of import order or KMP_DUPLICATE_LIB_OK (docs/raj_branch_report.md section 6,
+# reproduced 3x). 1.9.0.post1 does not have this conflict on this platform -- verified by loading
+# both libraries and running a real FAISS search in one process before adopting it. If bumping
+# this pin, re-run that check before trusting it, not after.
+faiss-cpu==1.9.0.post1
 
 # evaluation
 sacrebleu>=2.4

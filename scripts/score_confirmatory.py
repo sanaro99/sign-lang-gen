@@ -15,6 +15,8 @@ RUNS = {
     "baseline": "results/asllrp_strat_baseline_20260810T210813Z",
     "multiprompt": "results/asllrp_strat_multiprompt_20260811T011508Z",
     "context": "results/asllrp_strat_context_20260811T014447Z",
+    "rag": "results/asllrp_strat_rag_20260811T035247Z",
+    "context_rag": "results/asllrp_strat_context_rag_20260811T053034Z",
 }
 
 
@@ -108,12 +110,36 @@ for name, r in results.items():
     print(f"  {name}: {r['bleu_none']:.4f} vs floor {floor_bleu_none:.4f} -> {r['bleu_none'] - floor_bleu_none:+.4f}")
 
 print()
-print("=== paired significance: baseline vs multiprompt vs context ===")
-pairs = [("baseline", "multiprompt"), ("baseline", "context")]
+print("=== paired significance: baseline vs each condition (full pre-registered family) ===")
+pairs = [("baseline", "multiprompt"), ("baseline", "context"), ("baseline", "rag"), ("baseline", "context_rag")]
+sign_ps = []
+bleu_ps = []
+rows_out = []
 for a, b in pairs:
     ra, rb = results[a], results[b]
     bb = paired_bootstrap_bleu(ra["hyps"], rb["hyps"], ra["refs"])
     tt = paired_ttest_signf1(ra["hyps"], rb["hyps"], ra["refs"])
+    rows_out.append((a, b, bb, tt))
+    bleu_ps.append(bb["p_value"])
+    sign_ps.append(tt["p_value"])
+
+
+def holm(pvals):
+    order = sorted(range(len(pvals)), key=lambda i: pvals[i])
+    m = len(pvals)
+    adj = [0.0] * m
+    running_max = 0.0
+    for rank, i in enumerate(order):
+        val = min((m - rank) * pvals[i], 1.0)
+        running_max = max(running_max, val)
+        adj[i] = running_max
+    return adj
+
+
+bleu_holm = holm(bleu_ps)
+sign_holm = holm(sign_ps)
+
+for (a, b, bb, tt), bh, sh in zip(rows_out, bleu_holm, sign_holm):
     print(f"  {a} -> {b}:")
-    print(f"    BLEU-4(none) paired bootstrap: delta={bb['delta']:+.4f}  CI=[{bb['ci_low']:+.4f},{bb['ci_high']:+.4f}]  p={bb['p_value']:.4f}")
-    print(f"    sign-F1 paired t-test:         delta={tt['delta']:+.4f}  CI=[{tt['ci_low']:+.4f},{tt['ci_high']:+.4f}]  t={tt['t']:+.3f}  p={tt['p_value']:.4f}")
+    print(f"    BLEU-4(none) paired bootstrap: delta={bb['delta']:+.4f}  CI=[{bb['ci_low']:+.4f},{bb['ci_high']:+.4f}]  p={bb['p_value']:.4f}  Holm-p={bh:.4f}")
+    print(f"    sign-F1 paired t-test:         delta={tt['delta']:+.4f}  CI=[{tt['ci_low']:+.4f},{tt['ci_high']:+.4f}]  t={tt['t']:+.3f}  p={tt['p_value']:.4f}  Holm-p={sh:.4f}")
