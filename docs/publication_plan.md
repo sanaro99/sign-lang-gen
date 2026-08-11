@@ -187,49 +187,54 @@ path to a first publication. This is a decision for the meeting, not something t
 
 ## 4. Gaps before this is submittable
 
-**Human / Deaf-community evaluation — currently zero, and flagged as a known gap in the existing
-draft's own Limitations section.** No user study, no Deaf-signer review of gloss conventions or
-output quality. This is the single largest credibility gap for any accessibility-adjacent venue
-and for the paper's own stated ethical commitments. Needs a plan and, realistically, more time than
-is available before a near-term deadline — worth discussing explicitly whether this ships in v1 or
-is scoped as declared future work with a strong limitations statement (the current draft already
-models how to do the latter honestly).
+**Decided 2026-08-10, at the advisor-meeting-prep session:**
 
-**Confirm the NMM annotation is actually done** (Section 1.3, "fixed, not yet a result") before
-any NMM number for the stratified split appears in the paper.
+- **Human / Deaf-community evaluation: descoped, not deferred.** A real Deaf annotator is unlikely
+  to be available for this submission. `paper/main.tex`'s Limitations section now states this
+  plainly (not as "future work we consider necessary," which implied a commitment we can't back)
+  and every quality claim in the paper is scoped to "agreement with ASLLRP's written gloss
+  annotations," not to Deaf-community-validated quality. This is no longer an open gap to resolve
+  before the meeting; it is a closed decision to defend at the meeting if asked.
+- **ISL: cut from this submission entirely**, not scoped as exploratory. Removed from the title,
+  abstract, contributions list, Related Work, and the standalone ISL section in `paper/main.tex`.
+  No trace of it should remain in the draft; if `grep -i isl paper/main.tex` returns anything, that
+  is a bug in this edit, not an intentional partial inclusion.
+- **Licensing/reproducibility release check: not a near-term concern**, per direct instruction.
+  Not tracked as a blocker here. Revisit only if a camera-ready release is actually imminent.
 
-**One coherent headline configuration.** Results currently exist across several model/split
-combinations (Llama-3.3-70B/Azure phase-2 confirmatory; gemma4/gpt-oss local screening and
-stratified runs). The paper needs one pre-registered, confirmatory run on the final protocol
-(stratified split, correct metrics, floors reported) that gets treated as *the* result, with
-everything else clearly labeled as screening/diagnostic that led to it — mirroring the discipline
-already used in `docs/screening_report.md` and the stratified-split decision log, just consolidated
-into one place for the paper itself.
+**Still open:**
 
-**A written, frozen pre-registration for whatever that final run is**, before it runs. The
-project's prior pre-registration was deliberately withdrawn (2026-08-05, `main`) because it was
-built on the leaky split and the wrong primary metric; a replacement has not yet been written for
-the corrected protocol. A journal/conference reviewer will ask whether the confirmatory numbers
-were selected post hoc from the extensive screening already done — a frozen pre-registration is the
-direct answer to that question, and this project already has the discipline and tooling
-(Holm correction, SESOI, TOST) to do it properly.
+**Confirm the NMM annotation is actually done** (Section 1.3, "fixed, not yet a result"). As of
+2026-08-10: blank annotation sheets now exist for the stratified split
+(`data/annotations/stratified/nmm_sheet_a1.csv`, `nmm_sheet_a2.csv`, 400 sentences, label-stratified
+sample of the 643-sentence test set) and an LLM third-annotator pass is running for triangulation.
+**What is still missing is two actual humans filling in `a1`/`a2` independently and a computed κ.**
+That is not something code can do. See `docs/confirmatory_preregistration.md` §4.
 
-**The ISL section is still a plan, not a result.** The draft explicitly and correctly declines to
-score unvalidated ISL output. Decide whether it stays as an honestly-scoped architectural-transfer
-exploration (as currently drafted) or is cut for this submission and released separately later.
+**One coherent headline configuration — now specified, not yet fully run.**
+`docs/confirmatory_preregistration.md` names the exact conditions, model (gemma4:latest, one model
+only), metrics, and statistical plan for the run whose numbers go in the paper. `data/processed/asllrp_strat`
+(the stratified split itself) has been built and verified to match the documented 643/1,249 split.
+Two of five conditions (`asllrp_strat_baseline`, `asllrp_strat_multiprompt`, `asllrp_strat_context`)
+are runnable now; the two retrieval-dependent conditions are blocked by a local `faiss`/`torch`
+environment conflict (§2.1 of the pre-registration) — needs a decision on how to resolve it before
+those two can run.
 
-**Related work needs updating for the new framing.** Split-leakage-in-MT-evaluation and
-LLM-evaluation-pitfalls literature is not yet represented; the current related-work section is
-scoped to sign-language-generation method papers only.
+**A written, frozen pre-registration — done.** `docs/confirmatory_preregistration.md`, written
+2026-08-10, before any of its named conditions have been run to completion under it.
 
-**Results section: entirely unwritten.** Every table in `paper/main.tex` §Results is a `\tbd{}`
-placeholder. This is the largest remaining writing task, and it cannot start until the
-"one coherent headline configuration" question above is resolved — writing results tables against
-a moving target wastes the writing effort twice.
+**Related work needs updating for the new framing.** `paper/main.tex` now states the split-leakage
+and single-signer-split findings with real numbers in the Datasets and Introduction sections, but
+does **not** yet cite the general split-leakage-in-MT-evaluation / LLM-evaluation-pitfalls
+literature that would normally back a Related Work subsection on this — no such citations were
+added, since fabricating bibliography entries is worse than leaving the gap visible. **This needs
+real literature search by a person**, not a citation invented to fill the slot.
 
-**Reproducibility/licensing check before any camera-ready release.** ASLLRP is research/education
-use only with no redistribution; confirm the release package (code, prompts, provenance manifests)
-never includes ASLLRP sentence content itself, only derived scores and configuration.
+**Results section: still `\tbd{}`, now with the right shape.** The results tables in
+`paper/main.tex` were restructured to match the corrected metric set (sign-selection F1 primary,
+BLEU-4 under two tokenizations, chrF, order score, copy-baseline floor row, the full-pool condition
+added alongside the 8-shot one) but carry no numbers yet — those come from the confirmatory run
+once §2.1's blocker is resolved.
 
 ---
 
@@ -238,17 +243,22 @@ never includes ASLLRP sentence content itself, only derived scores and configura
 1. Confirm NMM annotation status on the stratified sample (blocking any NMM claim).
 2. Decide the venue framing (Section 3) — determines page budget, related-work depth, and whether
    a shorter methodology-focused paper is split off from the full system paper.
-3. Write and freeze a pre-registration for one final confirmatory run on the stratified split,
-   including which conditions, which model(s), the primary metric(s) and their floors, and the
-   statistical family being corrected for.
-4. Run that confirmatory run; write the Results section against it.
-5. Rewrite the Introduction/Related Work/Method framing to match Section 2 above rather than the
-   original 2×2-grid framing.
-6. Decide the ISL section's fate for this submission (keep as scoped exploration vs. cut).
-7. Decide the human-evaluation question explicitly — plan it in, or write the limitation formally.
-8. Add a short subsection on the three measurement bugs found and fixed (Section 1.4) — a genuine,
-   easy-to-defend contribution that costs little to write up since it is already documented in
-   `docs/decision_log.md`.
+3. ~~Write and freeze a pre-registration~~ — **done**, `docs/confirmatory_preregistration.md`.
+4. Resolve the `faiss`/`torch` blocker on the retrieval conditions (pre-registration §2.1), then
+   run the confirmatory run; write the Results section against it.
+5. ~~Rewrite the Introduction/Related Work/Method framing~~ — **done** for Introduction, Datasets,
+   Metrics, Statistical Treatment, Results table structure, Limitations, and Conclusion in
+   `paper/main.tex`. Related Work still needs the split-leakage/evaluation-pitfalls citations a
+   person has to find (see Section 4 above) — not done, and not something to fill with invented
+   references.
+6. ~~Decide the ISL section's fate~~ — **done, cut entirely.**
+7. ~~Decide the human-evaluation question~~ — **done, descoped and stated as a limitation**, not
+   deferred future work.
+8. ~~Add a short subsection on the three measurement bugs~~ — **done**,
+   `paper/main.tex` §"Measurement Bugs Found During This Work".
+9. Get two humans to actually fill in `data/annotations/stratified/nmm_sheet_a{1,2}.csv`
+   independently and compute κ (`scripts/nmm_annotation.py agreement`) — the one remaining item
+   that requires a person, not code.
 
 ---
 
