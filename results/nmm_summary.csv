@@ -31,3 +31,15 @@ rag_only_az,rag_only_az_20260730T032031Z,yes_no_question,369,1.0,1.0,1.0
 rag_only_az,rag_only_az_20260730T032031Z,wh_question,369,0.5556,1.0,0.7143
 rag_only_az,rag_only_az_20260730T032031Z,conditional,369,0.4444,1.0,0.6154
 rag_only_az,rag_only_az_20260730T032031Z,negation,369,0.8723,0.9318,0.9011
+asllrp_doc_faithful_llama_ctxrag,asllrp_doc_faithful_llama_ctxrag_20260805T050922Z,yes_no_question,45,1.0,1.0,1.0
+asllrp_doc_faithful_llama_ctxrag,asllrp_doc_faithful_llama_ctxrag_20260805T050922Z,wh_question,45,0.8333,1.0,0.9091
+asllrp_doc_faithful_llama_ctxrag,asllrp_doc_faithful_llama_ctxrag_20260805T050922Z,conditional,45,0.6923,1.0,0.8182
+asllrp_doc_faithful_llama_ctxrag,asllrp_doc_faithful_llama_ctxrag_20260805T050922Z,negation,45,0.8333,1.0,0.9091
+asllrp_doc_faithful_llama_rag,asllrp_doc_faithful_llama_rag_20260805T043612Z,yes_no_question,44,1.0,1.0,1.0
+asllrp_doc_faithful_llama_rag,asllrp_doc_faithful_llama_rag_20260805T043612Z,wh_question,44,0.8333,1.0,0.9091
+asllrp_doc_faithful_llama_rag,asllrp_doc_faithful_llama_rag_20260805T043612Z,conditional,44,0.6923,1.0,0.8182
+asllrp_doc_faithful_llama_rag,asllrp_doc_faithful_llama_rag_20260805T043612Z,negation,44,0.8333,1.0,0.9091
+asllrp_paper_faithful_llama,asllrp_paper_faithful_llama_20260804T132619Z_rep5,yes_no_question,63,0.9167,0.9167,0.9167
+asllrp_paper_faithful_llama,asllrp_paper_faithful_llama_20260804T132619Z_rep5,wh_question,63,1.0,1.0,1.0
+asllrp_paper_faithful_llama,asllrp_paper_faithful_llama_20260804T132619Z_rep5,conditional,63,0.75,1.0,0.8571
+asllrp_paper_faithful_llama,asllrp_paper_faithful_llama_20260804T132619Z_rep5,negation,63,0.875,1.0,0.9333
