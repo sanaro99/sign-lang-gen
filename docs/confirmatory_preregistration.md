@@ -35,9 +35,15 @@ not guaranteed byte-identical if the embedding model or its dependencies change 
 |---|---|:-:|:-:|---:|---|
 | `asllrp_strat_baseline` | `configs/asllrp_strat_baseline.yaml` | off | off | 8 | ready |
 | `asllrp_strat_multiprompt` | `configs/asllrp_strat_multiprompt.yaml` | off | off | 1,249 (full pool) | ready |
-| `asllrp_strat_rag` | `configs/asllrp_strat_rag.yaml` | on (k=8) | off | 8 | **blocked**, see §2.1 |
-| `asllrp_strat_context` | `configs/asllrp_strat_context.yaml` | off | on | 8 | ready |
-| `asllrp_strat_context_rag` | `configs/asllrp_strat_context_rag.yaml` | on (k=8) | on | 8 | **blocked**, see §2.1 |
+| `asllrp_strat_rag` | `configs/asllrp_strat_rag.yaml` | on (k=50)&nbsp;† | off | 50 † | run — see §7 A1, A2 |
+| `asllrp_strat_context` | `configs/asllrp_strat_context.yaml` | off | on | 8 | run — see §7 A2 |
+| `asllrp_strat_context_rag` | `configs/asllrp_strat_context_rag.yaml` | on (k=50)&nbsp;† | on | 50 † | run — see §7 A1, A2 |
+
+† Corrected 2026-08-12. This table originally read "k=8" for both retrieval conditions. That was a
+transcription error in *this document*, not a change of design: `configs/asllrp_strat_rag.yaml` and
+`configs/asllrp_strat_context_rag.yaml` both specified `k: 50` with `anonymize: true` before this
+pre-registration was written, and both were run at k=50. The configs are authoritative and were
+never edited to match; see §7 A1.
 
 No `gloss_dictionary` (per-word hint) is set on any condition: `docs/screening_report.md`
 measured it as actively harmful (-0.0049 to -0.0232 BLEU-4), and the paper's own mechanism is a
@@ -115,3 +121,64 @@ If any of the following become true, this pre-registration must be re-frozen wit
 amendment rather than silently re-run: the split is rebuilt and produces different documents in
 test/pool; the model, temperature, or `num_ctx` changes; a condition is added or dropped after any
 result from this run is seen; the metric set changes after any result from this run is seen.
+
+## 7. Amendments
+
+### A1 — 2026-08-12: `k=8` in §2 was a transcription error; the runs were always k=50
+
+The conditions table said "k=8" for `asllrp_strat_rag` and `asllrp_strat_context_rag`. Both configs
+specified `k: 50, anonymize: true` *before* this document was written, with an inline rationale
+citing it as the reference paper's own best-reported configuration, and both were run that way. So
+this is a correction to the document, not a post-hoc change to the design: no config was edited to
+match a result, and the discrepancy was found by reading the configs against the paper, before the
+tables were rewritten. The table above is corrected and marked. Recorded because a pre-registration
+whose text disagrees with the configs it points at is worth nothing, even when the configs are the
+ones that ran.
+
+### A2 — 2026-08-12: the reported runs violate the one-model commitment in §2. This is no longer a clean confirmatory run
+
+§2 commits to a single model (`gemma4:latest`, temperature 0) and gives the reason: earlier work
+"mixed Llama-3.3-70B/Azure and local gemma4/gpt-oss results in ways that made cross-run comparison
+unreliable." §6 lists a model change as invalidating. Both were breached. The runs whose numbers are
+in `paper/main.tex` are:
+
+| Condition | Model actually used |
+|---|---|
+| `asllrp_strat_baseline` | `gemma4:latest` (as pre-registered) |
+| `asllrp_strat_multiprompt` | `gemma4:latest` (as pre-registered) |
+| `asllrp_strat_context` | `gpt-5.4-mini` (Azure) — **deviation** |
+| `asllrp_strat_rag` | `gpt-5.4-mini` (Azure) — **deviation** |
+| `asllrp_strat_context_rag` | `gpt-5.4-mini` (Azure) — **deviation** |
+
+Three consequences, all of which the paper now states rather than hides:
+
+1. **The pre-registered contrast family cannot be run as specified.** §5 declares four contrasts,
+   each condition against `asllrp_strat_baseline`, Holm-corrected. Three of those four would compare
+   a gpt-5.4-mini arm against a gemma4 baseline, confounding the condition with the model. They are
+   not reported. The paper reports three single-variable contrasts that hold the model fixed
+   instead: retrieval on/off with context held on (gpt-5.4-mini), context on/off with retrieval held
+   on (gpt-5.4-mini), and 8 shots vs. full pool (gemma4). Holm correction across a family of three.
+2. **The §5 determinism argument does not cover three of the five conditions.** It rests on gemma4
+   at temperature 0 being byte-identical across seeds, and concludes a second repetition "would not
+   add information." The Azure endpoint forces temperature 1.0 regardless of the configured value,
+   so those three runs are single draws. A repetition *would* add information for them, and the
+   claim that it would not must not be carried into the paper for those conditions.
+3. **This run is therefore reported as a first estimate, not a confirmed result.** The paper says so
+   in Results and in Limitations.
+
+**What restores a clean confirmatory run:** re-run all five conditions on one model. Nothing else
+about this pre-registration needs to change — same split, same seed, same metrics, same statistical
+plan, same SESOI. Until that happens, the numbers in `paper/main.tex` are the best available
+estimate of the effect sizes and a demonstration that the protocol runs end to end, and are labelled
+as such.
+
+Recorded rather than quietly re-frozen because the honest failure mode here is the one this document
+exists to prevent: noticing after the fact that the design drifted, and describing the result as
+though it had not.
+
+### A3 — 2026-08-12: the §2.1 blocker is resolved; §4 is still open
+
+§2.1's `faiss`/`torch` segfault is fixed by pinning `faiss-cpu==1.9.0.post1` (see
+`docs/decision_log.md`, 2026-08-10), so option (a) was taken and both retrieval conditions ran. §4
+(NMM human annotation) remains unfilled: no gold labels exist for the stratified split, so the
+paper's NMM table reports "not scored on this split" rather than a number, exactly as §3 requires.
