@@ -1,0 +1,38 @@
+# DISAMBIGUATION ARM: 200 shots in a FLATTENED prompt (no shots_as_messages).
+#
+# Written because the confound flagged in asllrp_strat_baseline.yaml turned load-bearing. Measured
+# on the stratified split, 8 flat shots -> 200 message-shots:
+#     sign-F1   0.5450 -> 0.5262   (-0.0188, 95% CI [-0.0304,-0.0073], p=0.0014, paired t-test)
+#     BLEU-4    0.0329 -> 0.0412   (+0.0083)
+#     chrF      0.2722 -> 0.3086   (+0.0364)
+#     mean len  7.12   -> 7.84 words (reference 8.71)
+# The primary metric moved DOWN while both order/surface metrics moved UP. That contrast changes
+# two variables at once -- shot count and prompt structure -- so neither can be credited yet.
+#
+# The pattern matches docs/decision_log.md's 2026-07-30 entry on `shots_as_messages` almost
+# exactly: there, the multi-message structure left every n-gram precision WORSE while raising
+# output length enough to lift the brevity penalty and cancel the loss in the BLEU product, and
+# the reading was that the structure makes the model imitate the FORM of the examples rather than
+# their CONTENT. Longer output with worse sign selection is that same signature. So prompt
+# structure is the leading suspect, not shot count -- but a suspect is not an attribution.
+#
+# This arm holds shot count at 200 and flips ONLY the structure, so:
+#     baseline      vs this  ->  shot count alone (8 -> 200, both flattened)
+#     this          vs s200  ->  prompt structure alone (flat vs messages, both 200 shots)
+#     s200 vs multiprompt    ->  shot count alone (200 -> 1249, both message-structured)
+# Three clean single-variable contrasts out of four runs.
+#
+# Everything else is identical to asllrp_strat_s200.yaml. Do not change anything else here, or
+# the contrast this config exists to provide is gone.
+name: asllrp_strat_s200_flat
+dataset: asllrp
+data_dir: data/processed/asllrp_strat
+n_examples: 643
+static_shots: 200
+shots_as_messages: false   # <- THE ONLY DIFFERENCE from asllrp_strat_s200.yaml
+constrain_vocab: true
+gloss_prompt: asllrp_gloss.md
+nmm_prompt: baseline_nmm.md
+llm: {provider: open, model: gemma4:latest, temperature: 0.0, seed: 7, num_ctx: 131072}
+retrieval: {enabled: false}
+context: {enabled: false}

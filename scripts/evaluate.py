@@ -39,6 +39,7 @@ from aslgloss.evaluation import (
     bleu_components, corpus_chrf, exact_match, load_gold, nmm_scores,
     normalize_real_asl, paired_bootstrap_bleu, rouge_l,
 )
+from aslgloss.evaluation.sign_selection import copy_floor, sign_selection_f1
 
 # Datasets whose references use real ASLLRP-family notation (vs. ASLG-PC12 pseudo-gloss).
 REAL_ASL_DATASETS = {"ncslgr", "asllrp"}
@@ -69,8 +70,55 @@ def _nmm_row(preds: list[dict], gold: dict[str, dict]) -> tuple[dict, dict]:
     return cols, scores
 
 
+def _floor_cols(rows: list[dict], skip: bool = False) -> None:
+    """Attach the 1-NN copy floor for each row's OWN split, plus the margin above it.
+
+    A gloss score alone is uninterpretable here. The same system scores very differently depending
+    on how the split was built -- measured copy floors on this project's splits run 0.5117
+    (paper's random 80/20, inflated by near-duplicate leakage) down to 0.3240 (document holdout).
+    Several configurations in this project's history looked publishable and sat BELOW the floor
+    for their split; nobody noticed because no floor was reported next to them. So the floor is a
+    column, computed from each row's own `data_dir`, not a thing someone remembers to check.
+
+    Cached per split: the floor depends only on the split, not the condition, so N conditions on
+    one split embed the pool once. `--no-floor` skips it (embedding needs the sentence-transformers
+    model, which a metrics-only rerun may not want to load).
+    """
+    if skip:
+        return
+    cache: dict[str, dict | None] = {}
+    for row in rows:
+        data_dir = row.get("data_dir", "")
+        if data_dir not in cache:
+            cache[data_dir] = _compute_floor(data_dir)
+        floor = cache[data_dir]
+        if floor is None:
+            continue
+        row["copy_floor_sign_f1"] = round(floor["sign_f1"], 4)
+        # The number a reader should actually look at: everything above zero is what the system
+        # adds over retrieving the nearest training sentence and copying its gloss verbatim.
+        row["sign_f1_above_floor"] = round(row["sign_f1"] - floor["sign_f1"], 4)
+
+
+def _compute_floor(data_dir: str) -> dict | None:
+    d = Path(data_dir)
+    test_p, pool_p = d / "test.jsonl", d / "example_pool.jsonl"
+    if not (test_p.exists() and pool_p.exists()):
+        print(f"  ! no copy floor for {data_dir or '<unset>'}: split files not found. Conditions "
+              f"on it get a bare score with nothing to read it against.")
+        return None
+    test = [json.loads(x) for x in test_p.read_text(encoding="utf-8").splitlines() if x.strip()]
+    pool = [json.loads(x) for x in pool_p.read_text(encoding="utf-8").splitlines() if x.strip()]
+    floor = copy_floor([r["text"] for r in test], [r["gloss"] for r in test],
+                       [r["text"] for r in pool], [r["gloss"] for r in pool])
+    print(f"  copy floor for {data_dir}: sign-F1 {floor['sign_f1']:.4f} "
+          f"(n={floor['n']}, pool={len(pool)})")
+    return floor
+
+
 def _significance_cols(rows: list[dict], run_preds: dict[int, list[dict]]) -> None:
-    """Attach paired-bootstrap delta / CI / p-value vs. the baseline of the SAME (dataset, model).
+    """Attach paired-bootstrap delta / CI / p-value vs. the baseline of the SAME
+    (dataset, model, data_dir).
 
     Grouping on dataset alone would silently compare arms across models: once the ASLLRP
     conditions existed on both gemma4 and Azure gpt-5-mini, every Azure arm was being scored
@@ -78,24 +126,43 @@ def _significance_cols(rows: list[dict], run_preds: dict[int, list[dict]]) -> No
     Each (dataset, model) is its own comparison family -- which is also what
     docs/decision_log.md 2026-07-25 pre-registers.
 
+    `data_dir` joined that key on 2026-08-09. `dataset` is a free-text config label and does NOT
+    identify the test set: every ASLLRP config carries `dataset: asllrp` whichever split it points
+    at, so `asllrp_paper_baseline` (368 paper-split sentences) and `asllrp_baseline` (220
+    document-split sentences) landed in one family and got a `delta_vs_baseline` computed across
+    two different test sets. `data_dir` is the ground truth for which split a run used, and keying
+    on it makes that class of comparison structurally impossible rather than a naming convention
+    anyone has to remember. The label stays free-text on purpose -- `REAL_ASL_DATASETS` keys off
+    it to enable the reachable-token metric, so a split-specific `dataset` value would silently
+    disable that instead.
+
     Pairing is by source sentence (intersection), so runs on partially different slices are
     compared only on shared items; `sig_n` records how many. Baseline rows get blank cells.
 
-    Baseline selection prefers an EXACT `"<dataset>_baseline"` condition name; falls back to the
-    first condition whose name merely CONTAINS "baseline" (the old behavior) only if no exact
-    match exists. This matters once a dataset has more than one baseline-shaped condition — e.g.
-    ncslgr's plain 8-shot `ncslgr_baseline` vs. the faithful-structure `ncslgr_baseline_multiprompt`
-    (gap G4) — where the two answer different questions and must not be picked ambiguously by
-    directory-listing order.
+    Baseline selection prefers an EXACT `"<dataset>_baseline"` condition name. Falling back to a
+    name that merely CONTAINS "baseline" is safe within a single split but still ambiguous when a
+    split holds more than one baseline-shaped condition -- e.g. the paper split's plain 8-shot
+    `asllrp_paper_baseline` vs. the full-pool `asllrp_baseline_multiprompt`, which answer
+    different questions. Where the fallback is ambiguous this leaves the cells blank rather than
+    picking by directory-listing order: a silently-arbitrary baseline produces a number that looks
+    real. Use `scripts/compare_conditions.py` to name both sides of such a comparison explicitly.
     """
-    by_dataset: dict[tuple[str, str], list[int]] = {}
+    by_dataset: dict[tuple[str, str, str], list[int]] = {}
     for i, row in enumerate(rows):
-        by_dataset.setdefault((row["dataset"], row.get("model", "")), []).append(i)
+        key = (row["dataset"], row.get("model", ""), row.get("data_dir", ""))
+        by_dataset.setdefault(key, []).append(i)
 
-    for (dataset, _model), idxs in by_dataset.items():
+    for (dataset, _model, _data_dir), idxs in by_dataset.items():
         base_i = next((i for i in idxs if rows[i]["condition"] == f"{dataset}_baseline"), None)
         if base_i is None:
-            base_i = next((i for i in idxs if "baseline" in rows[i]["condition"]), None)
+            loose = [i for i in idxs if "baseline" in rows[i]["condition"]]
+            if len(loose) > 1:
+                names = ", ".join(sorted(rows[i]["condition"] for i in loose))
+                print(f"  ! {dataset}: no exact '{dataset}_baseline' and {len(loose)} "
+                      f"baseline-shaped conditions ({names}) -- leaving delta_vs_baseline blank. "
+                      f"Use scripts/compare_conditions.py to name both sides explicitly.")
+                continue
+            base_i = loose[0] if loose else None
         if base_i is None:
             continue
         base = {" ".join(p["source"].split()): p for p in run_preds[base_i]}
@@ -126,6 +193,10 @@ def main():
     ap.add_argument("--no-merge", action="store_true",
                     help="overwrite --out entirely instead of merging with its existing rows "
                          "(default merges: see MERGE SAFETY in the module docstring)")
+    ap.add_argument("--no-floor", action="store_true",
+                    help="skip the 1-NN copy floor columns (they need the sentence-transformers "
+                         "embedding model). Every gloss score is uninterpretable without a floor "
+                         "for its own split -- use only for a quick metrics-only rerun.")
     args = ap.parse_args()
 
     gold = load_gold(args.nmm_gold) if Path(args.nmm_gold).exists() else None
@@ -140,7 +211,17 @@ def main():
     # latest run per condition name; older ones stay on disk for audit but don't reach the table.
     latest_by_condition: dict[str, Path] = {}
     for run in sorted(Path(args.results_dir).glob("*/manifest.json")):
-        name = json.loads(run.read_text())["config"]["name"]
+        try:
+            name = json.loads(run.read_text())["config"]["name"]
+        except (KeyError, json.JSONDecodeError) as e:
+            # Not every manifest.json under results/ came from run_experiment.py -- the PoC
+            # comparison script writes its LLM config under the same key, with no `name`. One such
+            # directory used to abort the whole aggregation with a bare KeyError, so `make eval`
+            # simply stopped working for anyone who had run that script, with nothing pointing at
+            # the cause. Skip it loudly instead: a foreign manifest is not an emergency, but a
+            # silently missing condition would be.
+            print(f"  ! skipping {run.parent.name}: not a run_experiment manifest ({type(e).__name__})")
+            continue
         if name in latest_by_condition:
             print(f"  superseded: {latest_by_condition[name].parent.name} -> "
                   f"{run.parent.name} (same condition {name!r}, keeping the later run)")
@@ -164,6 +245,7 @@ def main():
         refs = [p["reference"] for p in preds]
         dataset = manifest["config"].get("dataset", "aslg_pc12")
         bc = bleu_components(hyps, refs)
+        sf1 = sign_selection_f1(hyps, refs)
 
         row = {
             "condition": manifest["config"]["name"],
@@ -171,7 +253,21 @@ def main():
             # summary as a bare number next to the ASLG-PC12 baseline. BLEU across datasets/conventions
             # is NOT comparable — see docs/datasets.md.
             "dataset": dataset,
+            # The actual split this run scored on. `dataset` is a free-text label shared across
+            # splits (every ASLLRP config says "asllrp"), so this is the only column that tells a
+            # reader of summary.csv which test set a row's numbers came from -- and it is what
+            # `_significance_cols` keys the comparison family on.
+            "data_dir": manifest["config"].get("data_dir", ""),
             "n": len(preds),
+            # PRIMARY metric first, deliberately: BLEU-4's 4-gram term is worth ~1% of the score
+            # on 9.6-token glosses, and it is a corpus-level ratio so no paired t-test is valid on
+            # it. sign_f1 is a per-sentence average of multiset lexical-core overlap. Read it
+            # against `copy_floor_sign_f1` below -- alone it is uninterpretable, because the
+            # achievable score depends heavily on how the split was built (measured copy floors
+            # range 0.32-0.51 across this project's splits). See evaluation/sign_selection.py.
+            "sign_f1": round(sf1["f1"], 4),
+            "sign_precision": round(sf1["precision"], 4),
+            "sign_recall": round(sf1["recall"], 4),
             "bleu4": round(bc["bleu4"], 4),
             "p1": round(bc["p1"], 1),
             "brevity": round(bc["brevity_penalty"], 3),
@@ -207,6 +303,7 @@ def main():
         run_preds[len(rows)] = preds
         rows.append(row)
 
+    _floor_cols(rows, skip=args.no_floor)
     _significance_cols(rows, run_preds)
 
     df = pd.DataFrame(rows)

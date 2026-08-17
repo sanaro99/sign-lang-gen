@@ -1,0 +1,30 @@
+# CONTRIBUTION 2 alone: paragraph context buffer, no retrieval.
+#
+# Isolates discourse context. The paper glosses each sentence in isolation; ASLLRP is real narrative, so pronouns, negation scope and topic continuity cross sentence boundaries.
+#
+# 8 static shots, not 200: shot count is a measured NULL on gpt-oss-120b (-0.0022, p=0.66) and
+# significantly NEGATIVE on gemma4 (-0.0318, p<0.0001) on this split, so paying for more examples
+# buys nothing and costs sign-selection accuracy. Retrieval replaces static examples with relevant
+# ones rather than adding more of them -- which is the paper's own "multi-prompting" workaround
+# turned on its head, and the reason Contribution 1 exists.
+#
+# Read every score against the 1-NN copy floor for THIS split: sign-F1 0.3612, BLEU-4 0.0368.
+# Retrieval conditions especially: a retriever that merely copies its nearest neighbour IS the
+# floor, so "beats baseline" is not the bar -- "beats the floor by more than baseline does" is.
+name: asllrp_strat_context
+dataset: asllrp
+data_dir: data/processed/asllrp_strat
+n_examples: 643
+static_shots: 8
+constrain_vocab: true
+gloss_prompt: asllrp_context_gloss.md
+nmm_prompt: baseline_nmm.md
+llm: {provider: azure, model: gpt-5.4-mini, temperature: 0.0, seed: 7, reasoning_effort: minimal, max_tokens: 2048}
+retrieval:
+  enabled: false
+  embedding_model: sentence-transformers/all-MiniLM-L6-v2
+  k: 8
+  index_path: data/processed/asllrp_strat/example_pool.faiss
+  pool_path: data/processed/asllrp_strat/example_pool.jsonl
+  order: similarity_desc
+context: {enabled: true, window_before: 2, window_after: 1, include_prior_glosses: true}

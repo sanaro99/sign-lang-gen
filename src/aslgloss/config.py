@@ -78,10 +78,14 @@ class ExperimentConfig:
     # built — gap G5) instead of approximating vocab from the example pool. None = old pool
     # behavior, unchanged for every existing config (esp. aslg_pc12, which has no Sign Bank).
     vocab_dictionary_path: str | None = None
-    # Hard version of `gloss_dictionary`: post-hoc rewrites each output token to its dictionary
-    # citation form when they share a lexical core, instead of only hinting it in the prompt.
-    # Requires `gloss_dictionary` to be set (the index is built from its `entries`). See
-    # src/aslgloss/baseline/citation_form.py for the mechanism, rationale, and known limitations.
+    # Hard version of `gloss_dictionary`: post-hoc rewrites each output token to the corpus's
+    # preferred citation form when they share a lexical core, instead of only hinting it in the
+    # prompt. Independent of `gloss_dictionary` — the index is built from the example pool's own
+    # reference-gloss frequency (run_experiment.py), NOT from the dictionary's entries; the
+    # dictionary-built version was measured harmful and dropped. Note this rewrite is scored by
+    # BLEU-4/chrF but is very nearly invisible to sign-selection F1, which compares lexical cores
+    # the snap preserves by construction (measured 2026-08-09: it changes 12–14% of tokens but
+    # only 1.2–3.9% of their cores). See src/aslgloss/baseline/citation_form.py.
     snap_citation_form: bool = False
     gloss_prompt: str = "baseline_gloss.md"
     nmm_prompt: str = "baseline_nmm.md"
