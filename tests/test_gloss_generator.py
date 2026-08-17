@@ -58,6 +58,23 @@ def test_no_glossary_block_when_disabled_or_no_matches():
     assert "### Dictionary" not in llm2.calls[0][1]
 
 
+def test_citation_index_snaps_generated_output():
+    llm = StubLLM(text="Gloss: WHY WERE YOU BORN")
+    gen = GlossGenerator(llm, static_shots=SHOTS,
+                         citation_index={"why": "(25)WHY", "born": "(S)BORN"})
+    result = gen.generate(Example(text="Why were you born?", gloss=""))
+    assert result.gloss == "(25)WHY WERE YOU (S)BORN"
+    assert result.snapped_tokens == 2
+
+
+def test_no_citation_index_leaves_output_unchanged():
+    llm = StubLLM(text="Gloss: WHY WERE YOU BORN")
+    gen = GlossGenerator(llm, static_shots=SHOTS)
+    result = gen.generate(Example(text="Why were you born?", gloss=""))
+    assert result.gloss == "WHY WERE YOU BORN"
+    assert result.snapped_tokens == 0
+
+
 def test_load_gloss_dictionary(tmp_path):
     path = tmp_path / "gloss_dictionary.json"
     path.write_text(json.dumps({"entries": {"cat": ["CAT"]}, "vocab": ["CAT"], "meta": {}}))

@@ -3,7 +3,7 @@ import pytest
 
 from aslgloss.evaluation import (
     bleu_components, corpus_chrf, exact_match,
-    normalize_real_asl, paired_bootstrap_bleu, rouge_l,
+    normalize_real_asl, paired_bootstrap_bleu, paired_ttest_chrf, rouge_l,
 )
 
 
@@ -95,3 +95,41 @@ def test_paired_bootstrap_detects_clear_winner():
 def test_paired_bootstrap_requires_alignment():
     with pytest.raises(AssertionError):
         paired_bootstrap_bleu(["A"], ["A", "B"], ["A", "B"])
+
+
+# ---------- paired_ttest_chrf ----------
+
+def test_paired_ttest_identical_systems_is_null():
+    hyps = ["A B C D"] * 20
+    refs = ["A B C D"] * 20
+    t = paired_ttest_chrf(hyps, hyps, refs)
+    assert t["mean_delta"] == pytest.approx(0.0)
+    assert t["p_value"] >= 0.05
+
+
+def test_paired_ttest_detects_clear_winner():
+    refs = [f"A{i} B{i} C{i} D{i}" for i in range(30)]
+    good = list(refs)                       # perfect system -> chrF 1.0 every sentence
+    bad = ["X Y Z W"] * 30                  # useless system -> low chrF every sentence
+    t = paired_ttest_chrf(bad, good, refs)
+    assert t["mean_delta"] > 0.3
+    assert t["p_value"] < 0.05
+    assert t["ci_low"] > 0
+    assert t["cohens_d"] > 0.8               # large effect
+
+
+def test_paired_ttest_requires_alignment():
+    with pytest.raises(AssertionError):
+        paired_ttest_chrf(["A"], ["A", "B"], ["A", "B"])
+
+
+def test_paired_ttest_mirrors_bootstrap_direction_on_noisy_but_clear_gap():
+    # Not identical systems (a little per-sentence noise), but B is consistently closer to the
+    # reference than A -- both the bootstrap (on BLEU) and the t-test (on chrF) should agree B wins.
+    refs = [f"A{i} B{i} C{i} D{i}" for i in range(25)]
+    a = [f"A{i} X{i} Y{i} D{i}" for i in range(25)]   # 2/4 tokens right
+    b = [f"A{i} B{i} Y{i} D{i}" for i in range(25)]   # 3/4 tokens right
+    bootstrap = paired_bootstrap_bleu(a, b, refs, n_samples=200)
+    ttest = paired_ttest_chrf(a, b, refs)
+    assert bootstrap["delta"] > 0
+    assert ttest["mean_delta"] > 0

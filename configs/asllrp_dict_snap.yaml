@@ -1,0 +1,28 @@
+# DICTIONARY + TRANSLATIONS + CITATION-FORM SNAP. Identical to asllrp_dict_translations.yaml
+# except snap_citation_form -- that's the single variable this config isolates. Compare the two
+# via paired bootstrap (Koehn 2004) + paired t-test on per-sentence chrF, on the SAME sentences.
+#
+# Rationale (docs/decision_log.md, 2026-07-31 oracle-ceiling entry; independently confirmed in
+# docs/run_report_phase2.md section 7 on the actual ASLLRP data: citation-form snap improved
+# BLEU-4 by +0.0152 (paper split) and +0.0132 (doc split), both p<0.0001, both above the
+# pre-registered 0.01 effect threshold). asllrp_dict_translations only SOFT-HINTS the dictionary
+# in the prompt; this condition additionally forces the surface form post-hoc, via a citation-form
+# index built from the training pool's own reference frequency (src/aslgloss/baseline/
+# citation_form.py -- see its module docstring for why that construction, not the dictionary's
+# candidate catalog, is what's used). Known risk: signbank_core() can collapse homonyms/POS
+# variants onto the same core, so this can occasionally snap to the wrong sign -- which is exactly
+# why it's validated against asllrp_dict_translations's numbers, on this project's own real data,
+# before being adopted anywhere.
+name: asllrp_dict_snap
+dataset: asllrp
+data_dir: data/processed/asllrp
+n_examples: 220
+static_shots: 8
+constrain_vocab: true   # OOV flagging only (pool vocab); does not alter the prompt
+gloss_dictionary: data/processed/asllrp/gloss_dictionary_merged_translations.json
+snap_citation_form: true
+gloss_prompt: asllrp_gloss.md
+nmm_prompt: baseline_nmm.md
+llm: {provider: open, model: gemma4:latest, temperature: 0.0, seed: 7}
+retrieval: {enabled: false}
+context: {enabled: false}

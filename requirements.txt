@@ -16,6 +16,8 @@ faiss-cpu>=1.8
 # evaluation
 sacrebleu>=2.4
 scikit-learn>=1.5
+scipy>=1.11   # paired_ttest_chrf (t-distribution CI/p-value) -- was only a transitive dep of
+              # scikit-learn before; now imported directly, so it's declared directly too
 
 # dev
 pytest>=8.0

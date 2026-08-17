@@ -1,0 +1,38 @@
+# Faithful-structure baseline (docs/run_report_phase2.md section 1.1: "The paper's full-pool
+# configuration (approximately 1,474 examples, about 30,000 tokens per call) is not run. One
+# such request exceeds the 20,000 tokens-per-minute deployment quota" on Azure). Local Ollama has
+# no per-minute token cap, only real context-window limits -- gemma4:latest supports up to 131072,
+# so this is runnable here where it wasn't on the confirmatory run's infrastructure.
+#
+# data/processed/asllrp_paper's pool is 1,472 pairs -- almost exactly the paper's ~1,474
+# (Zhang et al. Table 1, 80% of 1,843). Uses the paper split (random 80/20, matches
+# docs/run_report_phase2.md's `paper` condition) so it's directly comparable to paper_baseline
+# (0.0320 BLEU-4) and paper_rag (0.1060) from that report.
+#
+# If running via Ollama, start it with a large context window FIRST --
+# `OLLAMA_CONTEXT_LENGTH=131072 ollama serve` -- its default (~2048) silently truncates the
+# prompt with no error. --dry-run first to see the actual per-call token count before committing.
+name: asllrp_baseline_multiprompt
+dataset: asllrp
+data_dir: data/processed/asllrp_paper
+n_examples: 368
+static_shots: 1472        # full paper-split pool -> the paper's actual "all examples" baseline
+shots_as_messages: true   # paper's multi-prompting structure (repeated assistant messages)
+shot_batch_size: 200
+constrain_vocab: true
+gloss_dictionary: data/processed/asllrp_paper/gloss_dictionary_merged_translations.json
+gloss_prompt: asllrp_gloss.md
+nmm_prompt: baseline_nmm.md
+
+llm:
+  provider: open
+  model: gemma4:latest
+  temperature: 0.0
+  seed: 7
+  num_ctx: 131072
+
+retrieval:
+  enabled: false
+
+context:
+  enabled: false

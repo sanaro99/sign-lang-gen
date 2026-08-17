@@ -1,0 +1,23 @@
+# CONTEXT + CITATION-FORM SNAP. Identical to asllrp_context.yaml except snap_citation_form.
+#
+# docs/run_report_phase2.md section 7 tested the snap on paper_baseline/paper_rag/doc_baseline/
+# doc_rag, but never on the plain `context` condition -- which sits equivalent-to-baseline on
+# BOTH splits (report section 10) with no citation-form-correction pathway of its own. Given the
+# snap's measured effect on baselines (+0.0132/+0.0152, both p<0.0001) and its much smaller effect
+# on RAG conditions (+0.0041/+0.0042, below the 0.01 threshold -- "consistent with retrieved
+# examples already supplying correct citation forms", per that report), `context` is the
+# condition most likely to still have that headroom: it shares baseline's lack of a
+# citation-form source, unlike rag/context_rag.
+name: asllrp_context_snap
+dataset: asllrp
+data_dir: data/processed/asllrp
+n_examples: 220
+static_shots: 8
+constrain_vocab: true
+vocab_dictionary_path: data/processed/asllrp/gloss_dictionary_merged.json
+snap_citation_form: true
+gloss_prompt: asllrp_context_gloss.md
+nmm_prompt: baseline_nmm.md
+llm: {provider: open, model: gemma4:latest, temperature: 0.0, seed: 7}
+retrieval: {enabled: false}
+context: {enabled: true, window_before: 2, window_after: 1, include_prior_glosses: true}

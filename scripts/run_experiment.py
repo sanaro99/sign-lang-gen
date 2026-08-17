@@ -15,6 +15,7 @@ from openai import BadRequestError
 from aslgloss.baseline import (
     GlossGenerator,
     NMMClassifier,
+    build_citation_form_index,
     build_gloss_vocab,
     load_dictionary_vocab,
     load_gloss_dictionary,
@@ -53,6 +54,10 @@ def main():
                          "for Ollama, set OLLAMA_CONTEXT_LENGTH=<n> when starting `ollama serve` "
                          "instead; see llm/client.py docstring)")
     ap.add_argument("--n-examples", type=int, help="override n_examples (smaller = faster/cheaper)")
+    ap.add_argument("--snap-citation-form", action="store_true",
+                    help="override snap_citation_form: True. Index is built from the training "
+                         "pool's own reference-gloss frequency. See "
+                         "src/aslgloss/baseline/citation_form.py")
     ap.add_argument("--no-nmm", action="store_true",
                     help="skip the NMM classifier call (halves LLM calls; NMM is not scored without "
                          "gold labels anyway). Use for cheap/low-thermal gloss-only runs.")
@@ -76,6 +81,8 @@ def main():
         cfg.llm.num_ctx = args.num_ctx
     if args.n_examples is not None:
         cfg.n_examples = args.n_examples
+    if args.snap_citation_form:
+        cfg.snap_citation_form = True
     run_id = f"{cfg.name}_{datetime.now(timezone.utc):%Y%m%dT%H%M%SZ}"
     out_dir = RESULTS / run_id
     out_dir.mkdir(parents=True, exist_ok=True)
@@ -93,6 +100,10 @@ def main():
     else:
         vocab = build_gloss_vocab(pool)
     glossary = load_gloss_dictionary(cfg.gloss_dictionary) if cfg.gloss_dictionary else None
+    citation_index = build_citation_form_index(pool) if cfg.snap_citation_form else None
+    if citation_index is not None:
+        print(f"  snap_citation_form: {len(citation_index)} lexical cores indexed from "
+              f"{cfg.data_dir}/example_pool.jsonl ({len(pool)} pairs)")
 
     llm = LLMClient(**dataclasses.asdict(cfg.llm), max_rpm=args.max_rpm)
     if llm.limiter.enabled:
@@ -130,6 +141,7 @@ def main():
         context_builder=context_builder,
         vocab=vocab,
         glossary=glossary,
+        citation_index=citation_index,
         prompt_file=cfg.gloss_prompt,
         shots_as_messages=cfg.shots_as_messages,
         shot_batch_size=cfg.shot_batch_size,
@@ -198,6 +210,7 @@ def main():
                 "cost_usd": g.cost_usd + markers["_cost_usd"],
                 "n_shots": g.n_shots,
                 "oov": g.oov,
+                "snapped_tokens": g.snapped_tokens,
                 "error_tags": tag_errors(ex.text, g.gloss, ex.gloss, g.context_used, g.oov),
             })
 
@@ -260,6 +273,7 @@ def main():
             "n": len(rows),
             "total_cost_usd": sum(r["cost_usd"] for r in rows),
             "total_prompt_tokens": sum(r["prompt_tokens"] for r in rows),
+            "total_snapped_tokens": sum(r["snapped_tokens"] for r in rows),
         }
         (out_dir / "manifest.json").write_text(json.dumps(manifest, indent=2))
         print(f"\n{run_id}: {len(rows)} rows, ${manifest['total_cost_usd']:.3f} -> {out_dir}"
