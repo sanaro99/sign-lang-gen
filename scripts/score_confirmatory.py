@@ -21,8 +21,8 @@ RUNS = {
 
 
 def load(run_dir):
-    rows = [json.loads(l) for l in open(f"{run_dir}/predictions.jsonl")]
-    return rows
+    with open(f"{run_dir}/predictions.jsonl", encoding="utf-8") as fh:
+        return [json.loads(line) for line in fh if line.strip()]
 
 
 def bleu_both(hyps, refs):

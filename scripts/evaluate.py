@@ -184,6 +184,21 @@ def _significance_cols(rows: list[dict], run_preds: dict[int, list[dict]]) -> No
             rows[i]["sig_n"] = r["n"]
 
 
+def _row_identity(df: pd.DataFrame) -> pd.Series:
+    """Identity of a summary row: (condition, model, data_dir), not condition alone.
+
+    Merging on the condition name alone means a freshly-scanned `baseline` on one model evicts a
+    historical `baseline` on another -- they are different experiments that happen to share a
+    label. Columns absent from an older summary (written before `model` or `data_dir` existed)
+    contribute an empty string, so legacy rows still match by name and are neither duplicated nor
+    silently dropped.
+    """
+    parts = [df[c].fillna("").astype(str) if c in df.columns
+             else pd.Series([""] * len(df), index=df.index)
+             for c in ("condition", "model", "data_dir")]
+    return parts[0] + "\x00" + parts[1] + "\x00" + parts[2]
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--results-dir", default="results/")
@@ -209,10 +224,23 @@ def main():
     # self-vs-self entries (delta=0.0, p=1.0) that read like real ablation results. Directory
     # names sort chronologically (ISO8601 timestamp suffix), so the fix is to keep only the
     # latest run per condition name; older ones stay on disk for audit but don't reach the table.
-    latest_by_condition: dict[str, Path] = {}
+    # The key is (name, model, split), NOT name alone. A condition name is not a unique
+    # experiment: the same name is legitimately run on different models and different splits, and
+    # keying on the name alone made those collide. Caught live on 2026-08-12 -- a 2-sentence smoke
+    # run of `baseline` on one model silently replaced a complete 80-sentence `baseline` result on
+    # another, and the summary showed no sign the sample size had changed. The PR #4 behaviour this
+    # replaces is preserved exactly where it matters: a genuine RERUN (same name, same model, same
+    # split) still collapses to the latest, so `_significance_cols` cannot score a rerun against
+    # itself.
+    latest_by_condition: dict[tuple[str, str, str], Path] = {}
+    run_n: dict[Path, int] = {}
     for run in sorted(Path(args.results_dir).glob("*/manifest.json")):
         try:
-            name = json.loads(run.read_text())["config"]["name"]
+            manifest_head = json.loads(run.read_text())
+            cfg = manifest_head["config"]
+            name = cfg["name"]
+            key = (name, (cfg.get("llm") or {}).get("model", ""), cfg.get("data_dir", ""))
+            run_n[run] = manifest_head.get("n") or 0
         except (KeyError, json.JSONDecodeError) as e:
             # Not every manifest.json under results/ came from run_experiment.py -- the PoC
             # comparison script writes its LLM config under the same key, with no `name`. One such
@@ -222,10 +250,19 @@ def main():
             # silently missing condition would be.
             print(f"  ! skipping {run.parent.name}: not a run_experiment manifest ({type(e).__name__})")
             continue
-        if name in latest_by_condition:
-            print(f"  superseded: {latest_by_condition[name].parent.name} -> "
-                  f"{run.parent.name} (same condition {name!r}, keeping the later run)")
-        latest_by_condition[name] = run
+        if key in latest_by_condition:
+            prev = latest_by_condition[key]
+            print(f"  superseded: {prev.parent.name} -> {run.parent.name} "
+                  f"(same condition {name!r}, same model and split; keeping the later run)")
+            # A rerun that covers far fewer sentences is almost always a smoke test someone left
+            # on disk, not a replacement result. Superseding still happens (the later run IS the
+            # current one), but silently swapping a 643-sentence result for a 2-sentence one is
+            # how a summary table starts lying, so say so loudly.
+            if run_n.get(run, 0) and run_n.get(prev, 0) > 2 * run_n[run]:
+                print(f"  ! WARNING: {run.parent.name} has n={run_n[run]} but supersedes "
+                      f"n={run_n[prev]}. If that was a smoke run, delete its directory and "
+                      f"re-run this script, or the summary will report the smaller sample.")
+        latest_by_condition[key] = run
 
     rows, nmm_rows, run_preds = [], [], {}
     for run in sorted(latest_by_condition.values()):
@@ -295,7 +332,9 @@ def main():
                 if label in scores:
                     nmm_rows.append({
                         "condition": manifest["config"]["name"],
-                        "run_id": manifest["run_id"],
+                        # Fall back to the directory name: it identifies the run just as well,
+                        # and a missing key here should not abort the whole aggregation.
+                        "run_id": manifest.get("run_id", run.parent.name),
                         "label": label,
                         "n": cols["nmm_n"],
                         **{k: round(v, 4) for k, v in scores[label].items()},
@@ -310,7 +349,7 @@ def main():
 
     if not args.no_merge and Path(args.out).exists():
         old = pd.read_csv(args.out)
-        carried = old[~old["condition"].isin(set(df["condition"]))]
+        carried = old[~_row_identity(old).isin(set(_row_identity(df)))]
         if len(carried):
             print(f"\nMerging with existing {args.out}: carrying forward "
                   f"{len(carried)} historical row(s) whose raw run dir is gone locally "
@@ -328,6 +367,17 @@ def main():
     elif nmm_rows:
         nmm_out = Path(args.out).parent / "nmm_summary.csv"
         nmm_df = pd.DataFrame(nmm_rows)
+        # Same merge safety as --out, and for the same reason: this file is tracked, the raw run
+        # dirs behind it are not. Writing it wholesale destroyed 20 of 33 rows on 2026-08-12 --
+        # every condition whose run directory no longer existed simply vanished, with no warning,
+        # because only conditions present in THIS scan produce rows.
+        if not args.no_merge and nmm_out.exists():
+            old_nmm = pd.read_csv(nmm_out)
+            carried = old_nmm[~old_nmm["condition"].isin(set(nmm_df["condition"]))]
+            if len(carried):
+                print(f"\nMerging with existing {nmm_out}: carrying forward {len(carried)} "
+                      f"historical NMM row(s) ({sorted(set(carried['condition']))}).")
+            nmm_df = pd.concat([carried, nmm_df], ignore_index=True, sort=False)
         nmm_df.to_csv(nmm_out, index=False)
         print("\nPer-label NMM scores (paper per-label targets: y/n-Q .98/.93, wh-Q .93/.98, "
               "negation .79/1.00, conditional .95/~.95):")

@@ -8,7 +8,8 @@ order-sensitive would invalidate every sign-F1 figure and every copy floor in do
 import pytest
 
 from aslgloss.evaluation.sign_selection import (
-    copy_floor, cores, lexical_core, sentence_sign_prf, sign_selection_f1,
+    copy_floor, cores, lexical_core, order_score, sentence_order_score,
+    sentence_sign_prf, sign_selection_f1,
 )
 
 
@@ -122,3 +123,48 @@ def test_copy_floor_is_not_trivially_perfect():
         embedder=_FakeEmbedder(),
     )
     assert out["sign_f1"] == 0.0
+
+
+# --- order score -------------------------------------------------------------
+# The companion to sign-F1's deliberate order-blindness (see the module docstring above).
+# These tests pin the property that makes the pair meaningful: the order score must move ONLY
+# when sequencing changes, never when selection does. If it ever responds to selection, the two
+# metrics stop decomposing and reporting both becomes double-counting rather than a decomposition.
+
+def test_order_score_is_one_for_correct_order():
+    assert sentence_order_score("A B C", "A B C") == 1.0
+
+
+def test_order_score_falls_when_signs_are_reordered():
+    # Same multiset, fully reversed: LCS of (C,B,A) against (A,B,C) is 1 of 3.
+    assert sentence_order_score("C B A", "A B C") == pytest.approx(1 / 3)
+    assert sentence_order_score("A C B", "A B C") == pytest.approx(2 / 3)
+
+
+def test_order_score_ignores_signs_only_one_side_has():
+    # Selection errors belong to sign-F1. Adding a wrong sign, or missing a right one, must not
+    # move the order score as long as the shared signs stay correctly sequenced.
+    assert sentence_order_score("A Q B", "A B C") == 1.0
+    assert sentence_order_score("A B", "A B C") == 1.0
+
+
+def test_order_score_is_decoration_blind_like_sign_f1():
+    assert sentence_order_score("(25)A B", "A:i B") == 1.0
+
+
+def test_order_score_is_none_when_no_signs_are_shared():
+    # Not 0.0: there is no ordering to judge, and scoring it 0 would fold a selection failure
+    # into the order metric -- the exact conflation this metric exists to undo.
+    assert sentence_order_score("X Y", "A B C") is None
+
+
+def test_order_score_excludes_unscorable_sentences_from_the_average():
+    r = order_score(["A B C", "X Y", "A C B"], ["A B C", "A B C", "A B C"])
+    assert r["n_scored"] == 2          # the no-overlap sentence is skipped,
+    assert r["n_total"] == 3           # but the caller can still see it was skipped,
+    assert r["order"] == pytest.approx((1.0 + 2 / 3) / 2)
+
+
+def test_order_score_rejects_misaligned_inputs():
+    with pytest.raises(ValueError):
+        order_score(["A"], ["A", "B"])

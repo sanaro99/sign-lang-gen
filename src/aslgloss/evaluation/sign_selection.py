@@ -46,6 +46,8 @@ from __future__ import annotations
 import re
 from collections import Counter
 
+from .metrics import _lcs_len
+
 # ASLLRP decoration, stripped to reach the bare concept. Order matters: parenthesised handshape
 # prefixes can stack ("(1h)(25)WHY"), so DECORATION is applied repeatedly before the rest.
 _DECORATION = re.compile(r"^\([^)]*\)")        # (S)BORN, (25)WHY, (1h)TEND
@@ -124,6 +126,66 @@ def sign_selection_f1(hypotheses: list[str], references: list[str]) -> dict:
         "f1": sum(t[2] for t in triples) / n,
         "n": n,
         "per_sentence_f1": [t[2] for t in triples],
+    }
+
+
+def sentence_order_score(hypothesis: str, reference: str) -> float | None:
+    """Of the signs this sentence got RIGHT, what fraction are also in the right order?
+
+    Sign-selection F1 is deliberately order-blind (see module docstring), so a system that emits
+    every correct sign scrambled scores identically to one that sequences them correctly. This is
+    the companion that closes that gap: LCS over the lexical cores the two sides SHARE, divided by
+    how many they share. Selection is already scored by sign-F1; dividing by the shared count
+    removes it here, so this moves only when ordering changes.
+
+    Returns None, not 0.0, when the two share no signs. There is no order to assess in that case,
+    and scoring it 0 would silently fold a selection failure into the order metric -- exactly the
+    conflation this function exists to undo. Callers must therefore skip Nones rather than average
+    them in; `order_score` does.
+
+    Scored against a SINGLE reference order, which ASL does not uniquely determine (only 9 of 2,277
+    ASLLRP sentences carry a second reference). A low score here means "ordered differently from
+    the one annotated rendering", not "ungrammatical". Read it as a relative comparison between
+    conditions scored the same way, never as an absolute measure of word-order correctness.
+    """
+    h, r = Counter(cores(hypothesis)), Counter(cores(reference))
+    shared = h & r
+    n_shared = sum(shared.values())
+    if not n_shared:
+        return None
+    # Restrict both sequences to the shared multiset, preserving each side's own order, so the LCS
+    # measures sequencing alone and cannot be moved by tokens only one side has.
+    def _restrict(gloss: str) -> list[str]:
+        budget = Counter(shared)
+        out = []
+        for c in cores(gloss):
+            if budget[c]:
+                budget[c] -= 1
+                out.append(c)
+        return out
+
+    return _lcs_len(_restrict(hypothesis), _restrict(reference)) / n_shared
+
+
+def order_score(hypotheses: list[str], references: list[str]) -> dict:
+    """Per-sentence-averaged order score, over the sentences where an order exists.
+
+    `n_scored` is reported alongside because the denominator is not the test-set size: sentences
+    sharing no signs with their reference are excluded (see `sentence_order_score`). A condition
+    that selects signs badly therefore has this averaged over fewer sentences, and the two metrics
+    must be read together -- a high order score on 40% of the test set is not better than a lower
+    one on 90% of it.
+    """
+    if len(hypotheses) != len(references):
+        raise ValueError(f"aligned lists required: {len(hypotheses)} hyps vs {len(references)} refs")
+    per = [s for h, r in zip(hypotheses, references)
+           if (s := sentence_order_score(h, r)) is not None]
+    n = len(per)
+    return {
+        "order": sum(per) / n if n else 0.0,
+        "n_scored": n,
+        "n_total": len(references),
+        "per_sentence_order": per,
     }
 
 
