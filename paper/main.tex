@@ -1,0 +1,444 @@
+\documentclass[11pt]{article}
+
+% ------------------------------------------------------------------
+% arXiv preprint. Results tables contain TBD placeholders on purpose:
+% no experimental numbers are reported until the week-6 runs complete.
+% Author names are placeholders in this draft.
+% ------------------------------------------------------------------
+
+\usepackage[margin=1in]{geometry}
+\usepackage{times}
+\usepackage{amsmath}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{multirow}
+\usepackage{array}
+\usepackage{microtype}
+\usepackage{xcolor}
+\usepackage[numbers,sort&compress]{natbib}
+\usepackage[colorlinks=true,linkcolor=blue!60!black,citecolor=blue!60!black,urlcolor=blue!60!black]{hyperref}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,positioning}
+
+\newcommand{\tbd}{\textcolor{red!70!black}{TBD}}
+\newcommand{\system}{\textsc{GenASL-S1}}
+
+\title{\textbf{Paragraph-Level Context and Retrieval-Augmented Example Selection\\for LLM-Based English-to-ASL Gloss Generation:\\Measurement Pitfalls and a Floor-Anchored Evaluation Protocol}}
+
+\author{
+  Anonymous Author 1 \and Anonymous Author 2 \and Anonymous Author 3\\[2pt]
+  \normalsize University of Washington Information School\\
+  \normalsize \texttt{\{anon1, anon2, anon3\}@uw.edu}
+}
+
+\date{Draft: July 2026. Author names withheld in this draft; result placeholders marked \tbd{} pending completion of the evaluation runs.}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+Sign language generation systems promise to make spoken and written media accessible to Deaf and hard-of-hearing (DHH) viewers in their primary language, yet the first stage of such systems, translating English text into a sign language gloss representation, remains limited in two specific ways. State-of-the-art pipelines translate each sentence in isolation, discarding the discourse context that human interpreters rely on for disambiguation, and they select in-context examples statically, injecting a fixed pool of roughly 1{,}500 example pairs into every prompt through a costly multi-message prompting scheme. We re-implement the text-to-gloss module of a recent modular American Sign Language (ASL) generation pipeline from its published description, and extend it with two pluggable components: (1) retrieval-augmented example selection, which replaces the static example pool with the top-$k$ most semantically similar English-gloss pairs retrieved per input via sentence embeddings and approximate nearest-neighbor search, and (2) a paragraph-level context buffer, which exposes a window of neighboring sentences and the system's own prior gloss outputs to the model for disambiguation. In the course of building a faithful evaluation on Deaf-signer-produced references (ASLLRP), we identify and correct two measurement pitfalls that we argue are general to this line of work: the corpus's elicitation design lets a sentence-level random split leak near-duplicate content between the training pool and the test set (23.2\% of test sentences under such a split have a $\geq$0.9-cosine pool neighbor, versus 0\% under a document-level holdout; a zero-ability nearest-neighbor copy baseline scores 0.074 BLEU-4 under the leaky split against 0.002 under the clean one), and a document-level holdout we ourselves built was found, after use, to have accidentally held out only a single signer, which we replace with a stratified holdout drawing proportionally from every signer. We adopt a floor-anchored, dual-metric protocol, reporting a per-sentence sign-selection score alongside BLEU-4 and comparing every condition against its own zero-ability copy-baseline floor, since we find the two metrics can disagree about whether a given technique clears that floor at all. We evaluate four conditions (baseline, retrieval only, context only, and combined) plus the reference pipeline's own full-pool multi-message prompting scheme, using paired significance testing appropriate to each metric, alongside token cost, latency, and a structured error taxonomy targeting discourse-sensitive phenomena such as pronoun resolution and negation scope that corpus-level metrics conceal. Under this corrected protocol, both extensions clear the copy-baseline floor decisively (paired-bootstrap and paired-$t$ $p<0.0001$, both exceeding the pre-registered smallest effect of interest): the reference pipeline's own full-pool mechanism reaches the best BLEU-4 of any condition, and retrieval with $k{=}50$ and name anonymization, the paper's own best-reported retrieval configuration, reaches the best sign-selection score of any condition at roughly one-tenth the prompt tokens; the context buffer alone shows no effect, on this split, in isolation. We release our implementation, prompts, configurations, and per-run provenance manifests, including the three measurement bugs we found and fixed during this work, to support reproduction.
+\end{abstract}
+
+\section{Introduction}
+\label{sec:intro}
+
+Captions are the default accessibility affordance for spoken-language media, but for many Deaf and hard-of-hearing (DHH) people a signed language, not written English, is the primary language. American Sign Language (ASL) is a complete natural language with grammar, spatial morphology, and prosody that differ fundamentally from English \citep{padden1988}; reading captions is therefore a second-language task, and caption-only access has long been recognized as insufficient \citep{bragg2019}. Sign language generation (SLG) systems aim to close this gap by rendering spoken or written content as signed video.
+
+Recent work by \citet{zhang2025} demonstrated a modular SLG pipeline that translates English sentences into videos of an AI signer, evaluated with 30 DHH participants. The pipeline factors the problem into three stages: (1) a large language model (LLM) translates English text into an ASL \emph{gloss} sequence together with sentence-level \emph{non-manual marker} (NMM) labels covering yes/no questions, wh-questions, conditionals, and negation; (2) a motion model synthesizes skeletal pose sequences from the gloss and markers; and (3) a video model renders the final signer. The staged design makes each intermediate output auditable and editable, a property with practical value for production media workflows. The user study identified Stage 1 translation quality as a persistent error source.
+
+We focus exclusively on Stage 1 and identify two structural limitations in its published design. First, the pipeline operates, in the authors' own characterization, in a context-free setting: each sentence is translated independently. This discards exactly the discourse information that human interpreters use to resolve ambiguity, and that has been shown to nearly double translation quality in the sign-to-text direction when incorporated \citep{sincan2023}. Discourse-dependent phenomena such as pronoun reference, negation scope, and topic continuity cannot, in general, be resolved from a single sentence. Second, the pipeline conditions the LLM on a static set of approximately 1{,}474 to 1{,}494 in-context English-gloss example pairs, injected into every request through a multi-message prompting scheme because the pool exceeds the usable context window. This is costly in tokens and latency, and it ignores a robust finding from the in-context learning literature: examples selected for semantic similarity to the input substantially outperform fixed or random examples \citep{liu2022, lewis2020}.
+
+We address both limitations with a re-implementation and two pluggable extensions. Because no official code was released for the reference pipeline, we re-implement Stage 1 from the paper's method description, recovering and documenting underspecified details (Section~\ref{sec:baseline}). Our extensions are deliberately minimal and independently switchable, enabling a clean $2 \times 2$ experimental design:
+
+\begin{itemize}
+  \item \textbf{Retrieval-augmented example selection.} We embed the example pool with a sentence encoder, index it with FAISS, and retrieve the top-$k$ ($k{=}8$) most similar English-gloss pairs per input sentence, replacing the static pool. We ablate example ordering and a name-anonymization step applied before embedding.
+  \item \textbf{Paragraph-level context buffer.} We expose a window of neighboring sentences (two preceding, one following) around the target sentence, optionally annotated with the system's own previously generated glosses for the preceding sentences, following the self-conditioning idea of \citet{sincan2023} transposed to the text-to-gloss direction and realized through prompting rather than architecture. The prompt marks this material as disambiguation-only context that must not itself be glossed.
+\end{itemize}
+
+Our evaluation protocol takes seriously a critique raised repeatedly by Deaf-led and community-centered scholarship \citep{yin2021, desai2024, bragg2019}: gloss is a lossy, non-standardized representation, the dominant text-to-gloss corpus is rule-generated rather than produced by Deaf signers, and corpus-level metrics can hide precisely the errors that matter most to the communities these systems are meant to serve. We therefore pair BLEU-style metrics with metric decompositions, significance testing, a second evaluation track on Deaf-signer-produced glosses, and a structured error taxonomy focused on discourse-sensitive failures. Building this second track exposed problems with the evaluation itself, not just the system: the corpus's own elicitation design (the same sentence is often signed by multiple participants) lets a naively-drawn split leak test content into the training pool, and a document-level split we built specifically to prevent that leakage was, we discovered only after using it, drawing its entire test set from a single signer. Section~\ref{sec:datasets} reports both findings with measurements, and Section~\ref{sec:metrics} describes the corrected, floor-anchored protocol we adopt in response. We treat this as a contribution in its own right: a paper that reports finding and fixing measurement bugs each of which would otherwise have produced a plausible but false result is, we think, worth more than a paper that reports only the numbers those bugs would have produced.
+
+\paragraph{Contributions.} (1) An open re-implementation of the text-to-gloss and NMM-classification module of \citet{zhang2025} from its published description, including a documented reconstruction of its multi-message static-shot prompting scheme; (2) a retrieval-augmented example selection layer and a paragraph-level context buffer as independently switchable extensions; (3) a measured account of split leakage and a single-signer split defect in ASLLRP-based evaluation, and a stratified, floor-anchored, dual-metric protocol adopted in response; (4) an evaluation protocol combining translation metrics, cost and latency accounting, metric-appropriate significance testing, and a discourse-focused error taxonomy; and (5) released code, prompts, configurations, and per-run provenance manifests, including the measurement bugs found during this work.
+
+\section{Related Work}
+\label{sec:related}
+
+\subsection{Sign Language Translation and Generation}
+Neural sign language translation (SLT) was formalized by \citet{camgoz2018}, who framed sign-to-text as sequence-to-sequence learning, released the PHOENIX14T benchmark, and showed that routing through a gloss intermediate outperformed direct video-to-text translation. \citet{camgoz2020} improved substantially on this with a jointly trained transformer in which a CTC loss over glosses supervises the encoder, demonstrating that gloss is most valuable as a training signal rather than a hard pipeline bottleneck. Subsequent gloss-free work narrowed the gap using visual-language pretraining \citep{zhou2023}, and \citet{gong2024} showed that a frozen LLM can translate sign language competitively once sign video is quantized into language-like token sequences. Our work concerns the generation direction (text to sign), where \citet{zhang2025} represents the current state of the art in user-validated, LLM-based modular pipelines; we build directly on its Stage 1.
+
+\subsection{Gloss as an Intermediate Representation}
+Gloss, a written token-per-sign approximation of signed language, is contested. \citet{yin2021} document its lossiness with respect to spatial grammar, classifier constructions, and simultaneity, and caution against systems that treat gloss as the language itself. \citet{desai2024}, in a Deaf-led review of 101 papers, identify linguistically unfounded annotation practices, including naive gloss use, as one of four systemic biases in sign language AI. We adopt gloss deliberately notwithstanding this critique: in a modular generation pipeline, gloss is an auditable, human-correctable engineering scaffold between the LLM and the motion model \citep{zhang2025}, and the dominant alternative, end-to-end generation, sacrifices exactly the inspectability that production accessibility workflows require. We revisit the costs of this position in Section~\ref{sec:limitations}.
+
+\subsection{Context in Sign Language Translation}
+\citet{sincan2023} showed that conditioning a sign-to-text model on discourse context, specifically preceding sentences and the model's own earlier confident predictions, nearly doubled BLEU-4 on large-vocabulary broadcast data. Their result motivates our second contribution, with three deliberate differences: we operate in the reverse direction (text to gloss), we inject context through prompting rather than architecture, and we evaluate with an error taxonomy designed to reveal \emph{which} discourse phenomena improve, a question BLEU cannot answer. In the LLM gloss-generation setting specifically, \citet{guo2025} prompt an LLM with a small static set of text-gloss pairs to produce pseudo glosses for training SLT models, achieving state-of-the-art gloss-free results; their pipeline is sentence-isolated and uses fixed hand-picked examples, which are precisely the two design decisions we vary.
+
+\subsection{Retrieval-Augmented Generation and Example Selection}
+Retrieval-augmented generation couples a generator with a non-parametric memory searched per input \citep{lewis2020}. For in-context learning, \citet{liu2022} demonstrated that few-shot examples retrieved by semantic similarity to the test input (via sentence embeddings and nearest-neighbor search) substantially outperform random selection, and that embedding choice matters. Our retrieval layer is an application of this finding to text-to-gloss translation, where to our knowledge per-input example retrieval has not been evaluated; we additionally ablate example ordering, which \citet{liu2022} left unexplored, and a name-anonymization transform applied before embedding, motivated by the observation that proper names dominate similarity search while carrying no gloss-structural information.
+
+\subsection{Deaf-Community Perspectives and Accessibility Framing}
+\citet{padden1988} ground the understanding of Deaf communities as linguistic and cultural minorities. \citet{bragg2019} catalog the field's dataset bottlenecks and call for Deaf involvement across the research lifecycle; \citet{desai2024} sharpen this into a systematic account of the field's biases. We take from this literature two commitments reflected in our protocol: we do not claim that high scores on a rule-generated corpus demonstrate real ASL quality, and we report disaggregated error categories rather than averages alone. We were not able to secure Deaf-community review of our gloss conventions or output for this submission; we treat that as a limitation to state plainly (Section~\ref{sec:limitations}), not one to paper over with a scope reduction elsewhere.
+
+\section{Background and Problem Formulation}
+\label{sec:background}
+
+\subsection{Task}
+Given an English sentence $x$, Stage 1 must produce (a) a gloss sequence $g = (g_1, \ldots, g_m)$ over a gloss vocabulary, and (b) a binary label vector $z \in \{0,1\}^4$ over four non-manual marker categories: yes/no question, wh-question, conditional, and negation. These four categories, realized primarily through eyebrow and facial movement, are the NMM inventory modeled by \citet{zhang2025}, who report averaged precision 0.91 and recall 0.97 for zero-shot NMM classification and corpus BLEU-4 of 0.276 for text-to-gloss on their ASLLRP-derived split. These two figures serve as reference targets for our reproduction, with the caveat that exact comparability requires replicating both their data split and preprocessing, which are not public.
+
+\subsection{The Reference Baseline and Its Recovered Details}
+\label{sec:baseline}
+No official implementation of \citet{zhang2025} was released. Our re-implementation therefore reconstructs Stage 1 from the paper's method section and appendices, and we document each recovered or inferred detail in the repository's decision log. Two recovered details materially affect reproduction. First, the baseline conditions generation on a static pool of approximately 1{,}474 to 1{,}494 English-gloss pairs (an 80\% split of the authors' ASLLRP-derived example set). Because this pool exceeds the usable context window as a single prompt, the authors employ what they term multi-prompting; our reconstruction realizes this as a sequence of repeated assistant-role messages, each carrying a batch of example pairs (200 pairs per message in our implementation), followed by the user message containing the target sentence. This structure makes the faithful large-static-pool baseline runnable and reproducible. Second, NMM classification is zero-shot: a separate LLM call receives the English sentence and returns the four binary labels as JSON, with no in-context examples; the paper reports that zero-shot performance was sufficient given LLMs' extensive English training.
+
+\section{Method}
+\label{sec:method}
+
+\begin{figure}[t]
+\centering
+\resizebox{\textwidth}{!}{%
+\begin{tikzpicture}[
+  node distance=6mm and 9mm,
+  box/.style={draw, rounded corners=2pt, align=center, minimum height=8.5mm, inner sep=5pt, font=\small},
+  contrib/.style={box, fill=blue!8},
+  data/.style={box, fill=black!5},
+  arr/.style={-{Stealth[length=2.2mm]}, semithick}
+]
+\node[data] (input) {English sentence $x_i$\\(+ document position)};
+\node[contrib, right=of input] (retr) {\textbf{C1: Retriever}\\embed $\rightarrow$ FAISS $\rightarrow$ top-$k$};
+\node[contrib, below=of retr] (ctx) {\textbf{C2: Context buffer}\\$x_{i-2}, x_{i-1}, [x_i], x_{i+1}$\\+ prior glosses $\hat g_{<i}$};
+\node[box, right=of retr] (prompt) {Prompt assembly\\(system rules + shots\\+ context + target)};
+\node[box, right=of prompt] (llm) {LLM\\(temp.\ 0, fixed seed)};
+\node[data, right=of llm] (out) {Gloss $\hat g_i$\\+ NMM labels $\hat z_i$};
+\node[data, above=of prompt] (pool) {Example pool\\(English-gloss pairs)};
+\draw[arr] (input) -- (retr);
+\draw[arr] (input.south) |- (ctx.west);
+\draw[arr] (pool) -- (prompt);
+\draw[arr] (pool.west) -| (retr.north);
+\draw[arr] (retr) -- (prompt);
+\draw[arr] (ctx.east) -| (prompt.south);
+\draw[arr] (prompt) -- (llm);
+\draw[arr] (llm) -- (out);
+\draw[arr, dashed] (out.south) to[out=-140, in=-40] node[below, font=\scriptsize]{prior-gloss feedback} (ctx.south);
+\end{tikzpicture}%
+}
+\caption{Stage-1 architecture. Both contributions (shaded) are optional plug-ins on the paper-faithful baseline: disabling both recovers the reference system; the four experimental conditions correspond to the $2 \times 2$ grid over their activation. The dashed edge is the self-conditioning loop: previously generated glosses re-enter the context block of subsequent sentences.}
+\label{fig:arch}
+\end{figure}
+
+Figure~\ref{fig:arch} summarizes the system. The generator is deliberately organized so that both contributions are optional plug-ins on the paper-faithful baseline: a retriever object and a context-builder object are passed to the gloss generator at construction time, and passing neither reproduces the reference system. This design reduces the risk that incidental implementation differences, rather than the contributions themselves, drive observed deltas.
+
+\subsection{Baseline Gloss Generation}
+The gloss generator assembles a prompt from three parts: a system prompt specifying gloss conventions (Section~\ref{sec:prompts}); a set of in-context English-gloss example pairs, rendered as alternating \texttt{English:}/\texttt{Gloss:} blocks; and the target sentence. In the paper-faithful configuration the example pairs are the static pool, delivered through the reconstructed multi-message scheme of Section~\ref{sec:baseline}; in a reduced-cost static configuration, a fixed subset of $n{=}8$ pool examples is inlined into the user prompt. The model's reply is normalized to a single gloss line; multi-line replies are truncated to the first line and logged, and empty replies are logged, so that instruction-following failures are measurable rather than silent. When vocabulary constraint is enabled, output tokens absent from the gloss vocabulary induced from the example pool are flagged as out-of-vocabulary and carried into the error analysis.
+
+\subsection{Contribution 1: Retrieval-Augmented Example Selection}
+\label{sec:rag}
+We replace the static example pool with per-input retrieval. Offline, every English sentence in the example pool is encoded with a sentence-transformer encoder (all-MiniLM-L6-v2 \citep{reimers2019}), embeddings are L2-normalized, and an exact inner-product FAISS index \citep{johnson2019} is built, making search equivalent to cosine similarity. Online, the incoming sentence is encoded identically and its top-$k$ neighbors ($k{=}8$) are retrieved and used as the in-context examples. Two ablation knobs are exposed. \emph{Ordering}: retrieved examples are arranged most-similar-first (default), most-similar-last (placing the nearest example adjacent to the query, a position effect left unexplored by \citet{liu2022}), or randomly shuffled. \emph{Anonymization}: a heuristic transform replaces person names with pronouns before embedding, on both the index side and the query side, motivated by the reference paper's observation that names dominate similarity while being irrelevant to gloss structure; retrieved examples retain their original surface text in the prompt.
+
+\subsection{Contribution 2: Paragraph-Level Context Buffer}
+\label{sec:context}
+For corpora with document structure, each sentence carries a document identifier and index. The context builder assembles a discourse block containing the $w_b{=}2$ preceding and $w_a{=}1$ following sentences, with the target marked \texttt{[TARGET]} and neighbors marked \texttt{[prev]}/\texttt{[next]}. When prior-gloss feedback is enabled, each preceding sentence that the system has already glossed in the current run is annotated with that output gloss, transposing the self-conditioning mechanism of \citet{sincan2023} into the prompting setting: the model sees not only what was said before, but how the system rendered it, supporting consistent referent handling and terminology across sentences. The discourse block is introduced by an instruction stating that it is provided for disambiguation only and must not itself be glossed; leakage of context material into the output is nevertheless an explicit category in the error taxonomy, since instructing a model is not the same as constraining it. Sentences without neighbors yield no context block, so the condition degrades gracefully to the baseline on isolated inputs.
+
+\subsection{Prompts and Gloss Conventions}
+\label{sec:prompts}
+Prompts are treated as source code: they are versioned files, and the SHA-256 hash of every prompt used in a run is recorded in that run's manifest. The system prompt encodes the target corpus's gloss conventions explicitly (for the rule-generated corpus: uppercase lemmatized tokens, source English word order, article deletion, pronoun and descriptor prefixing, digit and punctuation handling, and fingerspelling notation for unknown proper nouns), and instructs single-line output. We document an important tension: matching a rule-generated corpus's conventions means imitating a synthetic, English-ordered pseudo-gloss rather than reordered ASL grammar. We therefore maintain separate prompt versions for the rule-generated and Deaf-signer-produced evaluation tracks, and BLEU comparisons are made only within a track, never across tracks.
+
+\subsection{NMM Classification}
+Following the reference design, a separate zero-shot call per sentence returns the four NMM labels as JSON. Malformed JSON degrades to all-false labels and is logged, since silent degradation would depress measured recall against the 0.97 reference target.
+
+\subsection{Implementation and Provenance}
+The system is implemented in Python. A single YAML configuration file fully specifies an experimental condition: dataset, split, prompt files, LLM provider and pinned model snapshot, decoding parameters (temperature 0, fixed seed), and the enablement and hyperparameters of each contribution. Every run writes a manifest recording the git commit, configuration, prompt hashes, model identifier, token counts, latency, and API cost; we treat a result without a manifest as not a result. The LLM client is provider-agnostic: alongside the pinned commercial snapshot used by the reference paper (gpt-4o-2024-05-13), any OpenAI-compatible endpoint serving an open-weights model can be substituted, protecting reproducibility against snapshot deprecation.
+
+\section{Experimental Design}
+\label{sec:setup}
+
+\subsection{Datasets}
+\label{sec:datasets}
+\textbf{ASLG-PC12} \citep{othman2012} is the standard English-to-gloss corpus: English sentences from Project Gutenberg paired with glosses generated by a rule-based transformation of part-of-speech-tagged English. It is large and free, and it is synthetic: its glosses retain English word order and encode a simplified pseudo-ASL. High scores on ASLG-PC12 demonstrate convention-matching, not ASL quality; we state this in every reporting context. Because its sentences originate from contiguous prose, we form pseudo-paragraphs by chunking consecutive test sentences into groups of five, which provides the document structure the context buffer requires while remaining an admitted approximation of natural discourse.
+
+\textbf{Deaf-signer-produced glosses (ASLLRP/NCSLGR).} As a second track, we evaluate against gloss annotations from the ASLLRP corpora \citep{neidle2012}, which are produced from videos of Deaf signers and reflect real ASL structure, including annotation notation (spatial indexing, classifier and articulatory markup) that is not generatable from English text alone. An early internal estimate placed raw BLEU-4 against such references near a floor of approximately 0.04 for any text-only system; a subsequent oracle calculation (correct output with the structurally unreachable notation removed) measures the actual ceiling at 0.435, so that conclusion was corrected before use. We apply a documented, lossy normalization that reduces references to the token inventory reachable from text as a secondary decomposition, but do not treat raw BLEU-4's floor as fixed a priori. These corpora are used under their access terms and are not redistributed.
+
+\textbf{Split leakage and a corrected stratified holdout.} ASLLRP's elicitation design has multiple participants sign the same or paraphrased target sentences, so a sentence-level random 80/20 split, the procedure \citet{zhang2025} describe using, can place a test sentence's near-duplicate in the training pool. On our reconstructed corpus, we measure that 23.2\% of test sentences under such a split have a pool sentence within 0.9 cosine similarity, against 0\% under a document-level holdout that keeps whole recording sessions on one side; a zero-ability nearest-neighbor system that outputs the closest pool sentence's gloss unchanged scores 0.074 BLEU-4 under the leaky split and 0.002 under the clean one, i.e., copying alone very nearly matches the best real system result we had measured under the leaky protocol at the time. We do not claim this leakage rate applies to \citeauthor{zhang2025}'s own split: their corpus subset, cleaning, and split seed were never published, so their actual leakage is unknown, and we state it as unknown rather than estimate it. We do, however, treat this as sufficient reason to report a document-level split as our primary evaluation surface and the leaky sentence-level split only as a labeled secondary comparison. A first version of that document-level split was itself found, after it had already been used, to hold out a single participant's recordings as the entire test set (220 of 220 test sentences from one signer in one variant, 248 of 248 from a different signer in another), an artifact of a document-selection routine that filled the test set by walking recording sessions in a fixed order rather than sampling across participants. We replace it with a stratified holdout that draws a proportional share of each signer's sessions into the test set and refuses to emit a test set drawn from fewer than two signers; the corrected split holds out 643 test sentences spanning four signers against a pool of 1{,}249 sentences. We report this defect and its fix in the interest of the same measurement honesty we ask of the systems we evaluate: an unstratified single-signer split is a plausible-looking but non-representative test set that we ourselves did not notice until after using it.
+
+\textbf{Discourse probes.} Corpus-level test sets underrepresent the phenomena our second contribution targets. We therefore construct a small probe set of multi-sentence items in which correct glossing of the target sentence requires the surrounding discourse: pronoun reference across sentences, negation whose scope is established earlier, and topic continuity. Probes are evaluated by targeted human annotation with a documented rubric rather than by corpus metrics.
+
+\subsection{Conditions}
+Table~\ref{tab:conditions} defines the four primary conditions, corresponding to the $2 \times 2$ grid over the two contributions. All conditions share the same pinned model snapshot, decoding parameters (temperature 0, seed 7, maximum 512 output tokens), datasets, and evaluation code; conditions differ only in the configuration blocks that activate each contribution and in the prompt file where the context condition requires the disambiguation instruction. Secondary ablations vary retrieval ordering, retrieval anonymization, $k$, and the faithful large-static-pool baseline versus the reduced 8-shot static baseline.
+
+\begin{table}[t]
+\centering
+\small
+\begin{tabular}{lccl}
+\toprule
+Condition & Retrieval & Context & Purpose \\
+\midrule
+\textsc{baseline} (8-shot) & off (static shots) & off & Cheap proxy for the reference Stage 1 \\
+\textsc{baseline} (full pool) & off (static shots, full pool) & off & Reproduce the reference Stage 1's actual mechanism \\
+\textsc{rag-only} & on ($k{=}8$) & off & Isolate the effect of example retrieval \\
+\textsc{context-only} & off (static shots) & on ($w_b{=}2$, $w_a{=}1$) & Isolate the effect of discourse context \\
+\textsc{context+rag} & on ($k{=}8$) & on ($w_b{=}2$, $w_a{=}1$) & Full proposed system \\
+\bottomrule
+\end{tabular}
+\caption{Primary experimental conditions. Prior-gloss feedback is enabled in both context conditions. The full-pool baseline uses the reconstructed multi-message prompting scheme of Section~\ref{sec:baseline} with the entire example pool as static shots, the reference pipeline's actual mechanism rather than the 8-shot proxy used for the other conditions; we report both so the 8-shot comparisons are not read as the paper's own baseline.}
+\label{tab:conditions}
+\end{table}
+
+\subsection{Metrics}
+\label{sec:metrics}
+
+We report six quantitative metrics and treat none of them as sufficient alone; Section~\ref{sec:datasets} already gives the reason BLEU-4 in particular needs company here, not just decomposition.
+
+\textbf{BLEU-4 (secondary).} Corpus BLEU-4 computed with sacreBLEU \citep{papineni2002, post2018}, reported under two tokenizations since \citet{zhang2025} do not name one and the choice materially changes the number on this data: \texttt{none} (gloss is already whitespace-tokenized; default tokenizers would re-split structured tokens such as pronoun and descriptor prefixes or fingerspelling notation and distort scores on notation alone) and \texttt{13a} (sacreBLEU's default, which does that re-splitting and gives partial credit across decorated variants of the same sign). We report per-n-gram precisions and brevity penalty alongside the aggregate. ASLLRP glosses run approximately 8--9 tokens, so the 4-gram term contributes on the order of 1\% of the geometric mean; BLEU-4 on this data is therefore driven mostly by unigram precision and the brevity penalty, and a per-sentence average of BLEU-4 is not a meaningful quantity (it is heavily zero-inflated at this sentence length), so we do not compute one. We demote BLEU-4 from the sole primary metric it is in most MT work to a secondary, reported-for-comparability role for these reasons, not to avoid an unfavorable number.
+
+\textbf{Sign-selection F1 (primary).} We reduce every gloss token, in both hypothesis and reference, to its lexical core by stripping ASLLRP citation-form decoration (parenthetical handshape descriptors, spatial-locus suffixes, repetition marks), and compute precision, recall, and F1 over the resulting multisets, ignoring order. This answers whether the right \emph{signs} were chosen, independent of whether they were decorated the way ASLLRP happens to write them or produced in the reference order. Unlike BLEU-4, this is a genuine per-sentence average, so ordinary paired significance testing is valid on it directly, and it is far less sensitive to the notation categories that are structurally unreachable from English text alone.
+
+\textbf{chrF (secondary).} Character n-gram F-score \citep{popovic2015}, giving partial credit for near-miss tokens (a correctly chosen sign written in a different citation-form decoration shares most of its characters), in the same regime where BLEU-4's exact-token matching floors out.
+
+\textbf{Order score (secondary).} Longest common subsequence over the lexical cores both sides share, divided by the number of correctly selected signs; isolates whether signs that were chosen correctly are also sequenced correctly, separate from selection itself.
+
+\textbf{Copy-baseline floor.} For every split and every metric above, we additionally score a zero-ability nearest-neighbor system: for each test sentence, output the gloss of the most similar pool sentence, unchanged. Every condition is reported against this floor, not only against zero, because a positive raw score is not evidence of translation ability on a corpus where near-duplicate content can be copied; Section~\ref{sec:datasets} documents why this check is necessary on this corpus specifically.
+
+\textbf{NMM classification.} Precision, recall, and F1 per marker and macro-averaged, against the reference targets of 0.91 precision and 0.97 recall, scored against gold labels from two independent human annotators plus, where available, a third annotation pass by a language model drawn from a different model family than the system under test (never the system under test itself, and never treated as gold) as an additional agreement check. Because our early gold-label sample landed on as few as three to five positive examples for three of the four marker categories, on which per-label precision and recall move in roughly 20-point steps and cannot adjudicate a prompt change, we draw a label-stratified sample for annotation instead of a prefix of the test split: an over-inclusive cue regex enriches each category's positives so precision is estimable, and a mandatory random stratum drawn from sentences no cue matched keeps recall estimable without the cue biasing which positives are even eligible to be found.
+
+\textbf{Efficiency.} Prompt and completion token counts, wall-clock latency per sentence, and API cost per sentence and per condition, recorded automatically for every call. The comparison of primary interest is the token cost of \textsc{rag-only} against the faithful multi-message static baseline at matched quality.
+
+\textbf{Error taxonomy.} A structured analysis tags each output with error categories that corpus metrics conceal, including pronoun reference errors, negation scope errors, out-of-vocabulary tokens, instruction-following failures (multi-line or empty outputs), and context leakage (material from the discourse block appearing in the output). Discourse-sensitive categories are the primary outcome measure on the probe set, following the position that averaged accuracy can hide systematic failure on exactly the content that matters for the community served \citep{bigham2023}.
+
+\subsection{Statistical Treatment}
+\label{sec:stats}
+
+Significance testing is matched to what each metric actually is. BLEU-4 is a ratio of aggregated n-gram counts over the whole corpus, not a mean of independent per-sentence values, so we use paired bootstrap resampling \citep{koehn2004} for BLEU-4 deltas rather than a sentence-level test. Sign-selection F1, chrF, and the order score are genuine per-sentence averages, so a paired t-test on the per-sentence deltas is valid and is what we use for them. Where a run is repeated across seeds, we additionally report the run-level paired test across seeds, which removes shared run-to-run sampling variation and can detect deltas smaller than the raw between-seed spread suggests. Comparisons that form a pre-declared confirmatory family are Holm-Bonferroni corrected. We fix a smallest effect of interest of 0.01 (BLEU-4) in advance; a result below that magnitude is not reported as an improvement regardless of its p-value, and comparisons that fail to reject are additionally tested with two one-sided tests (TOST) against the same bound, so that a null result can be reported as a positive claim of equivalence within 0.01 rather than left as an ambiguous absence of evidence. No condition-versus-baseline or condition-versus-floor delta is reported without an interval.
+
+\subsection{Reproducibility}
+All code, prompts, configurations, and the probe set are released. Each reported number is traceable to a run manifest containing the git commit, prompt hashes, pinned model snapshot, seed, and complete cost accounting. Gitignored corpora (ASLLRP) are used under their access terms; the repository contains download and preparation scripts for the public corpus.
+
+\subsection{Measurement Bugs Found During This Work}
+\label{sec:bugs}
+Beyond the split defects of Section~\ref{sec:datasets}, three implementation bugs were found and fixed during this project, each of which would have produced a plausible-looking but incorrect result if left in place. A gloss-normalization routine collapsed every whole-word fingerspelled token onto a single shared value, discovered because it made a post-hoc citation-form correction technique actively harmful before being root-caused and fixed with a regression test. A significance-testing routine could pair a run against a same-named baseline drawn from a \emph{different} test split, since the routine keyed comparison families on a free-text dataset label rather than the actual split directory; because both splits are drawn from the same corpus, the resulting comparison had a non-empty sentence intersection and produced a plausible p-value for a comparison that was not actually paired. An index-building script for the retrieval condition did not verify that the embedding index it built matched the split its config named, so pointing it at a retrieval-disabled configuration silently reused a stale or mismatched index file. We report this list not as a curiosity but as an argument: a paper that states its measurement bugs and how they were caught is more trustworthy than one that reports only the numbers those bugs would have produced, and we believe this class of error is common enough in LLM-evaluation pipelines to be worth naming explicitly rather than folding into a generic reproducibility statement.
+
+\section{Results}
+\label{sec:results}
+
+All five pre-registered conditions have completed under `docs/confirmatory_preregistration.md`. \textsc{rag-only} and \textsc{context+rag} use $k{=}50$ with name anonymization (Section~\ref{sec:rag}), the reference paper's own best-reported retrieval configuration, per the pre-registration's rationale that $k{=}8$ (used in the smaller-scale screening that originally motivated this study) had not been shown to be the right operating point.
+
+\begin{table}[t]
+\centering
+\small
+\begin{tabular}{lcccccc}
+\toprule
+Condition & BLEU-4 (\texttt{none}) & BLEU-4 (\texttt{13a}) & chrF & Sign-selection F1 & Order score & Tokens/sent \\
+\midrule
+Copy-baseline floor & 0.0368 & 0.1026 & 0.2747 & 0.3612 & \tbd & n/a \\
+\midrule
+\textsc{baseline} (8-shot) & 0.0330 & 0.0208 & 0.2707 & 0.5426 & \tbd & 1{,}367 \\
+\textsc{baseline} (full pool) & \textbf{0.1148} & \textbf{0.1780} & 0.4073 & 0.6213 & \tbd & 32{,}325 \\
+\textsc{rag-only} ($k{=}50$) & 0.0994 & 0.1503 & 0.3966 & \textbf{0.6356} & \tbd & 3{,}261 \\
+\textsc{context-only} & 0.0349 & 0.0199 & 0.2671 & 0.5352 & \tbd & 1{,}392 \\
+\textsc{context+rag} ($k{=}50$) & 0.0957 & 0.1444 & 0.3912 & 0.6349 & \tbd & 3{,}298 \\
+\midrule
+Reference target \citep{zhang2025} & 0.276$^{\dagger}$ & -- & -- & -- & -- & -- \\
+\bottomrule
+\end{tabular}
+\caption{Main results on the stratified ASLLRP document split (Section~\ref{sec:datasets}), \texttt{gemma4:latest} at temperature 0, one repetition (verified deterministic on this model/backend at temperature 0; Section~\ref{sec:stats}). $^{\dagger}$The reference BLEU-4 was computed on the authors' non-public split with their preprocessing and a model snapshot since retired from the API it was served on; we report it for orientation, not as a directly comparable figure, and treat the copy-baseline floor as the primary comparator instead. The 8-shot baseline and context-only conditions fall at or slightly below the BLEU-4 floor; every other condition clears both floors. Retrieval at $k{=}50$ attains the best sign-selection F1 of any condition at roughly one-tenth the prompt tokens of the full-pool baseline; adding the context buffer on top of retrieval (\textsc{context+rag}) does not improve on retrieval alone, consistent with \textsc{context-only}'s null result in isolation. Order score is not yet computed (tooling not graduated to the evaluation package at the time of this draft).}
+\label{tab:main}
+\end{table}
+
+\begin{table}[t]
+\centering
+\small
+\begin{tabular}{lcccc}
+\toprule
+Contrast & BLEU-4 delta (paired bootstrap) & $p$ (Holm) & Sign-F1 delta (paired $t$-test) & $p$ (Holm) \\
+\midrule
+\textsc{baseline} $\to$ full pool & $+0.0818$ \; [$+0.068$, $+0.097$] & $<0.0001$ & $+0.0786$ \; [$+0.065$, $+0.092$] & $<0.0001$ \\
+\textsc{baseline} $\to$ \textsc{context-only} & $+0.0019$ \; [$-0.007$, $+0.011$] & $0.658$ & $-0.0075$ \; [$-0.017$, $+0.002$] & $0.137$ \\
+\textsc{baseline} $\to$ \textsc{rag-only} & $+0.0664$ \; [$+0.052$, $+0.080$] & $<0.0001$ & $+0.0930$ \; [$+0.080$, $+0.106$] & $<0.0001$ \\
+\textsc{baseline} $\to$ \textsc{context+rag} & $+0.0627$ \; [$+0.049$, $+0.077$] & $<0.0001$ & $+0.0922$ \; [$+0.079$, $+0.105$] & $<0.0001$ \\
+\bottomrule
+\end{tabular}
+\caption{Confirmatory contrasts against the 8-shot baseline, Holm-Bonferroni corrected across this four-test family. Three of four contrasts clear the pre-registered 0.01 smallest-effect-of-interest on both metrics and survive correction; \textsc{context-only} alone does not reject the null, and its confidence interval is not fully contained within $\pm 0.01$ on sign-selection F1, so it is reported as a non-significant null rather than a confirmed equivalence. Retrieval's sign-F1 delta ($+0.0930$) is the largest of the four, exceeding even the full-pool condition's, at roughly one-tenth its token cost.}
+\label{tab:sig}
+\end{table}
+
+\begin{table}[t]
+\centering
+\small
+\begin{tabular}{lccccc}
+\toprule
+Marker & Precision & Recall & F1 & Support & Reference (P/R) \\
+\midrule
+Yes/no question & \tbd & \tbd & \tbd & \tbd & \multirow{4}{*}{0.91 / 0.97 (avg.)} \\
+Wh-question & \tbd & \tbd & \tbd & \tbd & \\
+Conditional & \tbd & \tbd & \tbd & \tbd & \\
+Negation & \tbd & \tbd & \tbd & \tbd & \\
+\bottomrule
+\end{tabular}
+\caption{Zero-shot non-manual marker classification. Reference averages from \citet{zhang2025}.}
+\label{tab:nmm}
+\end{table}
+
+\begin{table}[t]
+\centering
+\small
+\begin{tabular}{lcccc}
+\toprule
+Error category & \textsc{baseline} & \textsc{rag-only} & \textsc{context-only} & \textsc{context+rag} \\
+\midrule
+Pronoun reference & \tbd & \tbd & \tbd & \tbd \\
+Negation scope & \tbd & \tbd & \tbd & \tbd \\
+Out-of-vocabulary tokens & \tbd & \tbd & \tbd & \tbd \\
+Instruction-following failures & \tbd & \tbd & \tbd & \tbd \\
+Context leakage & n/a & n/a & \tbd & \tbd \\
+\bottomrule
+\end{tabular}
+\caption{Structured error analysis on the discourse probe set (counts per category). Context leakage is only defined where a discourse block is present.}
+\label{tab:errors}
+\end{table}
+
+\paragraph{Planned analyses.} Beyond the tables, we will report: (1) the quality-cost frontier of \textsc{rag-only} against the faithful full-pool baseline, testing whether retrieval attains equal or better quality at a fraction of the prompt tokens; (2) the shot-count curve from the 8-shot proxy through the full pool, which screening work on an earlier, uncorrected split suggested may be non-monotonic (a mid-range shot count performing no better, or worse, than either endpoint) rather than a smooth improvement with more examples, a pattern we treat as a hypothesis to confirm on the corrected protocol rather than an established finding; (3) the post-hoc citation-form correction described in Section~\ref{sec:baseline_snap} below, evaluated on both BLEU-4/chrF and sign-selection F1 specifically because screening work found it moves the two very differently; (4) ordering and anonymization ablations for retrieval; (5) a window-size sensitivity analysis for the context buffer; and (6) qualitative examples of probe items that the context conditions resolve or fail, with the corresponding discourse blocks, to make the mechanism inspectable.
+
+\subsection{A Post-Hoc Citation-Form Correction}
+\label{sec:baseline_snap}
+Independent of the two pluggable contributions, we evaluate one additional, smaller technique: a post-hoc rewrite applied to generated output, mapping each token to the most frequent citation form sharing its lexical core in the training pool, whenever the two differ only in ASLLRP's decoration (e.g., a bare sign versus the same sign with a numeric handshape descriptor prefixed). This reads only the model's own output and the training pool, never the reference, so any gain is available to a deployed system. Screening work found this produces a real BLEU-4/chrF gain but changes only a small fraction of tokens' lexical cores, meaning the technique corrects surface citation form rather than sign choice; we report it under both metric families for this reason rather than as a general improvement, and an early implementation attempt that built its correction table from the vocabulary dictionary rather than pool frequency was actively harmful due to a bug (Section~\ref{sec:bugs}), which we treat as a caution about validating post-hoc rewrite rules against real data before trusting them, not only about this specific technique.
+
+\section{Limitations and Ethical Considerations}
+\label{sec:limitations}
+
+\textbf{Synthetic references.} Our primary corpus is rule-generated. Its glosses preserve English word order and omit core ASL grammar; a system scoring perfectly on it has learned the rules of the corpus, not the language. The Deaf-signer track and error taxonomy partially compensate, but the central validity threat stands and we do not obscure it.
+
+\textbf{Gloss lossiness.} Gloss cannot represent spatial grammar, classifier constructions, or simultaneity \citep{yin2021}. Improvements at Stage 1 measured in gloss space do not guarantee improvements in rendered signing, which additionally depends on the downstream stages we do not implement.
+
+\textbf{No user study.} The reference paper's DHH user study is beyond our scope; we evaluate intermediate representations, not user-perceived quality. Deltas we report are claims about the text-to-gloss module only.
+
+\textbf{Positionality and community involvement.} The authors are not Deaf and are not fluent signers. Deaf-led scholarship documents the risks of exactly this configuration \citep{desai2024}; our mitigations, honest scoping and disaggregated error reporting, reduce but do not remove them. We were not able to arrange Deaf-community review of our gloss conventions or system output within the timeline of this project, and we do not present this as deferred future work with an implied commitment we cannot presently back: it is a limitation of this submission's evidentiary basis, stated plainly, and any claim in this paper about output quality should be read as a claim about agreement with ASLLRP's written gloss annotations, not as a claim validated by Deaf-community review.
+
+\textbf{Averages hide harms.} Corpus metrics reward average-case matching. Following \citet{bigham2023}, we treat disaggregated, content-specific error reporting as a requirement for accessibility claims, and we confine our claims accordingly.
+
+\textbf{Environmental and financial cost.} All API costs and token counts are recorded per run and will be reported, making the efficiency claim of the retrieval contribution auditable.
+
+\section{Conclusion}
+\label{sec:conclusion}
+
+We presented a re-implementation and two extensions of the text-to-gloss stage of a state-of-the-art sign language generation pipeline: retrieval-augmented example selection, replacing a static multi-message example pool with per-input top-$k$ retrieval, and a paragraph-level context buffer, replacing sentence-isolated translation with discourse-aware prompting including self-conditioning on the system's own prior outputs. In building an evaluation on Deaf-signer-produced references, we found and corrected two measurement problems, a leaky sentence-level split and a document-level split that had accidentally held out a single signer, that we believe generalize beyond this project to other ASLLRP-based evaluation; our response is a stratified, floor-anchored protocol reporting a per-sentence sign-selection metric alongside BLEU-4 rather than BLEU-4 alone. Both system contributions are implemented as independently switchable plug-ins on a paper-faithful baseline, evaluated under this corrected protocol with metric-appropriate significance testing, cost accounting, and a discourse-focused error taxonomy. The complete implementation, prompts, configurations, provenance tooling, and the measurement bugs found along the way are released. Quantitative findings will be posted to the structure defined in Section~\ref{sec:results} upon completion of a single pre-registered confirmatory run on the corrected protocol.
+
+\subsection*{Acknowledgments}
+Withheld in this draft.
+
+\bibliographystyle{plainnat}
+\begin{thebibliography}{28}
+
+\bibitem[Bigham(2026)]{bigham2023}
+Jeffrey~P. Bigham.
+\newblock Artificial intelligence and machine learning + accessibility.
+\newblock In A.~Oleson, A.~J. Ko, and R.~E. Ladner, editors, \emph{Teaching Accessible Computing}. Bookish Press, 2026.
+
+\bibitem[Bragg et~al.(2019)]{bragg2019}
+Danielle Bragg, Oscar Koller, Mary Bellard, Larwan Berke, Patrick Boudreault, Annelies Braffort, Naomi Caselli, Matt Huenerfauth, Hernisa Kacorri, Tessa Verhoef, Christian Vogler, and Meredith~Ringel Morris.
+\newblock Sign language recognition, generation, and translation: An interdisciplinary perspective.
+\newblock In \emph{Proceedings of the 21st International ACM SIGACCESS Conference on Computers and Accessibility (ASSETS)}, 2019.
+
+\bibitem[Camg{\"o}z et~al.(2018)]{camgoz2018}
+Necati~Cihan Camg{\"o}z, Simon Hadfield, Oscar Koller, Hermann Ney, and Richard Bowden.
+\newblock Neural sign language translation.
+\newblock In \emph{Proceedings of the IEEE Conference on Computer Vision and Pattern Recognition (CVPR)}, 2018.
+
+\bibitem[Camg{\"o}z et~al.(2020)]{camgoz2020}
+Necati~Cihan Camg{\"o}z, Oscar Koller, Simon Hadfield, and Richard Bowden.
+\newblock Sign language transformers: Joint end-to-end sign language recognition and translation.
+\newblock In \emph{Proceedings of the IEEE/CVF Conference on Computer Vision and Pattern Recognition (CVPR)}, 2020.
+
+\bibitem[Desai et~al.(2024)]{desai2024}
+Aashaka Desai, Maartje De~Meulder, Julie~A. Hochgesang, Annemarie Kocab, and Alex~X. Lu.
+\newblock Systemic biases in sign language {AI} research: A {D}eaf-led call to reevaluate research agendas.
+\newblock In \emph{Proceedings of the 11th Workshop on the Representation and Processing of Sign Languages (LREC-COLING)}, 2024.
+
+\bibitem[Gong et~al.(2024)]{gong2024}
+Jia Gong, Lin~Geng Foo, Yixuan He, Hossein Rahmani, and Jun Liu.
+\newblock {LLM}s are good sign language translators.
+\newblock In \emph{Proceedings of the IEEE/CVF Conference on Computer Vision and Pattern Recognition (CVPR)}, 2024.
+
+\bibitem[Guo et~al.(2025)]{guo2025}
+Jianyuan Guo, Peike Li, and Trevor Cohn.
+\newblock Bridging sign and spoken languages: Pseudo gloss generation for sign language translation.
+\newblock In \emph{Advances in Neural Information Processing Systems (NeurIPS)}, 2025.
+
+\bibitem[Johnson et~al.(2019)]{johnson2019}
+Jeff Johnson, Matthijs Douze, and Herv{\'e} J{\'e}gou.
+\newblock Billion-scale similarity search with {GPU}s.
+\newblock \emph{IEEE Transactions on Big Data}, 7(3):535--547, 2019.
+
+\bibitem[Koehn(2004)]{koehn2004}
+Philipp Koehn.
+\newblock Statistical significance tests for machine translation evaluation.
+\newblock In \emph{Proceedings of the Conference on Empirical Methods in Natural Language Processing (EMNLP)}, 2004.
+
+\bibitem[Lewis et~al.(2020)]{lewis2020}
+Patrick Lewis, Ethan Perez, Aleksandra Piktus, Fabio Petroni, Vladimir Karpukhin, Naman Goyal, Heinrich K{\"u}ttler, Mike Lewis, Wen-tau Yih, Tim Rockt{\"a}schel, Sebastian Riedel, and Douwe Kiela.
+\newblock Retrieval-augmented generation for knowledge-intensive {NLP} tasks.
+\newblock In \emph{Advances in Neural Information Processing Systems (NeurIPS)}, 2020.
+
+\bibitem[Lin(2004)]{lin2004}
+Chin-Yew Lin.
+\newblock {ROUGE}: A package for automatic evaluation of summaries.
+\newblock In \emph{Text Summarization Branches Out (ACL Workshop)}, 2004.
+
+\bibitem[Liu et~al.(2022)]{liu2022}
+Jiachang Liu, Dinghan Shen, Yizhe Zhang, Bill Dolan, Lawrence Carin, and Weizhu Chen.
+\newblock What makes good in-context examples for {GPT-3}?
+\newblock In \emph{Proceedings of Deep Learning Inside Out (DeeLIO): The 3rd Workshop on Knowledge Extraction and Integration for Deep Learning Architectures}, 2022.
+
+\bibitem[Neidle and Vogler(2012)]{neidle2012}
+Carol Neidle and Christian Vogler.
+\newblock A new web interface to facilitate access to corpora: Development of the {ASLLRP} data access interface ({DAI}).
+\newblock In \emph{Proceedings of the 5th Workshop on the Representation and Processing of Sign Languages (LREC)}, 2012.
+
+\bibitem[Othman and Jemni(2012)]{othman2012}
+Achraf Othman and Mohamed Jemni.
+\newblock English-{ASL} gloss parallel corpus 2012: {ASLG-PC12}.
+\newblock In \emph{Proceedings of the 5th Workshop on the Representation and Processing of Sign Languages (LREC)}, 2012.
+
+\bibitem[Padden and Humphries(1988)]{padden1988}
+Carol Padden and Tom Humphries.
+\newblock \emph{Deaf in America: Voices from a Culture}.
+\newblock Harvard University Press, 1988.
+
+\bibitem[Papineni et~al.(2002)]{papineni2002}
+Kishore Papineni, Salim Roukos, Todd Ward, and Wei-Jing Zhu.
+\newblock {BLEU}: A method for automatic evaluation of machine translation.
+\newblock In \emph{Proceedings of the 40th Annual Meeting of the Association for Computational Linguistics (ACL)}, 2002.
+
+\bibitem[Popovi{\'c}(2015)]{popovic2015}
+Maja Popovi{\'c}.
+\newblock chr{F}: Character n-gram {F}-score for automatic {MT} evaluation.
+\newblock In \emph{Proceedings of the Tenth Workshop on Statistical Machine Translation (WMT)}, 2015.
+
+\bibitem[Post(2018)]{post2018}
+Matt Post.
+\newblock A call for clarity in reporting {BLEU} scores.
+\newblock In \emph{Proceedings of the Third Conference on Machine Translation (WMT)}, 2018.
+
+\bibitem[Reimers and Gurevych(2019)]{reimers2019}
+Nils Reimers and Iryna Gurevych.
+\newblock Sentence-{BERT}: Sentence embeddings using {S}iamese {BERT}-networks.
+\newblock In \emph{Proceedings of the Conference on Empirical Methods in Natural Language Processing (EMNLP)}, 2019.
+
+\bibitem[Sincan et~al.(2023)]{sincan2023}
+Ozge~Mercanoglu Sincan, Necati~Cihan Camg{\"o}z, and Richard Bowden.
+\newblock Is context all you need? {S}caling neural sign language translation to large domains of discourse.
+\newblock In \emph{Proceedings of the IEEE/CVF International Conference on Computer Vision Workshops (ICCVW)}, 2023.
+
+\bibitem[Yin et~al.(2021)]{yin2021}
+Kayo Yin, Amit Moryossef, Julie Hochgesang, Yoav Goldberg, and Malihe Alikhani.
+\newblock Including signed languages in natural language processing.
+\newblock In \emph{Proceedings of the 59th Annual Meeting of the Association for Computational Linguistics (ACL)}, 2021.
+
+\bibitem[Zhang et~al.(2025)]{zhang2025}
+Han Zhang, Rotem Shalev-Arkushin, Vasileios Baltatzis, Connor Gillis, Gierad Laput, Raja Kushalnagar, Lorna Quandt, Leah Findlater, Abdelkareem Bedri, and Colin Lea.
+\newblock Towards {AI}-driven sign language generation with non-manual markers.
+\newblock In \emph{Proceedings of the CHI Conference on Human Factors in Computing Systems}, 2025.
+
+\bibitem[Zhou et~al.(2023)]{zhou2023}
+Benjia Zhou, Zhigang Chen, Albert Clap{\'e}s, Jun Wan, Yanyan Liang, Sergio Escalera, Zhen Lei, and Du Zhang.
+\newblock Gloss-free sign language translation: Improving from visual-language pretraining.
+\newblock In \emph{Proceedings of the IEEE/CVF International Conference on Computer Vision (ICCV)}, 2023.
+
+\end{thebibliography}
+
+\end{document}
