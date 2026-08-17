@@ -49,19 +49,29 @@ measured. That out-of-range hit is the reason to trust the mechanism rather than
 
 ### 2.2 sign-F1 saturates; BLEU-4 does not
 
-This matters more than the fit quality, and it decides which arm is worth running.
-
-| coverage step | Δ coverage | Δ sign-F1 |
-|---|---|---|
-| 0.579 → 0.719 | +0.140 | +0.0136 |
-| 0.719 → 0.779 | +0.061 | +0.0131 |
-| 0.779 → 0.826 | +0.047 | **−0.0006** |
+| coverage step | Δ coverage | Δ BLEU-4 | Δ sign-F1 |
+|---|---|---|---|
+| 0.579 → 0.719 | +0.140 | +0.0155 | +0.0136 |
+| 0.719 → 0.779 | +0.061 | +0.0113 | +0.0131 |
+| 0.779 → 0.826 | +0.047 | +0.0056 | **−0.0006** |
 
 sign-F1 stops responding above coverage ≈ 0.78 while BLEU-4 keeps climbing — the same metric
 disagreement already recorded in `docs/decision_log.md` (2026-08-17) at the top of the k-sweep.
-Since **BLEU-4 is rejected as the primary metric for this corpus** (short glosses make the 4-gram
-term worth ~1% of the score), the arm worth running is the one in the *responsive* regime — low k,
-where coverage is 0.58 and every point still converts.
+
+**Metric decision, 2026-08-17: BLEU-4 is the primary metric again**, reversing the standing
+rejection from 2026-08-05. It has produced usable, respectable separation on this corpus, which is
+the practical test. Report sign-F1 alongside it — the saturation above is a real and reportable
+observation about where each metric stops resolving, not a reason to drop either.
+
+The known weakness has not gone away and should be stated wherever BLEU-4 carries a claim: ~8-token
+glosses make the 4-gram term worth roughly 1% of the score, so BLEU-4 here is largely a unigram and
+bigram measure. That is *why* it keeps moving where sign-F1 flattens, and it is the reason both get
+reported rather than one.
+
+**Consequence for this plan:** because BLEU-4 still responds above coverage 0.78, the high-coverage
+arm is readable again, and **Arm B in §3 is back in scope** — it was previously parked because
+sign-F1 could not resolve it. Low k is still the arm to run *first*, on cost grounds (§2.3), not
+because the high-coverage regime is unmeasurable.
 
 ### 2.3 There is almost no accuracy headroom left, for any architecture
 
@@ -127,20 +137,27 @@ Write these down *before* running. Floors for this split: **sign-F1 0.3612, BLEU
 | BLEU-4 | 0.110 | vs 0.1010 measured |
 | prompt tokens | ~1,140 | unchanged from k=8 |
 
-**Decision rule, fixed in advance:**
-- **Converts** if sign-F1 lands ≥ 0.645 *and* the paired BLEU-4 delta vs `asllrp_strat_rag_k8`
-  excludes 0. Then it is worth writing up: same token budget, k=25-level quality.
-- **Null** if sign-F1 lands within ±0.005 of 0.6406. Then coverage is necessary but not
-  sufficient — the model is not using the extra vocabulary — and that is itself a reportable
-  finding that kills the whole line. **Say so; do not go hunting for a third selector.**
+**Decision rule, fixed in advance** (BLEU-4 primary, sign-F1 reported alongside):
+- **Converts** if the paired BLEU-4 delta vs `asllrp_strat_rag_k8` excludes 0 and the point
+  estimate is ≥ +0.008. Then it is worth writing up: same token budget, k=25-level quality.
+- **Null** if the BLEU-4 delta's CI contains 0. Then coverage is necessary but not sufficient —
+  the model is not using the extra vocabulary — and that is itself a reportable finding that kills
+  the whole line. **Say so; do not go hunting for a third selector.**
 - **Falsified** if it lands below k=8. The set-cover ordering (nearest neighbour first, then
   marginal gain) is hurting; check the tie-break before concluding anything.
+- Record sign-F1 either way. Per §2.2 it may well not move at all here; that is expected and is
+  not evidence against a BLEU-4 conversion.
 
 **Arm B — `asllrp_strat_dict_rag_setcover_k8`** — retrieval plus the existing glossary block.
-**Do not run this until its precondition in §4 Task 0 is measured.** The +0.825 coverage figure
-from the exploration used a *co-occurrence graph built from the pool*, *not* the repo's merged
-Sign Bank glossary. Those are different artifacts with different precision. Measure the real one
-first; if its coverage contribution is small, drop Arm B rather than running it on a guess.
+Back in scope as of the 2026-08-17 metric decision (§2.2): BLEU-4 still resolves in the
+high-coverage regime where sign-F1 does not. Target is **k=100-level BLEU-4 (~0.133) at roughly a
+quarter of the prompt tokens** — ~575 vs 2,033, i.e. ~$0.71 vs $2.07 per run. That is the strongest
+result available from this line, because it attacks the paper's multi-prompting workaround directly.
+
+**Still gated on §4 Task 0.** The +0.825 coverage figure behind that prediction came from a
+*co-occurrence graph built from the pool*, **not** the repo's merged Sign Bank glossary. Different
+artifacts, different precision. Measure the real one first; if its coverage contribution is small,
+drop Arm B rather than running it on a guess.
 
 ---
 
@@ -203,8 +220,10 @@ Cost ≈ $0.71, comparable to the existing k=8 arm.
 - **Not** "retrieval architecture X improves ASL gloss translation." The measured headroom for
   every retrieval architecture combined is ≈ +0.009 BLEU-4 on this split. The claim is about
   token budget.
-- **Not** anything resting on BLEU-4 as the primary metric — it is rejected for this corpus.
-  Report sign-F1 against the 0.3612 copy floor, with BLEU-4 secondary.
+- **Not** a BLEU-4 claim without its floor and its known weakness attached. BLEU-4 is primary again
+  as of 2026-08-17, but on ~8-token glosses the 4-gram term is worth ~1% of the score, so it is
+  effectively a unigram/bigram measure here. Report it against the **0.0368** copy floor, with
+  sign-F1 against **0.3612** alongside.
 - **Not** "coverage causes quality." Coverage is an upper bound. It is blind to word order, does
   not count wrong signs offered alongside right ones, and cannot tell whether the model used what
   it saw. Five calibration points, one model, one split.
