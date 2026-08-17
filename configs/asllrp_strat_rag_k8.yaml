@@ -1,0 +1,24 @@
+# k-sweep arm of CONTRIBUTION 1 (retrieval alone): k=8, otherwise identical to asllrp_strat_rag.yaml
+# (k=50). k has never been swept on the stratified split -- asllrp_strat_rag.yaml's k=50 is the
+# best-supported prior (paper's own best-reported config), not a measured optimum. This arm plus
+# k=25 (asllrp_strat_rag_k25.yaml), k=50 (asllrp_strat_rag.yaml), and k=100
+# (asllrp_strat_rag_k100.yaml) form the sweep. anonymize and order held fixed across all four so
+# the contrast is k alone.
+name: asllrp_strat_rag_k8
+dataset: asllrp
+data_dir: data/processed/asllrp_strat
+n_examples: 643
+static_shots: 8
+constrain_vocab: true
+gloss_prompt: asllrp_gloss.md
+nmm_prompt: baseline_nmm.md
+llm: {provider: azure, model: gpt-5.4-mini, temperature: 0.0, seed: 7, reasoning_effort: minimal, max_tokens: 2048}
+retrieval:
+  enabled: true
+  embedding_model: sentence-transformers/all-MiniLM-L6-v2
+  k: 8
+  anonymize: true
+  index_path: data/processed/asllrp_strat/example_pool.anon.faiss
+  pool_path: data/processed/asllrp_strat/example_pool.jsonl
+  order: similarity_desc
+context: {enabled: false}

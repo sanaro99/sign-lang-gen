@@ -1,0 +1,25 @@
+# gpt-5.4-mini (Azure) arm of the stratified series -- completes the one-model family that
+# docs/confirmatory_preregistration.md Amendment A2 says is missing. IDENTICAL to
+# configs/asllrp_strat_baseline.yaml except the model: this is the "8 shots, retrieval/context
+# off" anchor for gpt-5.4-mini, to sit alongside the existing gpt-5.4-mini asllrp_strat_context /
+# asllrp_strat_rag / asllrp_strat_context_rag runs so all four can be compared on one model
+# without a model confound.
+#
+# NOT COMPARABLE TO THE gemma4 asllrp_strat_baseline RUN SENTENCE-BY-SENTENCE (different model).
+# Also NOT deterministic despite the seed: the Azure endpoint forces temperature 1.0 regardless
+# of the configured value (A2), so run this one at least twice and treat repetitions as genuine
+# additional draws, not redundant confirmation the way gemma4 reps are.
+#
+# No gloss_dictionary, deliberately -- see asllrp_strat_baseline.yaml's header for why.
+name: asllrp_strat_gpt54mini_baseline
+dataset: asllrp          # free-text label; keep "asllrp" so REAL_ASL_DATASETS enables the
+                         # reachable-token metric. data_dir is what identifies the split.
+data_dir: data/processed/asllrp_strat
+n_examples: 643
+static_shots: 8
+constrain_vocab: true
+gloss_prompt: asllrp_gloss.md
+nmm_prompt: baseline_nmm.md
+llm: {provider: azure, model: gpt-5.4-mini, temperature: 0.0, seed: 7, reasoning_effort: minimal, max_tokens: 2048}
+retrieval: {enabled: false}
+context: {enabled: false}
