@@ -123,7 +123,12 @@ def main():
             k=cfg.retrieval.k,
             order=cfg.retrieval.order,
             anonymize=cfg.retrieval.anonymize,
+            selection=cfg.retrieval.selection,
+            candidate_depth=cfg.retrieval.candidate_depth,
         )
+        if cfg.retrieval.selection != "topk":
+            print(f"  retrieval selection: {cfg.retrieval.selection} over the top "
+                  f"{cfg.retrieval.candidate_depth} candidates (k={cfg.retrieval.k} shots kept)")
 
     context_builder = None
     if cfg.context.enabled:

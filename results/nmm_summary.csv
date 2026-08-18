@@ -71,3 +71,7 @@ asllrp_strat_rag_k8,asllrp_strat_rag_k8_20260816T051627Z,yes_no_question,399,0.9
 asllrp_strat_rag_k8,asllrp_strat_rag_k8_20260816T051627Z,wh_question,399,0.6792,1.0,0.809
 asllrp_strat_rag_k8,asllrp_strat_rag_k8_20260816T051627Z,conditional,399,0.9857,0.8961,0.9388
 asllrp_strat_rag_k8,asllrp_strat_rag_k8_20260816T051627Z,negation,399,0.9706,0.99,0.9802
+asllrp_strat_rag_setcover_k8,asllrp_strat_rag_setcover_k8_20260818T010350Z,yes_no_question,399,0.9492,0.9655,0.9573
+asllrp_strat_rag_setcover_k8,asllrp_strat_rag_setcover_k8_20260818T010350Z,wh_question,399,0.72,1.0,0.8372
+asllrp_strat_rag_setcover_k8,asllrp_strat_rag_setcover_k8_20260818T010350Z,conditional,399,0.9714,0.8831,0.9252
+asllrp_strat_rag_setcover_k8,asllrp_strat_rag_setcover_k8_20260818T010350Z,negation,399,0.9706,0.99,0.9802

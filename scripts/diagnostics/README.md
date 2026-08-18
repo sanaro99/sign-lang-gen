@@ -45,6 +45,12 @@ retrieval can hand the model. Three headline results on `asllrp_strat`:
   not retrieval problems.
 - Greedy **set-cover** selection is the best implementable strategy at small k (0.663 vs 0.579 at
   k=8, p<0.0001) and is the only one that gains coverage without losing precision.
+- The per-sentence word->gloss **dictionary block** (`GlossGenerator._glossary_block`, the artifact
+  the `dict` conditions actually load) is scored as a supplier in its own right. Alone it covers
+  **0.322** at the highest precision of any row (0.222) for 29 prompt tokens; added to dense@8 it
+  reaches **0.690** (+0.111, p<0.0001) but drops precision to 0.102. Added on top of set-cover@8 it
+  reaches 0.725. Measure a `dict + rag` arm against these rows, not against a pool-derived
+  word-association graph — different artifact, different precision.
 
 **Honesty note on `retrieval_ceiling.py`:** coverage is an upper bound, not an outcome — it is
 blind to word **order**, it does not count the wrong signs offered alongside the right ones (which

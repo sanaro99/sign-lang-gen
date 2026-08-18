@@ -1,0 +1,55 @@
+# SELECTION arm of CONTRIBUTION 1: identical to asllrp_strat_rag_k8.yaml except for HOW the 8
+# shots are picked. `topk` takes the 8 nearest neighbours, which are each similar to the query and
+# therefore largely redundant with each other; `setcover` reranks the top 200 hits and greedily
+# takes the shots that jointly COVER the query's content words (src/aslgloss/retrieval/select.py).
+# k, anonymize, order, model, prompt and index are all held fixed, so the contrast is selection
+# alone. Offline measurement behind it: docs/setcover_retrieval_plan.md §2.5, reproducible with
+# `python scripts/diagnostics/retrieval_ceiling.py` (no API calls).
+#
+# THIS IS A COST CLAIM, NOT AN ACCURACY CLAIM. The whole pool covers only 0.897 of gold gloss
+# types (10.3% appear in no pool example at all — 49% of fingerspelling, 39% of classifiers), so
+# the total headroom for every retrieval architecture combined is ~+0.009 BLEU-4. What this arm
+# tests is whether k=25-level quality is reachable on a k=8 token budget, which is the direct
+# answer to the paper's multi-prompting workaround.
+#
+# PREDICTED BEFORE RUNNING (§3; written here so the config records the expectation, not the result)
+#   coverage       0.6534   vs 0.5785 for asllrp_strat_rag_k8   [measured offline, not predicted]
+#   BLEU-4         0.110    vs 0.1010 measured   — floor 0.0368 (1-NN copy baseline)
+#   sign-F1        0.649    vs 0.6406 measured   — floor 0.3612 (1-NN copy baseline)
+#   prompt tokens  ~1,140   unchanged from k=8; materially higher means the selector leaked
+#                           candidate_depth into the prompt
+#   chrF           reported alongside; no pre-specified prediction
+# Never quote either score without its floor. BLEU-4 is the primary metric again as of
+# 2026-08-17, but on ~8-token glosses its 4-gram term is worth ~1% of the score, so it is
+# effectively a unigram/bigram measure here — which is why sign-F1 is reported next to it.
+#
+# DECISION RULE, FIXED IN ADVANCE (paired bootstrap vs asllrp_strat_rag_k8 via
+# scripts/compare_conditions.py; the summary's delta_vs_baseline is against the wrong baseline)
+#   CONVERTS   if the paired BLEU-4 delta excludes 0 AND the point estimate is >= +0.008.
+#   NULL       if the delta's CI contains 0. Then coverage is necessary but not sufficient — the
+#              model is not using the extra vocabulary. That kills this line and is itself the
+#              finding; report it and do NOT go hunting for a third selector.
+#   FALSIFIED  if it lands below k=8. The nearest-neighbour-first tie-break is hurting; check that
+#              before concluding anything.
+#   sign-F1 may well not move: it was measured to saturate above coverage ~0.78 while BLEU-4 keeps
+#   climbing. A flat sign-F1 is expected and is not evidence against a BLEU-4 conversion.
+name: asllrp_strat_rag_setcover_k8
+dataset: asllrp
+data_dir: data/processed/asllrp_strat
+n_examples: 643
+static_shots: 8
+constrain_vocab: true
+gloss_prompt: asllrp_gloss.md
+nmm_prompt: baseline_nmm.md
+llm: {provider: azure, model: gpt-5.4-mini, temperature: 0.0, seed: 7, reasoning_effort: minimal, max_tokens: 2048}
+retrieval:
+  enabled: true
+  embedding_model: sentence-transformers/all-MiniLM-L6-v2
+  k: 8
+  anonymize: true
+  index_path: data/processed/asllrp_strat/example_pool.anon.faiss
+  pool_path: data/processed/asllrp_strat/example_pool.jsonl
+  order: similarity_desc
+  selection: setcover
+  candidate_depth: 200
+context: {enabled: false}

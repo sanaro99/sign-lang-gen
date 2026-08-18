@@ -32,6 +32,14 @@ class RetrievalConfig:
     # similarity). Ablation knob; heuristic implementation in retrieval/anonymize.py.
     # When True, build the index with the SAME flag and point index_path at a distinct file.
     anonymize: bool = False
+    # HOW the k shots are chosen, not how many. `topk` is cosine top-k, unchanged and the default
+    # so every existing config and every recorded run stays on the old code path. `setcover`
+    # greedily picks the shots that jointly COVER the query's content words (retrieval/select.py),
+    # measured at coverage 0.6534 vs 0.5785 for topk at k=8 without losing precision. It reranks
+    # the first `candidate_depth` hits; coverage was flat within 0.008 across depth 100–800, so
+    # 200 is a cost choice, not a tuned one. See docs/setcover_retrieval_plan.md.
+    selection: str = "topk"          # topk | setcover
+    candidate_depth: int = 200       # first-stage depth the reranker sees; ignored by `topk`
 
 
 @dataclass

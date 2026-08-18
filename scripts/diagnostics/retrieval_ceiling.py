@@ -22,6 +22,11 @@ WHAT COVERAGE DOES NOT SEE, and no conclusion here may ignore:
     below prints precision next to coverage for exactly this reason.
   - whether the model USES what it was shown. Coverage is an upper bound, not an outcome.
 
+The report also scores the per-sentence word->gloss DICTIONARY block (`GlossGenerator.
+_glossary_block`) as a supplier in its own right, alone and added to the retrieved shots. That
+is the artifact the `dict` conditions actually ship, so a `dict + rag` arm should be gated on
+these rows rather than on any pool-derived word-association graph.
+
 No LLM calls, no API key. Needs data/processed/asllrp_strat/ and its anonymized FAISS index.
 Runtime ~4 min (dominated by the token-level MaxSim pass).
 
@@ -44,6 +49,11 @@ from aslgloss.retrieval.anonymize import anonymize_text  # noqa: E402
 
 DATA = ROOT / "data/processed/asllrp_strat"
 INDEX = DATA / "example_pool.anon.faiss"
+# The word->gloss dictionary that run_experiment.py actually loads for the `dict` conditions
+# (cfg.gloss_dictionary -> load_gloss_dictionary -> GlossGenerator._glossary_block,
+# src/aslgloss/baseline/gloss.py:99). Sign Bank-authoritative, pool-filled. Measured here so the
+# `dict + rag` arm is gated on THIS artifact rather than on a pool co-occurrence graph.
+GLOSSARY = ROOT / "data/processed/asllrp/gloss_dictionary_merged.json"
 EMBED_MODEL = "sentence-transformers/all-MiniLM-L6-v2"
 DEPTH = 200          # first-stage candidate depth every reranker sees
 SEED = 7
@@ -64,6 +74,29 @@ STOP = set(
 
 def content_words(s: str) -> set[str]:
     return {w for w in re.findall(r"[a-z0-9]+", s.lower()) if w not in STOP}
+
+
+_WORD = re.compile(r"[A-Za-z]+")   # identical to gloss.py:25 -- keep in step
+
+
+def glossary_offer(texts: list[str]) -> tuple[list[set], np.ndarray]:
+    """Reproduce `GlossGenerator._glossary_block` per test sentence and return (a) the gloss
+    tokens it puts in front of the model and (b) the token cost of the rendered block.
+
+    Deliberately fed the RAW sentence, not the anonymized one: the block is built from
+    `example.text` in gloss.py, while anonymization touches only the embedding path.
+    """
+    if not GLOSSARY.exists():
+        sys.exit(f"missing {GLOSSARY} -- python scripts/build_gloss_dictionary.py")
+    entries = json.loads(GLOSSARY.read_text(encoding="utf-8"))["entries"]
+    offers, cost = [], np.zeros(len(texts))
+    for i, t in enumerate(texts):
+        words = [w for w in dict.fromkeys(x.lower() for x in _WORD.findall(t)) if w in entries]
+        offers.append({g for w in words for g in entries[w]})
+        # whitespace token count of the rendered block; the line separator is whitespace
+        # either way, so joining on " " counts the same as gloss.py's newline join.
+        cost[i] = len(" ".join(f"{w} -> {' | '.join(entries[w])}" for w in words).split())
+    return offers, cost
 
 
 def load(name: str) -> list[dict]:
@@ -119,15 +152,33 @@ def main() -> None:
     # ---------------------------------------------------------------- report
     shot_tok = np.array([len(p["text"].split()) + len(p["gloss"].split()) for p in pool])
 
-    def cov(picks) -> np.ndarray:
+    gloss_offer, gloss_cost = glossary_offer([t["text"] for t in test])
+    print(f"glossary artifact: {GLOSSARY.relative_to(ROOT)} "
+          f"({len(json.loads(GLOSSARY.read_text(encoding='utf-8'))['entries'])} word entries); "
+          f"mean {np.mean([len(o) for o in gloss_offer]):.0f} gloss labels and "
+          f"{gloss_cost.mean():.0f} prompt tokens per sentence")
+    print()
+
+    def offered_sets(picks, extra=None) -> list[set]:
+        """Every gloss token the prompt puts in front of the model: the shots' glosses, plus
+        the per-sentence dictionary block when the condition includes one."""
+        out = []
+        for i, p_ in enumerate(picks):
+            seen: set = set()
+            for j in p_:
+                seen |= pool_gl[j]
+            if extra is not None:
+                seen |= extra[i]
+            out.append(seen)
+        return out
+
+    def cov(picks, extra=None) -> np.ndarray:
+        offered = offered_sets(picks, extra)
         out = np.full(M, np.nan)
         for i in range(M):
             if not gold[i]:
                 continue
-            seen: set = set()
-            for j in picks[i]:
-                seen |= pool_gl[j]
-            out[i] = len(gold[i] & seen) / len(gold[i])
+            out[i] = len(gold[i] & offered[i]) / len(gold[i])
         return out
 
     ceiling = float(np.nanmean(cov([np.arange(N)] * M)))
@@ -141,25 +192,35 @@ def main() -> None:
     for k in (8, 25, 50, 100):
         base = cov([rank["dense"][i][:k] for i in range(M)])
         print(f"-- k={k} " + "-" * 66)
-        rows = [("dense (shipped)", [rank["dense"][i][:k] for i in range(M)])]
+        dense_k = [rank["dense"][i][:k] for i in range(M)]
+        sc_dense = _setcover(rank["dense"], k, dense, test_eng, pool_eng, M) if k <= 50 else None
+        rows = [("dense (shipped)", dense_k, None)]
         if k <= 50:
             rows += [
-                ("bm25", [rank["bm25"][i][:k] for i in range(M)]),
-                ("maxsim (ColBERT-style)", [rank["maxsim"][i][:k] for i in range(M)]),
-                ("rrf dense+bm25+maxsim", [rank["rrf"][i][:k] for i in range(M)]),
-                ("setcover on dense", _setcover(rank["dense"], k, dense, test_eng, pool_eng, M)),
-                ("setcover on rrf", _setcover(rank["rrf"], k, dense, test_eng, pool_eng, M)),
+                ("bm25", [rank["bm25"][i][:k] for i in range(M)], None),
+                ("maxsim (ColBERT-style)", [rank["maxsim"][i][:k] for i in range(M)], None),
+                ("rrf dense+bm25+maxsim", [rank["rrf"][i][:k] for i in range(M)], None),
+                ("setcover on dense", sc_dense, None),
+                ("setcover on rrf", _setcover(rank["rrf"], k, dense, test_eng, pool_eng, M), None),
+                # The REAL glossary artifact run_experiment.py loads, not a pool co-occurrence
+                # graph. `dict` conditions add it to whatever shots retrieval picked, so measure
+                # it as an addition to those rows -- and alone, to see its own contribution.
+                ("glossary ONLY (no shots)", [np.empty(0, int)] * M, gloss_offer),
+                ("dense + glossary", dense_k, gloss_offer),
+                ("setcover on dense + glossary", sc_dense, gloss_offer),
             ]
-        rows.append(("ORACLE (unreachable)", _oracle(rank["dense"], k, gold, pool_gl, M)))
-        for name, picks in rows:
-            c = cov(picks)
-            offered = [set().union(*[pool_gl[j] for j in p]) if len(p) else set() for p in picks]
+        rows.append(("ORACLE (unreachable)", _oracle(rank["dense"], k, gold, pool_gl, M), None))
+        for name, picks, extra in rows:
+            c = cov(picks, extra)
+            offered = offered_sets(picks, extra)
             prec = np.mean([len(gold[i] & offered[i]) / len(offered[i]) if offered[i] else 0.0
                             for i in range(M)])
             d, p = _paired(c, base, rng)
+            tok = np.mean([shot_tok[p_].sum() for p_ in picks])
+            if extra is not None:
+                tok += gloss_cost.mean()
             print(f"{name:<32}{np.nanmean(c):>8.4f}{prec:>8.4f}"
-                  f"{np.mean([len(o) for o in offered]):>8.0f}"
-                  f"{np.mean([shot_tok[p_].sum() for p_ in picks]):>10.0f}"
+                  f"{np.mean([len(o) for o in offered]):>8.0f}{tok:>10.0f}"
                   f"{d:>+16.4f}{p:>8.4f}")
 
     _calibrate(rank["dense"], cov, M)
