@@ -89,3 +89,24 @@ def test_resolves_condition_name_to_latest_complete_run(tmp_path):
     r = _run("--a", "cond_a", "--b", "cond_b", "--results-dir", str(results_dir))
     assert r.returncode == 0, r.stderr
     assert "cond_a_20260101T000000Z" in r.stdout
+
+
+def test_resolution_survives_a_manifest_without_a_config_name(tmp_path):
+    """Regression (2026-08-18): resolving BY NAME crashed with KeyError on an unrelated run whose
+    manifest was written by a different script and has no `config.name` (results/poc_genasl_*).
+    One such directory made every name-based comparison in the repo impossible -- the script's own
+    documented `--a`/`--b` usage could not run at all. A foreign manifest must be skipped, not
+    fatal."""
+    results_dir = tmp_path / "results"
+    results_dir.mkdir()
+    sources = [f"s{i}" for i in range(11)]
+    refs = [f"REF{i} A B" for i in range(11)]
+    _write_fake_run(results_dir, "cond_a", refs, refs, sources)
+    _write_fake_run(results_dir, "cond_b", refs, refs, sources)
+    foreign = results_dir / "poc_from_another_script"
+    foreign.mkdir()
+    # A manifest whose `config` is the LLM block, not the experiment config -- no "name" key.
+    (foreign / "manifest.json").write_text(json.dumps({"config": {"model": "gpt-5-mini"}}))
+
+    r = _run("--a", "cond_a", "--b", "cond_b", "--results-dir", str(results_dir))
+    assert r.returncode == 0, r.stderr + r.stdout

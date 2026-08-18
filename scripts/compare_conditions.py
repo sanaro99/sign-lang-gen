@@ -35,7 +35,10 @@ def _resolve(spec: str, results_dir: Path) -> Path:
     candidates = []
     for manifest_path in results_dir.glob("*/manifest.json"):
         manifest = json.loads(manifest_path.read_text())
-        if manifest["config"]["name"] == spec:
+        # results/ also holds manifests written by other scripts, whose `config` is not an
+        # ExperimentConfig and has no `name`. Skip those rather than dying on them -- one such
+        # directory used to make every name-based comparison in the repo impossible.
+        if manifest.get("config", {}).get("name") == spec:
             if manifest.get("budget_stopped"):
                 continue  # partial run -- never a valid comparison side
             candidates.append(manifest_path.parent)
