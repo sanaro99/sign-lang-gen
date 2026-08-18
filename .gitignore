@@ -12,6 +12,9 @@
 
 # Private / PII — never commit. Real contributor names, emails, and roles.
 docs/AUTHORS.local.md
+# Named build of the paper: carries the real author block from AUTHORS.local.md.
+# The TRACKED paper/main.tex stays anonymous (CLAUDE.md rule 2); this variant never ships.
+paper/main.named.*
 
 # Source documents that contain personal names (proposal, lit-review export).
 # Keep these locally; do not publish to the public remote.

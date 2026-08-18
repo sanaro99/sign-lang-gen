@@ -2,10 +2,11 @@
 
 % ------------------------------------------------------------------
 % arXiv preprint. The main results table carries real numbers from the
-% pre-registered confirmatory run (docs/confirmatory_preregistration.md).
-% Remaining TBD placeholders are deliberate and scoped: the order score,
-% the NMM table (no gold labels on the stratified split yet), and the
-% error-taxonomy table.
+% pre-registered confirmatory family (docs/confirmatory_preregistration.md),
+% now completed on a SINGLE model at two repetitions per condition.
+% The order score, the NMM table and the error taxonomy are all filled.
+% The only remaining TBD is the error taxonomy on the discourse PROBE set,
+% which has not been run; the taxonomy on the main test split is reported.
 % Author names are placeholders in this draft.
 % ------------------------------------------------------------------
 
@@ -36,13 +37,13 @@
   \normalsize anon1@uw.edu \quad anon2@uw.edu \quad anon3@uw.edu
 }
 
-\date{Draft: August 2026. Author names withheld in this draft. Main results are complete; remaining \tbd{} cells are the order score, the non-manual-marker table, and the error taxonomy, each scoped in the text.}
+\date{Draft: August 2026. Author names withheld in this draft. The confirmatory family is complete on a single model at two repetitions per condition; the one remaining \tbd{} column is the error taxonomy on the discourse probe set, which has not been run.}
 
 \begin{document}
 \maketitle
 
 \begin{abstract}
-Sign language generation systems aim to make written and spoken media accessible to Deaf and hard-of-hearing (DHH) viewers in their primary language. We study the first stage of one such system: translating English text into an American Sign Language (ASL) gloss representation with non-manual markers. Recent work established a modular pipeline for this task and validated it with DHH users, but released no code, so we re-implement its text-to-gloss stage from the published description and pair it with two switchable components. The first, retrieval-augmented example selection, replaces the pipeline's fixed pool of roughly 1{,}500 in-context examples with the most similar English-gloss pairs retrieved per input. This mechanism is not ours: the reference pipeline introduces it in an appendix and reports it as its best configuration. We treat it as a reproduction target and supply what that report did not, including an open implementation, a leakage-controlled split, and cost accounting. The second component, a paragraph-level context buffer, is new here; it gives the model neighboring sentences and its own earlier glosses so it can resolve what a single sentence leaves ambiguous. Building a faithful evaluation on Deaf-signer-produced references (ASLLRP) proved the harder problem. Because several participants sign the same sentences, a sentence-level random split places near-duplicates of test items in the training pool, and a zero-ability copy baseline scores 0.074 BLEU-4 under such a split against 0.002 under a document-level holdout; a document-level split we built ourselves then turned out to draw its entire test set from one signer. We therefore adopt a stratified, floor-anchored protocol that scores every condition against its own copy baseline and reports a per-sentence sign-selection score alongside BLEU-4, since the two can disagree about whether a technique clears that floor at all. Under it, retrieval at $k{=}50$ with anonymization --- again the reference pipeline's own configuration --- attains the best sign-selection score of any condition using about one twenty-second of the full pool's prompt tokens, while the full pool retains the best character-level and decoration-sensitive scores; turning the context buffer on changes nothing measurable ($-0.0029$ sign-F1, $p{=}0.49$). Each condition was run once and replication is in progress, so we report these as first estimates. We release the implementation, prompts, configurations, and per-run manifests, along with the five measurement bugs we found and fixed.
+Sign language generation systems aim to make written and spoken media accessible to Deaf and hard-of-hearing (DHH) viewers in their primary language. We study the first stage of one such system: translating English text into an American Sign Language (ASL) gloss representation with non-manual markers. Recent work established a modular pipeline for this task and validated it with DHH users, but released no code, so we re-implement its text-to-gloss stage from the published description and pair it with two switchable components. The first, retrieval-augmented example selection, replaces the pipeline's fixed pool of roughly 1{,}500 in-context examples with the most similar English-gloss pairs retrieved per input. This mechanism is not ours: the reference pipeline introduces it in an appendix and reports it as its best configuration. We treat it as a reproduction target and supply what that report did not, including an open implementation, a leakage-controlled split, and cost accounting. The second component, a paragraph-level context buffer, is new here; it gives the model neighboring sentences and its own earlier glosses so it can resolve what a single sentence leaves ambiguous. Building a faithful evaluation on Deaf-signer-produced references (ASLLRP) proved the harder problem. Because several participants sign the same sentences, a sentence-level random split places near-duplicates of test items in the training pool, and a zero-ability copy baseline scores 0.074 BLEU-4 under such a split against 0.002 under a document-level holdout; a document-level split we built ourselves then turned out to draw its entire test set from one signer. We therefore adopt a stratified, floor-anchored protocol that scores every condition against its own copy baseline and reports a per-sentence sign-selection score alongside BLEU-4, since the two can disagree about whether a technique clears that floor at all. Under it, retrieval at $k{=}50$ with anonymization --- again the reference pipeline's own configuration --- roughly triples BLEU-4 and adds 0.124 sign-selection F1 over an eight-example baseline while using about one twenty-second of the full pool's prompt tokens, whereas the context buffer changes nothing measurable whether retrieval is off ($+0.0033$ sign-F1, $p{=}0.48$) or on ($-0.0033$, $p{=}0.40$). Every condition was run twice; repetition moves scores by at most 0.003 sign-F1 and 0.008 BLEU-4, so the effects above are large relative to run-to-run noise. Two further results bound what retrieval can still deliver here. A sweep over the number retrieved finds BLEU-4 still climbing at $k{=}100$ while sign-selection F1 has already flattened, so the two metrics disagree about where the operating point is. And an offline diagnostic shows retrieval's gain is a vocabulary-supply effect --- shot-set coverage of the gold gloss predicts BLEU-4 with $R^2{=}0.989$ --- with the entire example pool covering only 0.897 of gold gloss types against 0.826 already reached at $k{=}100$, leaving roughly $+0.009$ BLEU-4 of headroom for any retrieval architecture, the width of this split's confidence interval. Permuting the retrieved examples in the prompt changes nothing (both orderings null, $|\Delta| \le 0.003$ sign-F1), which is what a vocabulary-supply account predicts and a demonstration-quality account does not. A greedy set-cover shot selector built to claim that headroom returned a pre-specified null, which we report as one. We release the implementation, prompts, configurations, and per-run manifests, along with the five measurement bugs we found and fixed.
 \end{abstract}
 
 \section{Introduction}
@@ -63,7 +64,7 @@ We address both with a re-implementation and two pluggable components. Because n
 
 Our evaluation protocol takes seriously a critique raised repeatedly by Deaf-led and community-centered scholarship \citep{yin2021, desai2024, bragg2019}: gloss is a lossy, non-standardized representation, the dominant text-to-gloss corpus is rule-generated rather than produced by Deaf signers, and corpus-level metrics can hide precisely the errors that matter most to the communities these systems are meant to serve. We therefore pair BLEU-style metrics with metric decompositions, significance testing, a second evaluation track on Deaf-signer-produced glosses, and a structured error taxonomy focused on discourse-sensitive failures. Building this second track exposed problems with the evaluation itself, not just the system: the corpus's own elicitation design (the same sentence is often signed by multiple participants) lets a sentence-level random split leak test content into the training pool, and a document-level split we built specifically to prevent that leakage was, we discovered only after using it, drawing its entire test set from a single signer. Section~\ref{sec:datasets} reports both findings with measurements, and Section~\ref{sec:metrics} describes the corrected, floor-anchored protocol we adopt in response. We report both in full, because each would otherwise have yielded a plausible but incorrect result, and because any evaluation built on this corpus is exposed to the same two failure modes.
 
-\paragraph{Contributions.} (1) An open re-implementation of the text-to-gloss and NMM-classification module of \citet{zhang2025} from its published description, including a documented reconstruction of its multi-message static-shot prompting scheme and of the retrieval variant reported in its appendix, neither of which was released as code; (2) a confirmation of that retrieval result under a leakage-controlled split with cost accounting, and a paragraph-level context buffer --- new here --- as independently switchable components; (3) a measured account of split leakage and a single-signer split defect in ASLLRP-based evaluation, and a stratified, floor-anchored, dual-metric protocol adopted in response; (4) an evaluation protocol combining translation metrics, cost and latency accounting, metric-appropriate significance testing, and a discourse-focused error taxonomy; and (5) released code, prompts, configurations, and per-run provenance manifests, including the measurement bugs found during this work.
+\paragraph{Contributions.} (1) An open re-implementation of the text-to-gloss and NMM-classification module of \citet{zhang2025} from its published description, including a documented reconstruction of its multi-message static-shot prompting scheme and of the retrieval variant reported in its appendix, neither of which was released as code; (2) a confirmation of that retrieval result under a leakage-controlled split with cost accounting, and a paragraph-level context buffer --- new here --- as independently switchable components; (3) a measured account of split leakage and a single-signer split defect in ASLLRP-based evaluation, and a stratified, floor-anchored, dual-metric protocol adopted in response; (4) an evaluation protocol combining translation metrics, cost and latency accounting, metric-appropriate significance testing, and a discourse-focused error taxonomy; (5) a measurement of the ceiling on example retrieval for this task, showing that retrieval's gain is a vocabulary-supply effect predictable from shot-set coverage ($R^2 = 0.989$) and that the headroom remaining to any retriever on this corpus is about the width of its own confidence interval --- together with the alternative retrieval architectures we dropped on that basis and the one selector we ran and report as a null; and (6) released code, prompts, configurations, and per-run provenance manifests, including the measurement bugs found during this work.
 
 \section{Related Work}
 \label{sec:related}
@@ -165,7 +166,7 @@ The system is implemented in Python. A single YAML configuration file fully spec
 \textbf{Discourse probes.} Corpus-level test sets underrepresent the phenomena our second contribution targets. We therefore construct a small probe set of multi-sentence items in which correct glossing of the target sentence requires the surrounding discourse: pronoun reference across sentences, negation whose scope is established earlier, and topic continuity. Probes are evaluated by targeted human annotation with a documented rubric rather than by corpus metrics.
 
 \subsection{Conditions}
-Table~\ref{tab:conditions} defines the four primary conditions, corresponding to the $2 \times 2$ grid over the two contributions. All conditions share the same datasets, split, seed, maximum output length, and evaluation code, and differ by design only in the configuration blocks that activate each contribution and in the prompt file where the context condition requires the disambiguation instruction. They do \emph{not} all share a model: the runs we report were executed across three, and Section~\ref{sec:results} states which condition ran on which, together with the contrasts that hold the model fixed. Decoding is temperature 0 where the serving endpoint honors it; one of the three forces temperature 1.0 regardless, which we flag wherever those runs are reported. Secondary ablations vary retrieval ordering, retrieval anonymization, $k$, and the faithful large-static-pool baseline versus the reduced 8-shot static baseline.
+Table~\ref{tab:conditions} defines the four primary conditions, corresponding to the $2 \times 2$ grid over the two contributions. All conditions share the same datasets, split, seed, maximum output length, and evaluation code, and differ by design only in the configuration blocks that activate each contribution and in the prompt file where the context condition requires the disambiguation instruction. All four also share a model (\texttt{gpt-5.4-mini}); the supplementary analyses of Sections~\ref{sec:shotcount} and~\ref{sec:ksweep} additionally use a local \texttt{gemma4} and a hosted \texttt{gpt-oss-120b}, and every table states which condition ran on which. Decoding is temperature 0 where the serving endpoint honors it; the endpoint serving \texttt{gpt-5.4-mini} and \texttt{gpt-oss-120b} forces temperature 1.0 regardless, which we flag wherever those runs are reported and which is why the confirmatory conditions were each run twice. Secondary ablations vary $k$, the faithful large-static-pool baseline versus the reduced 8-shot static baseline, and the shot-selection rule; retrieval ordering and anonymization ablations remain outstanding.
 
 \begin{table}[t]
 \centering
@@ -190,9 +191,9 @@ Condition & Retrieval & Context & Purpose \\
 
 We report six quantitative metrics and treat none of them as sufficient alone; Section~\ref{sec:datasets} already gives the reason BLEU-4 in particular needs company here, not just decomposition.
 
-\textbf{BLEU-4 (secondary).} Corpus BLEU-4 computed with sacreBLEU \citep{papineni2002, post2018}, reported under two tokenizations, since \citet{zhang2025} do not name one and the choice materially changes the number on this data. Under \texttt{none}, tokens are split on whitespace and kept exactly as written; gloss is already whitespace-tokenized, so this measures whole-token agreement. Under \texttt{13a}, sacreBLEU's default, punctuation is separated from words before scoring. On ASLLRP notation this is not a cosmetic difference: hyphenated and fingerspelled tokens such as \texttt{fs-O-R-I-E-N-T-A-T-I-O-N} are left intact, but parenthetical handshape descriptors and spatial loci are broken apart, so that \texttt{(25)WHY} becomes four tokens and \texttt{FINISH:i} becomes three. Because 15.5\% of reference tokens carry such decoration, \texttt{13a} inflates the reference side of this corpus by 66\% (5{,}602 to 9{,}291 tokens), and a system is scored partly on how closely its own output reproduces that decoration. We therefore read \texttt{13a} as reporting a partly different construct, not as a robustness check on the same one. We report per-n-gram precisions and brevity penalty alongside the aggregate. ASLLRP glosses run approximately 8--9 tokens, so the 4-gram term contributes on the order of 1\% of the geometric mean; BLEU-4 on this data is therefore driven mostly by unigram precision and the brevity penalty, and a per-sentence average of BLEU-4 is not a meaningful quantity (it is heavily zero-inflated at this sentence length), so we do not compute one. We demote BLEU-4 from the sole primary metric it is in most MT work to a secondary, reported-for-comparability role for these reasons, not to avoid an unfavorable number.
+\textbf{BLEU-4 (co-primary).} Corpus BLEU-4 computed with sacreBLEU \citep{papineni2002, post2018}, reported under two tokenizations, since \citet{zhang2025} do not name one and the choice materially changes the number on this data. Under \texttt{none}, tokens are split on whitespace and kept exactly as written; gloss is already whitespace-tokenized, so this measures whole-token agreement. Under \texttt{13a}, sacreBLEU's default, punctuation is separated from words before scoring. On ASLLRP notation this is not a cosmetic difference: hyphenated and fingerspelled tokens such as \texttt{fs-O-R-I-E-N-T-A-T-I-O-N} are left intact, but parenthetical handshape descriptors and spatial loci are broken apart, so that \texttt{(25)WHY} becomes four tokens and \texttt{FINISH:i} becomes three. Because 15.5\% of reference tokens carry such decoration, \texttt{13a} inflates the reference side of this corpus by 66\% (5{,}602 to 9{,}291 tokens), and a system is scored partly on how closely its own output reproduces that decoration. We therefore read \texttt{13a} as reporting a partly different construct, not as a robustness check on the same one. We report per-n-gram precisions and brevity penalty alongside the aggregate. ASLLRP glosses run approximately 8--9 tokens, so the 4-gram term contributes on the order of 1\% of the geometric mean; BLEU-4 on this data is therefore driven mostly by unigram precision and the brevity penalty, and a per-sentence average of BLEU-4 is not a meaningful quantity (it is heavily zero-inflated at this sentence length), so we do not compute one. We initially demoted BLEU-4 from the sole primary metric it is in most MT work to a secondary, reported-for-comparability role for these reasons. We have since restored it to co-primary status alongside sign-selection F1, and we state the reversal rather than quietly re-promoting it: on this corpus BLEU-4 produced usable separation between conditions, which is the practical test a metric has to pass. The weakness above is unchanged and must be restated wherever BLEU-4 carries a claim --- on eight-token glosses the 4-gram term is worth about 1\% of the score, so BLEU-4 here is effectively a unigram-and-bigram measure. That is also \emph{why} it keeps moving where sign-selection F1 saturates, which we measure directly in Section~\ref{sec:ceiling}: sign-F1 stops responding above shot-set coverage of roughly 0.78 while BLEU-4 continues to climb. Neither metric is designated over the other, because they disagree in two places we report (Table~\ref{tab:sig} row C, and the top of the sweep in Section~\ref{sec:ksweep}), and a designation made after seeing those disagreements would be a choice of conclusion rather than of construct.
 
-\textbf{Sign-selection F1 (primary).} We reduce every gloss token, in both hypothesis and reference, to its lexical core by stripping ASLLRP citation-form decoration (parenthetical handshape descriptors, spatial-locus suffixes, repetition marks), and compute precision, recall, and F1 over the resulting multisets, ignoring order. This answers whether the right \emph{signs} were chosen, independent of whether they were decorated the way ASLLRP happens to write them or produced in the reference order. Unlike BLEU-4, this is a genuine per-sentence average, so ordinary paired significance testing is valid on it directly, and it is far less sensitive to the notation categories that are structurally unreachable from English text alone.
+\textbf{Sign-selection F1 (co-primary).} We reduce every gloss token, in both hypothesis and reference, to its lexical core by stripping ASLLRP citation-form decoration (parenthetical handshape descriptors, spatial-locus suffixes, repetition marks), and compute precision, recall, and F1 over the resulting multisets, ignoring order. This answers whether the right \emph{signs} were chosen, independent of whether they were decorated the way ASLLRP happens to write them or produced in the reference order. Unlike BLEU-4, this is a genuine per-sentence average, so ordinary paired significance testing is valid on it directly, and it is far less sensitive to the notation categories that are structurally unreachable from English text alone.
 
 We claim no novelty for the scoring function itself. Order-free precision, recall, and F1 over a multiset of tokens is long-established; it is the token-level F1 standard in extractive question answering and, in essence, the unigram-matching stage of METEOR, a metric \citet{zhang2025} already report. What is specific to this work is the lexical-core reduction that decides which tokens are compared, and the practice of reading every score against a per-split copy-baseline floor (below). Two properties of ASLLRP motivate the order-free choice rather than convenience: only 9 of 2{,}277 sentences carry a second reference, so a single attested sign order is treated as the only correct one, and ASL word order is considerably freer than a single reference can represent.
 
@@ -231,38 +232,39 @@ We list these because of how they behaved, not to make a point about reporting p
 \section{Results}
 \label{sec:results}
 
-All five pre-registered conditions have completed. \textsc{rag-only} and \textsc{context+rag} use $k{=}50$ with name anonymization (Section~\ref{sec:rag}), the reference paper's own best-reported retrieval configuration, per the pre-registration's rationale that $k{=}8$ (used in the smaller-scale screening that originally motivated this study) had not been shown to be the right operating point.
+All four pre-registered conditions have completed \emph{on a single model} (\texttt{gpt-5.4-mini}), at two repetitions each. \textsc{rag-only} and \textsc{context+rag} use $k{=}50$ with name anonymization (Section~\ref{sec:rag}), the reference paper's own best-reported retrieval configuration, per the pre-registration's rationale that $k{=}8$ (used in the smaller-scale screening that originally motivated this study) had not been shown to be the right operating point. This supersedes an earlier mixed-model run set, reported in a previous version of this draft, in which three conditions ran on \texttt{gpt-5.4-mini} and two on a local \texttt{gemma4}; that replacement is recorded as a dated amendment to the pre-registration rather than as a quiet correction. The full-pool baseline remains a \texttt{gemma4} run, because running the reference pipeline's actual mechanism over 643 sentences at 65{,}870 prompt tokens each is the one condition whose cost we could not justify twice on a hosted endpoint; it is therefore reported only as a within-model contrast (Table~\ref{tab:sig}, row E) and never compared down a column against the hosted conditions.
 
-One caveat governs everything in this section. Each condition was run once. The significance tests
-we report are computed across the sentences of a single run, so they characterise variation across
-the test set, not variation between repetitions of the same condition. Run-to-run variation is
-therefore unestimated here, and a delta of the size we report for the context buffer in particular
-cannot be distinguished from it on this evidence. We are running each condition several times, and
-will report between-run variation alongside the within-run intervals before treating any of these
-numbers as settled. The values below should be read as a first estimate of the effect sizes, and as
-a demonstration that the protocol runs end to end, rather than as confirmed quantities.
+One property of the serving endpoint governs how these runs were repeated: it forces temperature
+1.0 regardless of the configured value, so each \texttt{gpt-5.4-mini} run is a draw rather than a
+deterministic evaluation. Across all four conditions, rep-to-rep movement is at most 0.003
+sign-selection F1, 0.008 BLEU-4, and 0.008 chrF. Every effect we call significant below is an order
+of magnitude larger than that, and every effect we call null is smaller than it, so the
+single-run caveat that governed the previous version of this section no longer applies. We report
+the later repetition in the tables and the spread here rather than averaging the two, so that every
+table cell corresponds to one actual run with one manifest.
 
 \begin{table}[t]
 \centering
 \small
 \footnotesize
-\setlength{\tabcolsep}{4.5pt}
-\begin{tabular}{@{}llrccccr@{}}
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{@{}llrcccccr@{}}
 \toprule
-Condition & Model & $n$ & BLEU$_{\texttt{none}}$ & BLEU$_{\texttt{13a}}$ & chrF & Sign-F1 & Tokens \\
+Condition & Model & $n$ & BLEU$_{\texttt{none}}$ & BLEU$_{\texttt{13a}}$ & chrF & Sign-F1 & Order & Tokens \\
 \midrule
-Copy-baseline floor & --- & 643 & 0.0368 & 0.1026 & 0.2747 & 0.3612 & n/a \\
+Copy-baseline floor & --- & 643 & 0.0368 & 0.1026 & 0.2747 & 0.3612 & 0.8838 & n/a \\
 \midrule
-\textsc{baseline} (8) & \texttt{gemma4} & 643 & 0.0329 & 0.0212 & 0.2722 & 0.5450 & 1{,}371 \\
-\textsc{baseline} (full) & \texttt{gemma4} & 643 & 0.1144 & \textbf{0.1957} & \textbf{0.4278} & 0.6269 & 65{,}870 \\
-\textsc{rag} ($k{=}50$) & \texttt{gpt-5.4-mini} & 642 & 0.1272 & 0.1717 & 0.4227 & \textbf{0.6662} & 3{,}048 \\
-\textsc{context} & \texttt{gpt-5.4-mini} & 643 & 0.0317 & 0.0220 & 0.2840 & 0.5458 & 1{,}267 \\
-\textsc{context+rag} & \texttt{gpt-5.4-mini} & 642 & \textbf{0.1308} & 0.1777 & 0.4251 & 0.6633 & 3{,}087 \\
+\textsc{baseline} (8) & \texttt{gpt-5.4-mini} & 643 & 0.0426 & 0.0284 & 0.3010 & 0.5434 & 0.8750 & 1{,}236 \\
+\textsc{context} & \texttt{gpt-5.4-mini} & 643 & 0.0325 & 0.0248 & 0.2915 & 0.5467 & 0.8688 & 1{,}268 \\
+\textsc{rag} ($k{=}50$) & \texttt{gpt-5.4-mini} & 643 & 0.1278 & 0.1745 & 0.4261 & \textbf{0.6673} & 0.8849 & 3{,}047 \\
+\textsc{context+rag} & \texttt{gpt-5.4-mini} & 642 & \textbf{0.1310} & 0.1800 & 0.4267 & 0.6637 & 0.8868 & 3{,}087 \\
 \midrule
-Reference \citep{zhang2025} & \texttt{gpt-4o} & --- & 0.276$^{\dagger}$ & -- & -- & -- & -- \\
+\textsc{baseline} (full pool) & \texttt{gemma4} & 643 & 0.1144 & \textbf{0.1957} & \textbf{0.4278} & 0.6269 & \textbf{0.8918} & 65{,}870 \\
+\midrule
+Reference \citep{zhang2025} & \texttt{gpt-4o} & --- & 0.276$^{\dagger}$ & -- & -- & -- & -- & -- \\
 \bottomrule
 \end{tabular}
-\caption{Main results on the stratified ASLLRP document split (Section~\ref{sec:datasets}), one run per condition. \textbf{Conditions did not all run on the same model}, so any comparison down a column mixes a condition change with a model change and is descriptive only; the single-model contrasts that support our claims are given in Table~\ref{tab:sig}. The \texttt{gpt-5.4-mini} runs were served by an endpoint that forces temperature 1.0 regardless of the configured value, so they are single draws rather than point estimates; the \texttt{gemma4} runs are at temperature 0. A useful internal control: at 8 examples the two models score 0.5450 and 0.5458 on sign-selection F1, a gap of 0.0008, so model identity is not what separates the strong conditions from the weak ones here. $^{\dagger}$The reference BLEU-4 was computed on the authors' non-public split with their preprocessing and a model snapshot since retired from the API that served it; we report it for orientation, not as a comparable figure, and treat the copy-baseline floor as the primary comparator. Both 8-example conditions sit at or below the BLEU-4 floor under either tokenization; the three large-context conditions clear every floor. Retrieval reaches the best sign-selection F1 of any condition using about one twenty-second of the full pool's prompt tokens (3{,}048 against 65{,}870), while the full pool retains the best BLEU-4 (\texttt{13a}) and chrF --- a split we return to in Section~\ref{sec:metrics}, since the two metric families reward different things. Cost per condition: \$0 (local \texttt{gemma4}), \$0.46 (\textsc{context-only}), \$1.04 (\textsc{rag-only}), \$1.05 (\textsc{context+rag}). The order score is implemented in the evaluation package but is not reported here: it is computed per sentence from stored outputs, and these runs were scored before it existed.}
+\caption{Main results on the stratified ASLLRP document split (Section~\ref{sec:datasets}); later of two repetitions per condition. The four confirmatory conditions (middle block) all ran on \texttt{gpt-5.4-mini}, so this block \emph{is} readable down a column; the full-pool baseline is separated because it ran on \texttt{gemma4}, and it enters our claims only through the within-model contrast of Table~\ref{tab:sig}. The \texttt{gpt-5.4-mini} endpoint forces temperature 1.0, so those rows are draws; rep-to-rep movement is $\le$0.003 sign-F1 / $\le$0.008 BLEU-4 / $\le$0.008 chrF. $^{\dagger}$The reference BLEU-4 was computed on the authors' non-public split with their preprocessing and a model snapshot since retired from the API that served it; we report it for orientation, not as a comparable figure, and treat the copy-baseline floor as the primary comparator. Both 8-example conditions sit at or below the BLEU$_{\texttt{13a}}$ floor and barely above the BLEU$_{\texttt{none}}$ one; the retrieval and full-pool conditions clear every floor on every metric. Retrieval reaches the best sign-selection F1 of any condition using about one twenty-second of the full pool's prompt tokens (3{,}047 against 65{,}870), while the full pool retains the best decoration-sensitive and character-level scores --- a split we return to in Section~\ref{sec:metrics}, since the two metric families reward different things. Cost per condition on 643 sentences: \$0 (local \texttt{gemma4}), \$0.74 (\textsc{baseline}), \$0.74 (\textsc{context}), \$1.33 (\textsc{rag}), \$1.34 (\textsc{context+rag}).}
 \label{tab:main}
 \end{table}
 
@@ -270,17 +272,20 @@ Reference \citep{zhang2025} & \texttt{gpt-4o} & --- & 0.276$^{\dagger}$ & -- & -
 \centering
 \small
 \footnotesize
-\setlength{\tabcolsep}{4.5pt}
-\begin{tabular}{@{}llrlrl@{}}
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{@{}cllrlrl@{}}
 \toprule
-Contrast (one variable changed) & Model & $n$ & Sign-F1 $\Delta$ \; [95\% CI] & $p$ & BLEU$_{\texttt{none}}$ \\
+& Contrast (one variable changed) & Model & $n$ & Sign-F1 $\Delta$ \; [95\% CI] & $p$ & BLEU$_{\texttt{none}}$ \\
 \midrule
-Retrieval off\,$\to$\,on (context on) & \texttt{gpt-5.4-mini} & 642 & $+0.1179$ \; [$+0.104$, $+0.132$] & $5.5{\times}10^{-52}$ & $0.032 \to 0.131$ \\
-Context off\,$\to$\,on (retrieval on) & \texttt{gpt-5.4-mini} & 642 & $-0.0029$ \; [$-0.011$, $+0.005$] & $0.485$ & $0.127 \to 0.131$ \\
-8 examples\,$\to$\,full pool & \texttt{gemma4} & 643 & $+0.0819$ \; [$+0.067$, $+0.097$] & $1.9{\times}10^{-25}$ & $0.033 \to 0.114$ \\
+A & Retrieval off\,$\to$\,on (context off) & \texttt{gpt-5.4-mini} & 643 & $+0.1239$ \; [$+0.110$, $+0.138$] & $3.9{\times}10^{-58}$ & $0.043 \to 0.128$ \\
+B & Retrieval off\,$\to$\,on (context on) & \texttt{gpt-5.4-mini} & 642 & $+0.1173$ \; [$+0.104$, $+0.131$] & $6.7{\times}10^{-52}$ & $0.033 \to 0.131$ \\
+C & Context off\,$\to$\,on (retrieval off) & \texttt{gpt-5.4-mini} & 643 & $+0.0033$ \; [$-0.006$, $+0.012$] & $0.482$ & $0.043 \to 0.033$ \\
+D & Context off\,$\to$\,on (retrieval on) & \texttt{gpt-5.4-mini} & 642 & $-0.0033$ \; [$-0.011$, $+0.004$] & $0.400$ & $0.128 \to 0.131$ \\
+\midrule
+E & 8 examples\,$\to$\,full pool & \texttt{gemma4} & 643 & $+0.0819$ \; [$+0.067$, $+0.097$] & $1.9{\times}10^{-25}$ & $0.033 \to 0.114$ \\
 \bottomrule
 \end{tabular}
-\caption{Single-variable contrasts. Each row holds the model fixed and changes one thing, and is paired on the sentences the two runs share, so these --- unlike comparisons down a column of Table~\ref{tab:main} --- do not confound a condition change with a model change. Sign-F1 deltas use a paired $t$-test, valid because sign-selection F1 is a per-sentence average (Section~\ref{sec:stats}); BLEU-4 is a corpus-level ratio, so we give the two values rather than a delta with an interval. Retrieval is a large, unambiguous effect. The context buffer is a null, and a tight one: its interval excludes anything larger than $\pm 0.011$, so this is not simply an underpowered test, though with one run per condition it remains an absence of evidence at this sample size rather than evidence of absence. Note that the retrieval contrast is measured with the context buffer switched on, and the context contrast with retrieval switched on; the two components therefore do not compound, which is consistent with retrieval already supplying what the context block would otherwise contribute.}
+\caption{Single-variable contrasts. Each row holds the model fixed and changes one thing, paired on the sentences the two runs share. Rows A--D are the full pre-registered $2\times2$: with the model now constant across all four confirmatory conditions, both levels of each factor can be tested at both levels of the other, which the earlier mixed-model run set could not support. Sign-F1 deltas use a paired $t$-test, valid because sign-selection F1 is a per-sentence average (Section~\ref{sec:stats}); BLEU-4 is a corpus-level ratio, so we give the two values rather than a delta with an interval. Retrieval is a large, unambiguous effect at both levels of the context factor. The context buffer is a null at both levels of the retrieval factor, and a tight one in each direction: neither interval admits anything larger than $\pm0.012$, and the two point estimates have opposite signs, which is what a genuine zero looks like rather than an underpowered test. Row C is the one place BLEU-4 and sign-F1 disagree in direction --- BLEU-4 falls $0.043 \to 0.033$ while sign-F1 rises 0.0033 --- and we read the pair as jointly indicating no effect rather than promoting whichever metric is more favourable; Section~\ref{sec:errors} gives the mechanism, which is that a third of context-condition outputs leak discourse material into the gloss.}
 \label{tab:sig}
 \end{table}
 
@@ -291,15 +296,38 @@ Context off\,$\to$\,on (retrieval on) & \texttt{gpt-5.4-mini} & 642 & $-0.0029$ 
 \toprule
 Marker & Precision & Recall & F1 & Support & Reference (P/R) \\
 \midrule
-Yes/no question & \tbd & \tbd & \tbd & \tbd & \multirow{4}{*}{0.91 / 0.97 (avg.)} \\
-Wh-question & \tbd & \tbd & \tbd & \tbd & \\
-Conditional & \tbd & \tbd & \tbd & \tbd & \\
-Negation & \tbd & \tbd & \tbd & \tbd & \\
+Yes/no question & 0.983 & 0.983 & 0.983 & 58 & \multirow{4}{*}{0.91 / 0.97 (avg.)} \\
+Wh-question     & 0.706 & 1.000 & 0.828 & 36 & \\
+Conditional     & 0.986 & 0.883 & 0.932 & 77 & \\
+Negation        & 0.971 & 0.990 & 0.980 & 100 & \\
+\midrule
+Macro average   & \textbf{0.911} & \textbf{0.964} & 0.931 & 400 & 0.91 / 0.97 \\
 \bottomrule
 \end{tabular}
-\caption{Zero-shot non-manual marker classification. Reference averages from \citet{zhang2025}.}
+\caption{Zero-shot non-manual marker classification (\texttt{gpt-5.4-mini}, \textsc{baseline} condition), scored against 400 label-stratified sentences gold-labelled by two independent annotators with the 56 disagreeing items adjudicated (Section~\ref{sec:metrics}). Inter-annotator agreement before adjudication: Cohen's $\kappa$ 0.95 (yes/no), 0.89 (wh), 0.80 (conditional), 0.77 (negation). Support is the number of gold positives, which the label-stratified sample deliberately enriches; it is not the class's corpus prevalence, and per-marker values must not be read as base rates. Macro precision 0.911 and recall 0.964 land within 0.001 and 0.006 of \citeauthor{zhang2025}'s reported 0.91 / 0.97 --- the closest agreement anywhere in this reproduction, and the one component where a different model, a different split, and an independently written prompt still converge. We do not treat that as validating the whole pipeline: NMM classification is a four-way English-side judgment that does not touch ASL structure, which is precisely why the paper's own authors found zero-shot sufficient. The wh-question precision of 0.706 is the single weak cell and is a false-positive problem: the classifier marks embedded and rhetorical wh-clauses (``he asked what she wanted'') as wh-questions, which recall of 1.000 confirms costs it nothing on the true positives. Scores are near-identical across all four conditions (max spread 0.014 F1 on any marker), as expected, since NMM classification is a separate call that neither contribution modifies.}
 \label{tab:nmm}
 \end{table}
+
+\subsection{What the Order Score Does and Does Not Separate}
+\label{sec:order}
+
+The order score of Section~\ref{sec:metrics} is now computed for every condition and appears in
+Table~\ref{tab:main}; the result is mostly a negative one about the metric. Every condition lands
+between 0.869 and 0.892, a range of 0.023, and the copy baseline --- which writes no gloss at all
+and simply emits a neighbouring pool sentence's --- scores 0.884, above three of the four
+confirmatory conditions. Only two contrasts move it at all: retrieval with the context buffer on
+($+0.0176$, $p{=}0.012$) and 8 examples to the full pool on \texttt{gemma4} ($+0.0142$, $p{=}0.024$),
+both smaller than their sign-selection counterparts by an order of magnitude. The reading we take
+is not that ordering is solved but that this metric cannot adjudicate it here. Conditioned on the
+signs a system selected correctly, ASLLRP's annotated order is largely recovered by anything that
+selects the right signs at all, including copying; the discriminating variance on this corpus sits
+in \emph{which} signs are chosen, which is what sign-selection F1 and BLEU-4 measure. The
+order-aware metric this work actually needs --- one that credits any grammatical ordering rather
+than the single one ASLLRP records --- remains the open item stated in Section~\ref{sec:metrics},
+and the flatness reported here is evidence for that argument rather than against it.
+
+\subsection{Error Taxonomy}
+\label{sec:errors}
 
 \begin{table}[t]
 \centering
@@ -308,14 +336,18 @@ Negation & \tbd & \tbd & \tbd & \tbd & \\
 \toprule
 Error category & \textsc{baseline} & \textsc{rag-only} & \textsc{context-only} & \textsc{context+rag} \\
 \midrule
-Pronoun reference & \tbd & \tbd & \tbd & \tbd \\
-Negation scope & \tbd & \tbd & \tbd & \tbd \\
-Out-of-vocabulary tokens & \tbd & \tbd & \tbd & \tbd \\
-Instruction-following failures & \tbd & \tbd & \tbd & \tbd \\
-Context leakage & n/a & n/a & \tbd & \tbd \\
+Out-of-vocabulary (fingerspelling) & 565 (87.9\%) & \textbf{338 (52.6\%)} & 563 (87.6\%) & 368 (57.3\%) \\
+OOV tokens emitted (total)         & 1{,}747 & \textbf{811} & 1{,}647 & 823 \\
+Pronoun reference                  & \textbf{228 (35.5\%)} & 240 (37.3\%) & 234 (36.4\%) & 241 (37.5\%) \\
+Gloss ordering                     & 5 & 9 & 6 & 7 \\
+Negation scope                     & 1 & 1 & 0 & 0 \\
+Instruction-following (empty)      & 0 & 0 & 0 & 0 \\
+Context leakage                    & n/a & n/a & 217 (33.7\%) & 260 (40.5\%) \\
+\midrule
+$n$ & 643 & 643 & 643 & 642 \\
 \bottomrule
 \end{tabular}
-\caption{Structured error analysis on the discourse probe set (counts per category). Context leakage is only defined where a discourse block is present.}
+\caption{Structured error analysis on the stratified ASLLRP test split (sentences carrying at least one tag; percentages of $n$). All four conditions are \texttt{gpt-5.4-mini}, so this table \emph{is} readable across a row. These are automatic tags applied to every test sentence, not the discourse-probe annotation the taxonomy was originally scoped for; the probe set is built and configured but has not been run, so the probe-set version of this table remains outstanding (Section~\ref{sec:limitations}). Two things here are not visible in Table~\ref{tab:main}. Retrieval's benefit is concentrated in vocabulary supply: it more than halves the sentences containing an unrecognised fingerspelled token (87.9\% to 52.6\%) and cuts total OOV tokens emitted by 54\%, which is the same mechanism the ceiling analysis of Section~\ref{sec:ceiling} isolates independently. And the context buffer's null has a visible cost behind it: a third of \textsc{context-only} outputs and two fifths of \textsc{context+rag} outputs contain material from the discourse block that the prompt explicitly instructs the model not to gloss. Instructing a model is not constraining it, and that leakage is a plausible explanation for why added discourse information buys nothing: whatever disambiguation it supplies is offset by the spurious tokens it invites. Multi-line outputs are logged at generation time but not persisted per sentence, so only the empty-output half of the instruction-following category is counted here.}
 \label{tab:errors}
 \end{table}
 
@@ -372,7 +404,136 @@ and retrieval reaches a comparable outcome by selecting relevant examples instea
 irrelevant ones. We report this as a supplementary observation, not a confirmed effect: it rests on
 one run per cell, and it has not been replicated.
 
-\paragraph{Planned analyses.} Beyond the tables, we will report: (1) the quality-cost frontier of \textsc{rag-only} against the faithful full-pool baseline, testing whether retrieval attains equal or better quality at a fraction of the prompt tokens; (2) the post-hoc citation-form correction described in Section~\ref{sec:baseline_snap} below, evaluated on both BLEU-4/chrF and sign-selection F1 specifically because screening work found it moves the two very differently; (3) ordering and anonymization ablations for retrieval; (4) a window-size sensitivity analysis for the context buffer; and (5) qualitative examples of probe items that the context conditions resolve or fail, with the corresponding discourse blocks, to make the mechanism inspectable.
+\paragraph{Analyses still outstanding.} Three items from this paper's protocol are built but unrun, and we list them as outstanding rather than as future work, since each has a config in the repository and no blocker other than spend: (1) the error taxonomy on the discourse probe set, of which Table~\ref{tab:errors} reports only the whole-test-split version; (2) the anonymization ablation for retrieval, the ordering half of which is now reported above; and (3) a window-size sensitivity analysis for the context buffer, which the null of rows C and D makes less pressing than it was. The quality--cost frontier and the citation-form correction, previously listed here, are reported above and in Section~\ref{sec:baseline_snap} respectively.
+
+\subsection{How Many Retrieved Examples? A Sweep over $k$}
+\label{sec:ksweep}
+
+Section~\ref{sec:related} lists the absence of a sweep over the number retrieved as one of the
+things \citeauthor{zhang2025}'s appendix leaves open, so we ran one: retrieval-only, everything else
+held fixed, $k \in \{8, 25, 50, 100\}$ on \texttt{gpt-5.4-mini} (Table~\ref{tab:ksweep}).
+
+\begin{table}[t]
+\centering
+\small
+\setlength{\tabcolsep}{5pt}
+\begin{tabular}{@{}lccccrr@{}}
+\toprule
+$k$ & BLEU$_{\texttt{none}}$ & BLEU$_{\texttt{13a}}$ & chrF & Sign-F1 & Tokens & Cost \\
+\midrule
+8   & 0.1010 & 0.1305 & 0.3915 & 0.6406 & 1{,}137 & \$0.71 \\
+25  & 0.1165 & 0.1583 & 0.4107 & 0.6542 & 1{,}895 & \$0.95 \\
+50  & 0.1278 & 0.1745 & 0.4261 & \textbf{0.6673} & 3{,}047 & \$1.33 \\
+100 & \textbf{0.1334} & \textbf{0.1816} & \textbf{0.4287} & 0.6667 & 5{,}355 & \$2.07 \\
+\midrule
+\emph{Copy floor} & 0.0368 & 0.1026 & 0.2747 & 0.3612 & n/a & n/a \\
+\bottomrule
+\end{tabular}
+\caption{Retrieval-only sweep over the number of examples retrieved, stratified split, $n{=}642$--643,
+single model, one run per cell. Cost is for the full 643-sentence test set.}
+\label{tab:ksweep}
+\end{table}
+
+Two things follow. First, $k{=}50$ is a defensible operating point but not for the reason the
+reference paper's framing implies: quality is still rising at 50 on every metric, and the case for
+stopping there is a cost argument, not a quality one. Second, the two metric families disagree about
+where to stop. Between $k{=}50$ and $k{=}100$, BLEU-4 gains 0.0056 and chrF 0.0026 while
+sign-selection F1 flattens and in fact ticks down 0.0006, for 76\% more prompt tokens and 55\% more
+money. A reader optimising BLEU-4 would buy the larger $k$; a reader optimising sign selection would
+not. We report the disagreement rather than resolving it, because resolving it requires deciding
+which construct the gloss stage is responsible for --- and Section~\ref{sec:ceiling} suggests the
+disagreement has a mechanical cause rather than a linguistic one.
+
+\subsection{The Ceiling on Example Retrieval}
+\label{sec:ceiling}
+
+Before proposing a better retriever, we measured how much room a better retriever could possibly
+have. The diagnostic is offline and uses no API calls: for each run we compute \emph{coverage}, the
+fraction of the gold gloss's tokens that appear anywhere in that sentence's shot set, and regress
+BLEU-4 on it across the four sweep runs of Table~\ref{tab:ksweep}. The fit is
+$\text{BLEU-4} = 0.1322 \cdot \text{cov} + 0.0238$ with $R^2 = 0.989$, and it extrapolates: held out
+of the fit, the static 8-shot baseline has coverage 0.1223, far outside the fitted range, and the
+line predicts 0.0399 against 0.0426 measured. Retrieval's benefit on this corpus is therefore a
+\emph{vocabulary-supply} effect --- the shot set is functioning as a glossary --- rather than an
+example-quality or in-context-demonstration effect. The error taxonomy agrees independently: what
+retrieval most visibly halves is unrecognised fingerspelled tokens (Table~\ref{tab:errors}).
+
+The same measurement bounds every retrieval architecture on this data. The entire 1{,}249-example
+pool covers only 0.8969 of gold gloss types, and $k{=}100$ already reaches 0.8262. Substituting into
+the fitted slope, the total headroom available to a perfect retriever --- one that selects, from this
+pool, the best possible shots for every sentence --- is about $+0.009$ BLEU-4. That is the same
+magnitude as the 95\% confidence interval on a paired comparison of this split, which is to say no
+retrieval change can be resolved on this corpus by anyone, ourselves included. The remaining 10.3\%
+of gold gloss types appear in no pool example at all, and they are concentrated exactly where one
+would expect: 49.2\% of fingerspelling and 38.6\% of classifier and depicting constructions. Those
+are generation problems, not retrieval problems, and no amount of retrieval reaches them.
+
+We report what we did with that number, because it is the part that is easy to omit. Three
+alternative retrieval architectures were evaluated offline against the same 643 items and dropped
+without spending a run: ColBERT-style late interaction, which is a real improvement (+0.0385
+coverage at $k{=}8$) but worth roughly $+0.004$ BLEU-4 at the fitted slope, less than the cost of
+training one; parent--child ``small-to-big'' retrieval, significantly \emph{worse} at every $k$ and
+window ($-0.0443$ to $-0.0965$ coverage, all $p<0.0001$); and Graph RAG, which on inspection reduces
+to the glossary block the system already assembles. A fourth arm, pairing the gloss dictionary with
+retrieval, was dropped on a pre-spend gate when the artifact the pipeline actually loads was measured
+to contribute $+0.1112$ coverage rather than the $+0.825$ its target had assumed from a pool
+co-occurrence proxy.
+
+One selector was run. Greedy set-cover shot selection --- choose the 8 examples that jointly cover
+the most distinct gloss vocabulary for the input, rather than the 8 most similar --- was
+pre-registered in its config header with a predicted coverage of 0.6534, BLEU-4 0.110 and sign-F1
+0.649, and a rule fixed in advance that the paired confidence interval must exclude zero \emph{and}
+the point estimate reach $+0.008$ BLEU-4. Measured ($n{=}643$): BLEU-4 \textbf{0.1095}, sign-F1
+\textbf{0.6466}, chrF 0.3995, at 1{,}155 prompt tokens --- a close match to the prediction, and above
+both floors. Paired against top-$k$ at the same $k{=}8$ on 642 shared sentences, the BLEU-4 delta is
+$+0.0084$, 95\% CI $[-0.0002, +0.0179]$, $p = 0.062$. The point estimate clears the bar; the interval
+does not. That is the null branch of the pre-specified rule and we call it a null. The mechanism is
+nonetheless visible end to end --- offline coverage rose 0.5785 to 0.6534 ($p<0.0001$) with no
+precision loss, the OOV rate fell 0.614 to 0.600, and per-sentence chrF rose 0.0099
+($p = 0.004$) --- but a supplementary metric does not override the primary one, and reporting chrF as
+the headline here would be metric-shopping on a near miss. Read together with the ceiling above, the
+null is the expected result rather than a surprise: the maximum gain available to any retriever on
+this corpus is the width of its noise. We therefore closed the retrieval-architecture line rather
+than looking for a third selector, and the set-cover implementation ships behind a non-default flag
+so the finding is reproducible without becoming the system's behaviour.
+
+\paragraph{Example ordering does not matter, which is what the mechanism predicts.}
+If retrieval works by supplying vocabulary rather than by demonstrating a mapping, then \emph{which}
+examples reach the prompt should matter and \emph{where} they sit should not. That is a falsifiable
+prediction, and we tested it by holding the retrieved set of 50 exactly fixed and permuting only its
+order (Table~\ref{tab:order_ablation}). Against the most-similar-first default, placing the nearest
+example last --- adjacent to the query, the position effect \citet{liu2022} leave unexplored ---
+moves sign-selection F1 by $-0.0033$ (95\% CI $[-0.0108, +0.0041]$, $p = 0.38$), and destroying the
+ordering entirely moves it by $-0.0020$ ($[-0.0094, +0.0053]$, $p = 0.59$). BLEU-4 spans 0.0023
+across all three arrangements and chrF 0.0023. Both are nulls with intervals tight enough to exclude
+anything we would have called an effect.
+
+\begin{table}[t]
+\centering
+\small
+\setlength{\tabcolsep}{5pt}
+\begin{tabular}{@{}lccccl@{}}
+\toprule
+Ordering of the retrieved 50 & BLEU$_{\texttt{none}}$ & BLEU$_{\texttt{13a}}$ & chrF & Sign-F1 & Sign-F1 $\Delta$ \; [95\% CI] \\
+\midrule
+Most-similar first (default) & 0.1278 & 0.1745 & 0.4261 & 0.6673 & --- \\
+Most-similar last            & 0.1273 & 0.1719 & 0.4238 & 0.6640 & $-0.0033$ \; [$-0.011$, $+0.004$] \\
+Random shuffle               & 0.1296 & 0.1733 & 0.4242 & 0.6658 & $-0.0020$ \; [$-0.009$, $+0.005$] \\
+\bottomrule
+\end{tabular}
+\caption{Retrieval ordering ablation, stratified split, \texttt{gpt-5.4-mini}, $k{=}50$ with
+anonymization, $n{=}641$--643. The retrieved set is identical across rows; only its order in the
+prompt changes, and prompt tokens are unchanged at 3{,}044--3{,}047. Deltas are paired against the
+default on shared sentences. Both are null.}
+\label{tab:order_ablation}
+\end{table}
+
+This is the third independent line of evidence for the same mechanism. The coverage regression
+predicts BLEU-4 from what the shot set contains, with no term for arrangement; the error taxonomy
+shows retrieval's visible effect concentrated in unrecognised fingerspelled tokens; and ordering,
+which should matter a great deal if these were functioning as demonstrations, does not matter at all.
+We note the negative result is also useful on its own terms: prompt-ordering effects are widely
+assumed in in-context learning, and on this task, at this $k$, there are none to exploit.
 
 \subsection{A Post-Hoc Citation-Form Correction}
 \label{sec:baseline_snap}
@@ -385,7 +546,9 @@ Independent of the two pluggable contributions, we evaluate one additional, smal
 
 \textbf{Gloss lossiness.} Gloss cannot represent spatial grammar, classifier constructions, or simultaneity \citep{yin2021}. Improvements at Stage 1 measured in gloss space do not guarantee improvements in rendered signing, which additionally depends on the downstream stages we do not implement.
 
-\textbf{Single run per condition.} Every number we report comes from one run of each condition. Our intervals and p-values are computed over test sentences within a run, which does not capture how much a condition's score moves when the same condition is run again. Replication is in progress and is a precondition for treating any effect here as established; until it completes, the context-buffer null in particular should be read as an absence of evidence at this sample size rather than as evidence of absence.
+\textbf{Two runs per condition, one corpus, one split.} The confirmatory conditions were each run twice and rep-to-rep movement is small ($\le$0.003 sign-F1), which retires the single-run caveat of the previous version but does not make two runs a variance estimate. More consequentially, every number here comes from one 643-sentence split of one corpus, and Section~\ref{sec:ceiling} shows that split has roughly $\pm 0.009$ BLEU-4 of resolving power for retrieval changes --- so the correct reading of the set-cover null, and of the $k{=}50$ versus $k{=}100$ disagreement, is that this corpus cannot decide them, not that they are decided. The context-buffer null is on firmer ground, since its effect size is bounded well inside what the split can resolve and it replicates at both levels of the retrieval factor, but it too is a result about this split.
+
+\textbf{The probe set is built but unrun.} The discourse probe set exists, with configurations and a rubric, and is the evaluation surface the context buffer was designed for; we report the error taxonomy on the main test split instead (Table~\ref{tab:errors}). The context-buffer null is therefore measured where discourse phenomena are incidental rather than where they are the point, and a probe-set result could in principle separate ``no effect'' from ``no opportunity''. We flag this as the most substantive gap in the evidence for our second contribution.
 
 \textbf{No user study.} The reference paper's DHH user study is beyond our scope; we evaluate intermediate representations, not user-perceived quality. Deltas we report are claims about the text-to-gloss module only.
 
@@ -398,7 +561,7 @@ Independent of the two pluggable contributions, we evaluate one additional, smal
 \section{Conclusion}
 \label{sec:conclusion}
 
-We presented an open re-implementation of the text-to-gloss stage of a state-of-the-art sign language generation pipeline, together with two switchable components: retrieval-augmented example selection, which replaces a static multi-message example pool with per-input top-$k$ retrieval, and a paragraph-level context buffer, which replaces sentence-isolated translation with discourse-aware prompting, including self-conditioning on the system's own prior outputs. The first of these is a reproduction: the mechanism and its best operating point are reported in an appendix of the pipeline we reproduce, and our contribution is to confirm the result under a leakage-controlled split with cost accounting, ablations, and an open implementation. The second is new here. In building an evaluation on Deaf-signer-produced references, we found and corrected two measurement problems, a leaky sentence-level split and a document-level split that had accidentally held out a single signer, that we believe generalize beyond this project to other ASLLRP-based evaluation; our response is a stratified, floor-anchored protocol reporting a per-sentence sign-selection metric alongside BLEU-4 rather than BLEU-4 alone. Both components are implemented as independently switchable plug-ins on a paper-faithful baseline, evaluated under this corrected protocol with metric-appropriate significance testing, cost accounting, and a discourse-focused error taxonomy. The complete implementation, prompts, configurations, provenance tooling, and the measurement bugs found along the way are released. Section~\ref{sec:results} reports the results of a single pre-registered confirmatory run under this protocol; the retrieval result replicates, the context buffer shows no effect in isolation on this split, and both findings rest on one run per condition, which we treat as a first estimate rather than a settled quantity.
+We presented an open re-implementation of the text-to-gloss stage of a state-of-the-art sign language generation pipeline, together with two switchable components: retrieval-augmented example selection, which replaces a static multi-message example pool with per-input top-$k$ retrieval, and a paragraph-level context buffer, which replaces sentence-isolated translation with discourse-aware prompting, including self-conditioning on the system's own prior outputs. The first of these is a reproduction: the mechanism and its best operating point are reported in an appendix of the pipeline we reproduce, and our contribution is to confirm the result under a leakage-controlled split with cost accounting, ablations, and an open implementation. The second is new here. In building an evaluation on Deaf-signer-produced references, we found and corrected two measurement problems, a leaky sentence-level split and a document-level split that had accidentally held out a single signer, that we believe generalize beyond this project to other ASLLRP-based evaluation; our response is a stratified, floor-anchored protocol reporting a per-sentence sign-selection metric alongside BLEU-4 rather than BLEU-4 alone. Both components are implemented as independently switchable plug-ins on a paper-faithful baseline, evaluated under this corrected protocol with metric-appropriate significance testing, cost accounting, and a discourse-focused error taxonomy. The complete implementation, prompts, configurations, provenance tooling, and the measurement bugs found along the way are released. Section~\ref{sec:results} reports the pre-registered confirmatory family under this protocol, completed on one model at two repetitions per condition: the retrieval result replicates and is large, and the context buffer shows no effect at either level of the retrieval factor, with a third to two fifths of its outputs leaking discourse material into the gloss. A sweep over the number retrieved finds BLEU-4 and sign-selection F1 disagreeing about the operating point above $k{=}50$, and an offline ceiling measurement explains why retrieval helps at all --- it supplies vocabulary rather than demonstrations --- while bounding the headroom left for any retriever on this corpus at roughly the width of its own confidence interval. We closed that line on the strength of that bound, and report the one selector we did run, a greedy set-cover, as the pre-specified null it returned rather than as the near miss it also is.
 
 \subsection*{Acknowledgments}
 Withheld in this draft.

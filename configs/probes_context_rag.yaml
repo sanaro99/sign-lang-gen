@@ -1,0 +1,42 @@
+# Discourse probe run, CONTEXT arm (gap G1 / milestone M3) — identical to probes_baseline
+# except context.enabled. The delta on human-coded probe accuracy (per category) is the
+# honest headline for Contribution 2; watch for context_leak as the counter-signal.
+name: probes_context_rag
+dataset: aslg_pc12
+data_dir: data/processed/probes
+n_examples: null
+static_shots: 8
+constrain_vocab: false
+gloss_prompt: context_gloss.md
+nmm_prompt: baseline_nmm.md
+
+llm:
+  provider: azure
+  model: gpt-5.4-mini
+  temperature: 0.0
+  seed: 7
+  reasoning_effort: minimal
+  max_tokens: 2048
+
+retrieval:
+  enabled: true
+  embedding_model: sentence-transformers/all-MiniLM-L6-v2
+  k: 50
+  anonymize: false
+  index_path: data/processed/probes/example_pool.faiss
+  pool_path: data/processed/probes/example_pool.jsonl
+  order: similarity_desc
+
+context:
+  enabled: true               # the one difference vs probes_baseline
+  window_before: 2
+  window_after: 1
+  include_prior_glosses: true
+
+# MODEL UPDATED 2026-08-18: gpt-4o-2024-05-13 has been retired from the API that served it
+# and cannot be re-run, so the probe arms use the same gpt-5.4-mini endpoint as the
+# confirmatory family. That endpoint forces temperature 1.0 regardless of the value above.
+
+# RAG + context arm of the discourse probe set, so the probe error taxonomy has the same four
+# columns as the whole-split table in the paper. Uses the ASLG-PC12 pool index the probe
+# split copies its pool from -- NOT the ASLLRP stratified index.

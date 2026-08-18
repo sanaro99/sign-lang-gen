@@ -11,10 +11,12 @@ gloss_prompt: context_gloss.md
 nmm_prompt: baseline_nmm.md
 
 llm:
-  provider: openai
-  model: gpt-4o-2024-05-13
+  provider: azure
+  model: gpt-5.4-mini
   temperature: 0.0
   seed: 7
+  reasoning_effort: minimal
+  max_tokens: 2048
 
 retrieval:
   enabled: false
@@ -24,3 +26,7 @@ context:
   window_before: 2
   window_after: 1
   include_prior_glosses: true
+
+# MODEL UPDATED 2026-08-18: gpt-4o-2024-05-13 has been retired from the API that served it
+# and cannot be re-run, so the probe arms use the same gpt-5.4-mini endpoint as the
+# confirmatory family. That endpoint forces temperature 1.0 regardless of the value above.

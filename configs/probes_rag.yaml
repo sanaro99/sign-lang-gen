@@ -1,0 +1,40 @@
+# Discourse probe run, SENTENCE-ISOLATED arm (gap G1 / milestone M3).
+# Build the split first:  python scripts/build_probe_split.py
+# Evaluation is HUMAN-CODED (coding_sheet.csv), never BLEU — probes carry no reference glosses.
+# Compare this arm against probes_context (identical except context.enabled).
+name: probes_rag
+dataset: aslg_pc12            # pool/prompt conventions used for shots; probes are plain English
+data_dir: data/processed/probes
+n_examples: null              # all probe sentences (54 probes -> ~130 rows)
+static_shots: 8
+constrain_vocab: false        # probe targets are judged by coders, not vocab-flagged
+gloss_prompt: baseline_gloss.md
+nmm_prompt: baseline_nmm.md
+
+llm:
+  provider: azure
+  model: gpt-5.4-mini
+  temperature: 0.0
+  seed: 7
+  reasoning_effort: minimal
+  max_tokens: 2048
+
+retrieval:
+  enabled: true
+  embedding_model: sentence-transformers/all-MiniLM-L6-v2
+  k: 50
+  anonymize: false
+  index_path: data/processed/probes/example_pool.faiss
+  pool_path: data/processed/probes/example_pool.jsonl
+  order: similarity_desc
+
+context:
+  enabled: false              # the sentence-isolated arm
+
+# MODEL UPDATED 2026-08-18: gpt-4o-2024-05-13 has been retired from the API that served it
+# and cannot be re-run, so the probe arms use the same gpt-5.4-mini endpoint as the
+# confirmatory family. That endpoint forces temperature 1.0 regardless of the value above.
+
+# RAG arm of the discourse probe set, so the probe error taxonomy has the same four
+# columns as the whole-split table in the paper. Uses the ASLG-PC12 pool index the probe
+# split copies its pool from -- NOT the ASLLRP stratified index.
