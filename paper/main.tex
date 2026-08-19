@@ -191,7 +191,7 @@ Condition & Retrieval & Context & Purpose \\
 
 We report six quantitative metrics and treat none of them as sufficient alone; Section~\ref{sec:datasets} already gives the reason BLEU-4 in particular needs company here, not just decomposition.
 
-\textbf{BLEU-4 (co-primary).} Corpus BLEU-4 computed with sacreBLEU \citep{papineni2002, post2018}, reported under two tokenizations, since \citet{zhang2025} do not name one and the choice materially changes the number on this data. Under \texttt{none}, tokens are split on whitespace and kept exactly as written; gloss is already whitespace-tokenized, so this measures whole-token agreement. Under \texttt{13a}, sacreBLEU's default, punctuation is separated from words before scoring. On ASLLRP notation this is not a cosmetic difference: hyphenated and fingerspelled tokens such as \texttt{fs-O-R-I-E-N-T-A-T-I-O-N} are left intact, but parenthetical handshape descriptors and spatial loci are broken apart, so that \texttt{(25)WHY} becomes four tokens and \texttt{FINISH:i} becomes three. Because 15.5\% of reference tokens carry such decoration, \texttt{13a} inflates the reference side of this corpus by 66\% (5{,}602 to 9{,}291 tokens), and a system is scored partly on how closely its own output reproduces that decoration. We therefore read \texttt{13a} as reporting a partly different construct, not as a robustness check on the same one. We report per-n-gram precisions and brevity penalty alongside the aggregate. ASLLRP glosses run approximately 8--9 tokens, so the 4-gram term contributes on the order of 1\% of the geometric mean; BLEU-4 on this data is therefore driven mostly by unigram precision and the brevity penalty, and a per-sentence average of BLEU-4 is not a meaningful quantity (it is heavily zero-inflated at this sentence length), so we do not compute one. We initially demoted BLEU-4 from the sole primary metric it is in most MT work to a secondary, reported-for-comparability role for these reasons. We have since restored it to co-primary status alongside sign-selection F1, and we state the reversal rather than quietly re-promoting it: on this corpus BLEU-4 produced usable separation between conditions, which is the practical test a metric has to pass. The weakness above is unchanged and must be restated wherever BLEU-4 carries a claim --- on eight-token glosses the 4-gram term is worth about 1\% of the score, so BLEU-4 here is effectively a unigram-and-bigram measure. That is also \emph{why} it keeps moving where sign-selection F1 saturates, which we measure directly in Section~\ref{sec:ceiling}: sign-F1 stops responding above shot-set coverage of roughly 0.78 while BLEU-4 continues to climb. Neither metric is designated over the other, because they disagree in two places we report (Table~\ref{tab:sig} row C, and the top of the sweep in Section~\ref{sec:ksweep}), and a designation made after seeing those disagreements would be a choice of conclusion rather than of construct.
+\textbf{BLEU-4 (co-primary).} Corpus BLEU-4 computed with sacreBLEU \citep{papineni2002, post2018}, reported under two tokenizations, since \citet{zhang2025} do not name one and the choice materially changes the number on this data. Under \texttt{none}, tokens are split on whitespace and kept exactly as written; gloss is already whitespace-tokenized, so this measures whole-token agreement. Under \texttt{13a}, sacreBLEU's default, punctuation is separated from words before scoring. On ASLLRP notation this is not a cosmetic difference: hyphenated and fingerspelled tokens such as \texttt{fs-O-R-I-E-N-T-A-T-I-O-N} are left intact, but parenthetical handshape descriptors and spatial loci are broken apart, so that \texttt{(25)WHY} becomes four tokens and \texttt{FINISH:i} becomes three. Because 15.5\% of reference tokens carry such decoration, \texttt{13a} inflates the reference side of this corpus by 66\% (5{,}602 to 9{,}291 tokens), and a system is scored partly on how closely its own output reproduces that decoration. We therefore read \texttt{13a} as reporting a partly different construct, not as a robustness check on the same one. We report per-n-gram precisions and brevity penalty alongside the aggregate. ASLLRP glosses run approximately 8--9 tokens, which leaves roughly five 4-grams per sentence, and the resulting 4-gram precision is on the order of 1\% --- 0.65\% in the \textsc{baseline} condition and 0.29\% in \textsc{context}, against 4.35\% under retrieval. It does not follow, and it is not true, that the 4-gram term therefore contributes about 1\% of the score. BLEU-$N$ is a geometric mean, $\mathrm{BP}\cdot(\prod_{i\le N} p_i)^{1/N}$, so every order enters with equal weight $1/N$ in log space and a near-zero $p_4$ drags rather than vanishes: BLEU-4 is 0.50 of BLEU-3 for \textsc{baseline}, 0.42 for \textsc{context}, and 0.66 under retrieval. A per-sentence average of BLEU-4 is separately not a meaningful quantity (it is heavily zero-inflated at this sentence length), so we do not compute one. We initially demoted BLEU-4 from the sole primary metric it is in most MT work to a secondary, reported-for-comparability role for these reasons. We have since restored it to co-primary status alongside sign-selection F1, and we state the reversal rather than quietly re-promoting it: on this corpus BLEU-4 produced usable separation between conditions, which is the practical test a metric has to pass. The weakness above is unchanged and must be restated wherever BLEU-4 carries a claim, but it runs opposite to the direction we first recorded, and we correct that here rather than silently. Decomposing the retrieval gap (a $3.00\times$ ratio in BLEU-4 between \textsc{rag} and \textsc{baseline}) into its per-order log contributions gives 9.3\% from the unigram term, 16.9\% bigram, 30.2\% trigram, 43.3\% 4-gram, and 0.3\% brevity. The 4-gram term is thus the single largest driver of the differences BLEU-4 reports on this corpus, and the unigram term the smallest --- BLEU-4 here is emphatically \emph{not} a unigram-and-bigram measure, as we previously stated. The concern that survives is a different one, and a sharper one: BLEU-4 rests most heavily on its sparsest and noisiest component, a $p_4$ computed from a handful of matched 4-grams corpus-wide, which is why it is high-variance here rather than insensitive. That is also \emph{why} it keeps moving where sign-selection F1 saturates, which we measure directly in Section~\ref{sec:ceiling}: sign-F1 stops responding above shot-set coverage of roughly 0.78 while BLEU-4 continues to climb, the coverage gains accruing to precisely the term that dominates it. It is also why the one nominally significant BLEU-4 movement among our context conditions fails to survive a dose-response test (Section~\ref{sec:window}). Neither metric is designated over the other, because they disagree in two places we report (Table~\ref{tab:sig} row C, and the top of the sweep in Section~\ref{sec:ksweep}), and a designation made after seeing those disagreements would be a choice of conclusion rather than of construct.
 
 \textbf{Sign-selection F1 (co-primary).} We reduce every gloss token, in both hypothesis and reference, to its lexical core by stripping ASLLRP citation-form decoration (parenthetical handshape descriptors, spatial-locus suffixes, repetition marks), and compute precision, recall, and F1 over the resulting multisets, ignoring order. This answers whether the right \emph{signs} were chosen, independent of whether they were decorated the way ASLLRP happens to write them or produced in the reference order. Unlike BLEU-4, this is a genuine per-sentence average, so ordinary paired significance testing is valid on it directly, and it is far less sensitive to the notation categories that are structurally unreachable from English text alone.
 
@@ -354,23 +354,59 @@ $n$ & 643 & 643 & 643 & 642 \\
 \subsection{Window Size: The Leakage Is Real, the Null Survives It}
 \label{sec:window}
 
-Table~\ref{tab:errors} attributes the context buffer's null partly to discourse material leaking into
-the gloss. If that is right, shrinking the window should reduce the leakage, and the leakage-linked
-metric should recover. It does. Narrowing the window from two preceding and one following sentence
-($w_b{=}2$, $w_a{=}1$) to one preceding and none ($w_b{=}1$, $w_a{=}0$) cuts context leakage from
-33.7\% of outputs to \textbf{20.5\%}, and BLEU-4 moves from 0.0325 to \textbf{0.0465} --- back above
-the 0.0426 of the no-context baseline, reversing the small regression that the wider window caused.
-The mechanism proposed in Section~\ref{sec:errors} therefore has direct support: the wider window's
-BLEU cost is a leakage artifact, not an inherent property of supplying discourse.
+Table~\ref{tab:errors} attributes part of the context buffer's null to discourse material leaking
+into the gloss. That account makes a dose-response prediction --- more context, more leakage --- and
+it makes a second, stronger one, that the BLEU-4 cost we observed at the default window is the
+leakage doing damage and should therefore scale with it. We ran three window settings against the
+no-context baseline to test both (Table~\ref{tab:window}).
 
-The null nonetheless survives. At the leakage-minimising window the context buffer still adds nothing
-to sign-selection F1: $+0.0041$ against the baseline (95\% CI $[-0.0045, +0.0127]$, $p = 0.35$), and
-$+0.0008$ against the default window ($[-0.0080, +0.0096]$, $p = 0.85$). So the honest summary is
-narrower than either metric alone would suggest: the window size governs how much damage the context
-block does, and no window we have tried makes it do any good. We report this as partial --- a wider
-window ($w_b{=}4$, $w_a{=}2$) is configured but has not been run, and it is the arm that would test
-whether leakage keeps scaling --- and we flag that BLEU-4 and sign-selection F1 again disagree here,
-BLEU-4 moving 0.014 across window settings while sign-selection F1 stays flat within 0.004.
+\begin{table}[t]
+\centering
+\small
+\setlength{\tabcolsep}{5pt}
+\begin{tabular}{@{}lccccl@{}}
+\toprule
+Context window & Leakage & BLEU-4 & Sign-F1 & Sign-F1 $\Delta$ \; [95\% CI] & $p$ \\
+\midrule
+none (baseline)            & ---             & 0.0426 & 0.5434 & ---                                  & --- \\
+$w_b{=}1$, $w_a{=}0$       & 20.5\%          & 0.0465 & 0.5475 & $+0.0041$ \; [$-0.0045$, $+0.0127$]  & 0.35 \\
+$w_b{=}2$, $w_a{=}1$       & 33.7\%          & 0.0325 & 0.5467 & $+0.0033$ \; [$-0.0058$, $+0.0124$]  & 0.48 \\
+$w_b{=}4$, $w_a{=}2$       & \textbf{41.8\%} & 0.0396 & 0.5445 & $+0.0011$ \; [$-0.0084$, $+0.0105$]  & 0.83 \\
+\bottomrule
+\end{tabular}
+\caption{Context window sensitivity, stratified split, \texttt{gpt-5.4-mini}, $n{=}643$. Leakage is
+the share of outputs tagged \texttt{context\_leak}. Deltas are paired against the no-context
+baseline on sign-selection F1. Leakage rises monotonically with window size; neither quality metric
+follows it.}
+\label{tab:window}
+\end{table}
+
+The first prediction holds cleanly. Leakage rises monotonically with the amount of context supplied
+--- 20.5\%, 33.7\%, 41.8\% --- so the buffer does induce discourse material to appear in the gloss,
+in direct proportion to how much of it the model is shown. That is a real and, to our knowledge,
+unreported property of feeding neighbouring sentences to a sentence-level gloss model.
+
+The second prediction fails, and it fails in the direction that matters. If the BLEU-4 regression at
+$w_b{=}2$ were leakage damage, the $w_b{=}4$ arm --- with a further 8 points of leakage --- should
+have regressed further. It instead recovers, from 0.0325 to 0.0396. BLEU-4 across the series is not
+monotonic in leakage, or in anything else: 0.0465, 0.0325, 0.0396 against a baseline of 0.0426. The
+$-0.0101$ regression at the default window ($p = 0.024$) is the only nominally significant movement
+anywhere in our context conditions, and we now read it as noise rather than as an effect, for three
+reasons. It does not replicate at higher dose. It is roughly twice the $0.0048$ spread we observe
+in BLEU-4 between two identical re-runs of the baseline condition itself, a comparison the
+temperature-0 configuration makes meaningful. And it is one of
+three window comparisons, so it does not survive even a Bonferroni correction ($p = 0.072$). It also
+sits exactly where BLEU-4 is least trustworthy on this corpus: these conditions have $p_4$ between
+0.29\% and 0.85\%, a handful of matched 4-grams corpus-wide carrying 43\% of the between-condition
+signal (Section~\ref{sec:metrics}).
+
+Sign-selection F1 shows none of this drama and no effect either: every arm is null against the
+baseline, the largest delta is $+0.0041$, and all three intervals contain zero. The correct summary
+is therefore narrower than the leakage finding alone would suggest, and we state it as the negative
+result it is: \emph{window size governs how much discourse material leaks into the gloss, and no
+window we tried makes the context buffer improve the gloss on either metric.} We had previously
+reported the wider window's BLEU cost as a confirmed leakage artifact; the dose-response arm does not
+support that claim, and we withdraw it.
 
 \subsection{How Many Examples? A Supplementary Shot-Count Analysis}
 \label{sec:shotcount}

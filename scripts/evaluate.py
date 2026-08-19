@@ -236,7 +236,7 @@ def main():
     run_n: dict[Path, int] = {}
     for run in sorted(Path(args.results_dir).glob("*/manifest.json")):
         try:
-            manifest_head = json.loads(run.read_text())
+            manifest_head = json.loads(run.read_text(encoding="utf-8"))
             cfg = manifest_head["config"]
             name = cfg["name"]
             key = (name, (cfg.get("llm") or {}).get("model", ""), cfg.get("data_dir", ""))
@@ -266,7 +266,7 @@ def main():
 
     rows, nmm_rows, run_preds = [], [], {}
     for run in sorted(latest_by_condition.values()):
-        manifest = json.loads(run.read_text())
+        manifest = json.loads(run.read_text(encoding="utf-8"))
         # A budget-stopped run (--dry-run, or a cap hit mid-loop) covers only part of the test
         # set. Its BLEU is not comparable to a complete run's, so keep it out of the summary
         # rather than letting a 1-row probe sit next to a 220-row result.
@@ -274,7 +274,16 @@ def main():
             print(f"  skipping {manifest['run_id']}: partial run "
                   f"({manifest['budget_stopped']}, n={manifest['n']})")
             continue
-        preds = [json.loads(ln) for ln in (run.parent / "predictions.jsonl").read_text().splitlines() if ln]
+        preds = [json.loads(ln) for ln in (run.parent / "predictions.jsonl").read_text(encoding="utf-8").splitlines() if ln]
+        # A reference-free split (the discourse probe set) has no gold gloss to score against, by
+        # design -- its items are judged by human coders answering a per-probe question, not by
+        # n-gram overlap. Scoring it anyway emits an all-zero row INCLUDING a copy-floor of 0.000,
+        # and a floor of zero makes every number above it look like it clears the bar. Keep those
+        # rows out; see scripts/fill_probe_sheet.py for how probe runs are actually consumed.
+        if not any(p.get("reference", "").strip() for p in preds):
+            print(f"  skipping {manifest['run_id']}: reference-free split "
+                  f"(n={len(preds)}) -- score it with the human coding sheet, not BLEU")
+            continue
         lat = sorted(p["latency_s"] for p in preds)
         tags = Counter(t for p in preds for t in p["error_tags"])
 
@@ -296,8 +305,11 @@ def main():
             # `_significance_cols` keys the comparison family on.
             "data_dir": manifest["config"].get("data_dir", ""),
             "n": len(preds),
-            # PRIMARY metric first, deliberately: BLEU-4's 4-gram term is worth ~1% of the score
-            # on 9.6-token glosses, and it is a corpus-level ratio so no paired t-test is valid on
+            # PRIMARY metric first, deliberately: on 9.6-token glosses BLEU-4's 4-gram PRECISION is
+            # ~1% (0.3-0.7% without retrieval), but because BLEU-N is a geometric mean that term is
+            # the LARGEST driver of between-condition differences, not a negligible one -- 43% of
+            # the rag-vs-baseline gap, against 9% for the unigram term. So BLEU-4 here rests on its
+            # noisiest component, and it is a corpus-level ratio so no paired t-test is valid on
             # it. sign_f1 is a per-sentence average of multiset lexical-core overlap. Read it
             # against `copy_floor_sign_f1` below -- alone it is uninterpretable, because the
             # achievable score depends heavily on how the split was built (measured copy floors

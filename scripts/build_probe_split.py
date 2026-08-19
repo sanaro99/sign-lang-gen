@@ -54,7 +54,7 @@ def main():
     cols = ["probe_id", "category", "target_sentence", "coder_question", "correct_answer"]
     for cond in args.conditions:
         cols += [f"gloss_{cond}", f"coder1_{cond}", f"coder2_{cond}"]
-    with sheet.open("w", newline="") as f:
+    with sheet.open("w", encoding="utf-8", newline="") as f:
         w = csv.writer(f)
         w.writerow(cols)
         for p in probes:

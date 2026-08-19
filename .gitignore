@@ -45,3 +45,11 @@ scratch_baseline.log
 # Non-redistributable data bundle (ASLLRP/Sign Bank/ASL Citizen — see its README)
 /sign_language_gen_data_export/
 /sign_language_gen_data_export.zip
+
+# LaTeX build artifacts (paper/main.pdf is covered by *.pdf above).
+paper/*.aux
+paper/*.log
+paper/*.out
+paper/*.bbl
+paper/*.blg
+paper/*.toc

@@ -7,7 +7,7 @@ exists to prevent.
 `PROGRESS.md` is the project's "you are here". This file is narrower and more perishable: it covers
 only runs that are started, queued, or just-landed-but-not-yet-written-up.
 
-**Last updated:** 2026-08-18 (2nd revision — `rag_noanon` and `context_w1` landed mid-session) · **Split under test:** `data/processed/asllrp_strat` (643 test
+**Last updated:** 2026-08-18 (3rd revision — Block A and Block B both COMPLETE) · **Split under test:** `data/processed/asllrp_strat` (643 test
 sentences, 4 signers, pool 1,249) · **Floors for this split:** sign-F1 **0.3612**, BLEU-4 **0.0368**
 
 > Read every score against those floors. A number above zero is not a result on this corpus.
@@ -34,10 +34,10 @@ sentences, 4 signers, pool 1,249) · **Floors for this split:** sign-F1 **0.3612
 | ✅ | `rag_ord_random` | `configs/asllrp_strat_rag_ord_random.yaml` | Student 1 | $1.32 | Null. In paper Table 8. |
 | ✅ | `rag_noanon` | `configs/asllrp_strat_rag_noanon.yaml` | Student 1 | $1.32 | **Null** (−0.0036, p=0.29). Anonymization does not replicate. In paper. |
 | ✅ | `context_w1` | `configs/asllrp_strat_context_w1.yaml` | Student 1 | $0.73 | Leak 33.7%→**20.5%**, BLEU-4 recovers to 0.0465. Null on sign-F1. In paper. |
-| ⏸ | `context_w4` | `configs/asllrp_strat_context_w4.yaml` | — | ~$0.74 | **The only ablation left.** Window 4/2 — tests whether leakage keeps scaling. |
-| 🚧 | probe-set error taxonomy | `configs/probes_{baseline,rag,context,context_rag}.yaml` | — | ~$0.40 total | Needs 2 setup steps first — see below. Only 54 items, so it is cheap. |
+| ✅ | `context_w4` | `configs/asllrp_strat_context_w4.yaml` | Student 1 | $0.77 | Leakage keeps scaling (41.8%) but BLEU-4 **recovers**. Forced withdrawal of a paper claim — see below. |
+| 🟡 | probe-set error taxonomy | `configs/probes_{baseline,rag,context,context_rag}.yaml` | Student 1 | $0.67 spent | **All 4 runs DONE. Now blocked on humans, not compute** — see "the probe set" below. |
 
-**Total remaining spend if all of the above run: ~$1.15** (`context_w4` + the probe set).
+**Total remaining API spend: ~$0.01** (a re-run of the single probe `neg-005`, below). Everything else in both blocks has run. What is left is human coding time, not budget.
 
 ---
 
@@ -91,6 +91,19 @@ failure shape — it looks like a successful no-op. Use this instead of bare `ma
 HF_HUB_OFFLINE=1 TRANSFORMERS_OFFLINE=1 python scripts/evaluate.py   --results-dir results/ --out results/summary.csv
 ```
 
+**On Windows/PowerShell this exact line fails twice over**: `make` is not installed, and the
+`VAR=1 cmd` env-var prefix is bash-only syntax that PowerShell cannot parse. Use:
+
+```powershell
+$env:HF_HUB_OFFLINE = "1"; $env:TRANSFORMERS_OFFLINE = "1"
+python scripts/evaluate.py --results-dir results/ --out results/summary.csv
+```
+
+The `$env:` assignments persist for the rest of that terminal session, so set them once. Every other
+`make` target is likewise just its underlying command: `pytest -q` for `make test`,
+`ruff check src/ scripts/ tests/` for `make lint`, and `python scripts/run_experiment.py --config ...`
+for the run targets.
+
 That is the real fix and it keeps the floors. It still takes ~15 min for the bootstrap tests, so run
 it in the background and wait for it rather than assuming it died. (`--no-floor` also unblocks the
 hang, but skips the `copy_floor_*` columns, so don't use it for a run whose floors anyone will read.)
@@ -106,10 +119,81 @@ alerts are configured. Check remaining credit in Portal → Subscriptions → Cr
 
 ---
 
+## ❗ Read this before you touch the probe set
+
+**The four `probes_*` runs are finished and paid for. They are NOT scored, and `make eval` will
+never score them.** Probe items carry an empty `reference` on purpose: there is no single correct
+gloss for a probe, only a correct *answer to the probe's question*. They are scored by two humans,
+not by BLEU.
+
+What that means in practice:
+
+1. `scripts/fill_probe_sheet.py` (new) copies each condition's gloss into
+   `data/processed/probes/coding_sheet.csv`. Already run: 53 of 54 probes are filled for all four
+   conditions.
+2. **The remaining work is 216 judgements (54 probes x 4 conditions) per coder, x2 coders**, blind,
+   answering the `coder_question` column. Then per-category accuracy by condition, plus Cohen's kappa.
+3. `neg-005` is deliberately NOT filled. It was run on a sentence corrupted by the encoding bug
+   (below), so its gloss came from mangled input. Re-run the four probe configs (or exclude the probe
+   and say so) before coding it.
+
+`evaluate.py` now **skips** reference-free splits rather than writing an all-zero row. It briefly
+wrote four rows with `bleu4=0.0` *and* `copy_floor_sign_f1=0.0`; a floor of zero makes anything look
+like it clears the bar, so those rows are gone and the guard stops them coming back.
+
+A free result that fell out of the probe runs before any coding: retrieval changes 81-87% of probe
+glosses, but adding context **on top of** retrieval changes only 30%. That independently reproduces
+the main split's finding, on different content, without BLEU involved at all.
+
+---
+
+## ⚠️ The encoding bug (fixed 2026-08-18) -- what it means for your old runs
+
+About 16 file reads across `src/` and `scripts/` had no `encoding=`, so on Windows they used cp1252.
+Every prompt file was therefore **misdecoded before being sent to the model** -- 2-6 characters each
+(dashes, `·`, `§`), all in prose; one lands inside a real instruction ("topic-comment order").
+
+**This does not invalidate anything.** Every condition ran on the same machine with the same
+misdecode, so it is a constant across all between-condition comparisons, and the paper's split
+(`asllrp_strat/test.jsonl`) was clean at 0/643. Prompt hashes use `read_bytes()`, so the manifests
+are honest about the files.
+
+**The one thing to remember: a re-run today will not be bit-identical to a run recorded before
+2026-08-18.** If you re-run a condition and get a slightly different number than `summary.csv` says,
+this is why, and it is not a bug to chase.
+
+---
+
+## What `context_w4` changed in the paper
+
+Block A's last run did not confirm what we expected -- it refuted it, and the paper now says so.
+
+| Window | Leakage | BLEU-4 | Sign-F1 |
+|---|---|---|---|
+| none | — | 0.0426 | 0.5434 |
+| 1 / 0 | 20.5% | 0.0465 | 0.5475 |
+| 2 / 1 | 33.7% | 0.0325 | 0.5467 |
+| 4 / 2 | **41.8%** | 0.0396 | 0.5445 |
+
+Leakage scales cleanly with window size -- that part held, and it is a genuine finding. But we had
+written the BLEU-4 dip at 2/1 into the paper as *confirmed leakage damage*, and the 4/2 arm is the
+dose test of exactly that: more leakage, **better** BLEU. So that claim is withdrawn in
+`sec:window`. Sign-F1 is null at every window (largest delta +0.0041, all CIs contain zero).
+
+The rule this is a good advertisement for: **one significant p-value that fails to replicate at
+higher dose is noise.** That p=0.024 was also only ~2x the spread between two identical reruns of
+the baseline, and 1 of 3 comparisons (Bonferroni: 0.072).
+
+---
+
 ## 🟡 Landed but not yet written up
 
-*(nothing right now — all four of `rag_ord_asc`, `rag_ord_random`, `rag_noanon` and `context_w1`
-were scored and written into the paper on 2026-08-18)*
+*(no gloss-scored run is waiting — `rag_ord_asc`, `rag_ord_random`, `rag_noanon`, `context_w1` and
+`context_w4` were all scored and written into the paper on 2026-08-18.)*
+
+**The one exception is the probe set.** Its four runs have landed and are joined into the coding
+sheet, but they cannot be written up until the human coding pass happens — that is the paper's last
+substantive gap, and it is the only item on this page that is not waiting on money or compute.
 
 ---
 

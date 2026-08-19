@@ -30,7 +30,7 @@ def load_probes(path: str | Path = PROBES_PATH) -> list[dict]:
     """Load and validate the probe file. Raises ValueError on any malformed probe —
     a silently broken probe set would corrupt the M3 evaluation."""
     probes, seen = [], set()
-    for i, line in enumerate(Path(path).read_text().splitlines(), 1):
+    for i, line in enumerate(Path(path).read_text(encoding="utf-8").splitlines(), 1):
         if not line.strip():
             continue
         p = json.loads(line)

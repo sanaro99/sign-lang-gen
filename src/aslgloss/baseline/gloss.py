@@ -94,7 +94,7 @@ class GlossGenerator:
         self.citation_index = citation_index
         self.shots_as_messages = shots_as_messages
         self.shot_batch_size = max(1, shot_batch_size)
-        self.system = resolve_prompt(prompt_file).read_text()
+        self.system = resolve_prompt(prompt_file).read_text(encoding="utf-8")
 
     def _glossary_block(self, text: str) -> str | None:
         """Word->gloss dictionary lines for the words of this sentence (first-seen order)."""

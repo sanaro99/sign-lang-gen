@@ -43,7 +43,7 @@ def categorize(tok: str) -> str:
 def main():
     runs = sorted((ROOT / "results").glob("ncslgr_*/predictions.jsonl"))
     for run in runs:
-        preds = [json.loads(ln) for ln in run.read_text().splitlines() if ln.strip()]
+        preds = [json.loads(ln) for ln in run.read_text(encoding="utf-8").splitlines() if ln.strip()]
         missed = Counter()
         missed_examples = {}
         total_ref = 0

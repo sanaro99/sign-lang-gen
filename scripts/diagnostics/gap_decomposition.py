@@ -67,7 +67,7 @@ def main():
     print(f"{'run':<32} {'n':>4} {'actual':>8} {'+reorder':>9} {'+recall':>8} {'p1':>6} {'BP':>6}")
     print("-" * 78)
     for run in runs:
-        preds = [json.loads(ln) for ln in run.read_text().splitlines() if ln.strip()]
+        preds = [json.loads(ln) for ln in run.read_text(encoding="utf-8").splitlines() if ln.strip()]
         hyps = [p["hypothesis"] for p in preds]
         refs = [p["reference"] for p in preds]
 

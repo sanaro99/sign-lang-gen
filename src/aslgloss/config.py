@@ -97,7 +97,7 @@ class ExperimentConfig:
     def from_yaml(cls, path: str | Path) -> "ExperimentConfig":
         """Load a config YAML, routing the nested `llm`/`retrieval`/`context` blocks into their
         sub-dataclasses so one file fully specifies an experimental condition."""
-        raw = yaml.safe_load(Path(path).read_text())
+        raw = yaml.safe_load(Path(path).read_text(encoding="utf-8"))
         return cls(
             **{k: v for k, v in raw.items() if k not in {"llm", "retrieval", "context"}},
             llm=LLMConfig(**raw.get("llm", {})),

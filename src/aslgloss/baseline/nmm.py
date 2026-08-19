@@ -20,7 +20,7 @@ logger = logging.getLogger(__name__)
 class NMMClassifier:
     def __init__(self, llm: LLMClient, prompt_file: str = "baseline_nmm.md"):
         self.llm = llm
-        self.system = (PROMPTS / prompt_file).read_text()
+        self.system = (PROMPTS / prompt_file).read_text(encoding="utf-8")
 
     def classify(self, text: str) -> dict:
         """Zero-shot detect the four non-manual markers in an English sentence.

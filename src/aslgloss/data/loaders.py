@@ -290,7 +290,7 @@ def save_example_pool(examples: list[Example], path: Path | None = None) -> Path
     """Write Examples to a JSONL file (one JSON object per line); returns the path written."""
     path = path or (DATA_PROCESSED / "example_pool.jsonl")
     path.parent.mkdir(parents=True, exist_ok=True)
-    with path.open("w") as f:
+    with path.open("w", encoding="utf-8") as f:
         for e in examples:
             f.write(json.dumps(asdict(e)) + "\n")
     return path
@@ -298,5 +298,5 @@ def save_example_pool(examples: list[Example], path: Path | None = None) -> Path
 
 def load_example_pool(path: str | Path) -> list[Example]:
     """Read a JSONL file written by `save_example_pool` back into Examples."""
-    with Path(path).open() as f:
+    with Path(path).open(encoding="utf-8") as f:
         return [Example(**json.loads(line)) for line in f if line.strip()]

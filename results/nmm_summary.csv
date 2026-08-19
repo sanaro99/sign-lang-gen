@@ -55,6 +55,10 @@ asllrp_strat_context_w1,asllrp_strat_context_w1_20260818T075612Z,yes_no_question
 asllrp_strat_context_w1,asllrp_strat_context_w1_20260818T075612Z,wh_question,399,0.72,1.0,0.8372
 asllrp_strat_context_w1,asllrp_strat_context_w1_20260818T075612Z,conditional,399,0.9855,0.8831,0.9315
 asllrp_strat_context_w1,asllrp_strat_context_w1_20260818T075612Z,negation,399,0.96,0.96,0.96
+asllrp_strat_context_w4,asllrp_strat_context_w4_20260818T200316Z,yes_no_question,398,0.9661,0.9828,0.9744
+asllrp_strat_context_w4,asllrp_strat_context_w4_20260818T200316Z,wh_question,398,0.6923,1.0,0.8182
+asllrp_strat_context_w4,asllrp_strat_context_w4_20260818T200316Z,conditional,398,0.9857,0.9079,0.9452
+asllrp_strat_context_w4,asllrp_strat_context_w4_20260818T200316Z,negation,398,0.9798,0.9798,0.9798
 asllrp_strat_gpt54mini_baseline,asllrp_strat_gpt54mini_baseline_20260815T232926Z,yes_no_question,399,0.9828,0.9828,0.9828
 asllrp_strat_gpt54mini_baseline,asllrp_strat_gpt54mini_baseline_20260815T232926Z,wh_question,399,0.7059,1.0,0.8276
 asllrp_strat_gpt54mini_baseline,asllrp_strat_gpt54mini_baseline_20260815T232926Z,conditional,399,0.9855,0.8831,0.9315

@@ -58,7 +58,7 @@ def bleu(hyps, refs, tok):
 
 
 def main():
-    rows = [json.loads(ln) for ln in TEST.read_text().splitlines() if ln.strip()]
+    rows = [json.loads(ln) for ln in TEST.read_text(encoding="utf-8").splitlines() if ln.strip()]
     refs = [r["gloss"] for r in rows]
     total_tokens = sum(len(r.split()) for r in refs)
 

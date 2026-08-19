@@ -34,7 +34,7 @@ def _resolve(spec: str, results_dir: Path) -> Path:
         return direct
     candidates = []
     for manifest_path in results_dir.glob("*/manifest.json"):
-        manifest = json.loads(manifest_path.read_text())
+        manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
         # results/ also holds manifests written by other scripts, whose `config` is not an
         # ExperimentConfig and has no `name`. Skip those rather than dying on them -- one such
         # directory used to make every name-based comparison in the repo impossible.
@@ -48,7 +48,7 @@ def _resolve(spec: str, results_dir: Path) -> Path:
 
 
 def _load(run_dir: Path) -> list[dict]:
-    return [json.loads(ln) for ln in (run_dir / "predictions.jsonl").read_text().splitlines() if ln]
+    return [json.loads(ln) for ln in (run_dir / "predictions.jsonl").read_text(encoding="utf-8").splitlines() if ln]
 
 
 def main():

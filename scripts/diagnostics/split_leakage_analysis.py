@@ -33,7 +33,7 @@ D = ROOT / "data/processed/asllrp"
 
 
 def load(p):
-    return [json.loads(ln) for ln in (D / p).read_text().splitlines() if ln.strip()]
+    return [json.loads(ln) for ln in (D / p).read_text(encoding="utf-8").splitlines() if ln.strip()]
 
 
 def build_random_split(all_rows, n_test, seed=7):

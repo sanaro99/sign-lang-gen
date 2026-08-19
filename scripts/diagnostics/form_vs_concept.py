@@ -77,7 +77,7 @@ def main():
     print(f"{'run':<32} {'BLEU raw':>9} {'BLEU core':>10} {'recall raw':>11} {'recall core':>12}")
     print("-" * 80)
     for run in runs:
-        preds = [json.loads(ln) for ln in run.read_text().splitlines() if ln.strip()]
+        preds = [json.loads(ln) for ln in run.read_text(encoding="utf-8").splitlines() if ln.strip()]
         hyps = [p["hypothesis"] for p in preds]
         refs = [p["reference"] for p in preds]
         ch = [to_core(h) for h in hyps]
@@ -93,7 +93,7 @@ def main():
     first_run = sorted(p.parent.name for p in runs)[0]
     preds = [json.loads(ln) for ln in
              (ROOT / "results" / first_run / "predictions.jsonl")
-             .read_text().splitlines() if ln.strip()]
+             .read_text(encoding="utf-8").splitlines() if ln.strip()]
     from collections import Counter
     shown = 0
     for p in preds:

@@ -45,7 +45,7 @@ def load_dictionary_vocab(path: str | Path) -> set[str]:
     """Load the permitted gloss vocabulary from a dictionary JSON's `vocab` list — written by
     `scripts/build_gloss_dictionary.py` from either source (corpus approximation or the real
     Sign Bank). Prefer the Sign Bank-sourced file for asllrp/ncslgr conditions once it exists."""
-    return set(json.loads(Path(path).read_text())["vocab"])
+    return set(json.loads(Path(path).read_text(encoding="utf-8"))["vocab"])
 
 
 def oov_tokens(gloss: str, vocab: set[str]) -> list[str]:
