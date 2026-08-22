@@ -1,0 +1,42 @@
+# Discourse probe set, CONTEXT arm, on the paper's notation (ASLLRP).
+# Rationale for the notation switch: see configs/probes_asllrp_baseline.yaml.
+#
+# This arm and probes_asllrp_baseline differ in exactly one field, context.enabled. The delta on
+# human-coded per-category probe accuracy is the honest headline for Contribution 2 -- it is the
+# evaluation surface the context buffer was designed for, and the one the paper currently lists
+# as its most substantive evidentiary gap (paper/main.tex, sec:limitations).
+#
+# Watch context_leak as the counter-signal: on the main split it fires on 33.7% of context
+# outputs, and leakage is the mechanism behind the main-split null. If leakage is high here too,
+# a probe null means "the buffer supplies discourse and spurious tokens in equal measure", which
+# is a different finding from "the buffer supplies nothing".
+#
+# Window 2/1 matches configs/asllrp_strat_context.yaml, the pre-registered confirmatory arm.
+name: probes_asllrp_context
+dataset: asllrp
+data_dir: data/processed/probes_asllrp
+n_examples: null
+static_shots: 8
+gloss_prompt: asllrp_context_gloss.md
+nmm_prompt: baseline_nmm.md
+constrain_vocab: false        # see probes_asllrp_baseline.yaml for why this deviates
+
+llm:
+  provider: azure
+  model: gpt-5.4-mini
+  temperature: 0.0
+  seed: 7
+  reasoning_effort: minimal
+  max_tokens: 2048
+
+retrieval:
+  enabled: false
+
+context:
+  enabled: true               # the one difference vs probes_asllrp_baseline
+  window_before: 2
+  window_after: 1
+  include_prior_glosses: true
+
+# The endpoint forces temperature 1.0; these runs are draws. Re-running invalidates any coding
+# already done against them (docs/probe_coding_rubric.md, "Perishability").

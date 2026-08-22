@@ -37,7 +37,14 @@ sentences, 4 signers, pool 1,249) · **Floors for this split:** sign-F1 **0.3612
 | ✅ | `context_w4` | `configs/asllrp_strat_context_w4.yaml` | Student 1 | $0.77 | Leakage keeps scaling (41.8%) but BLEU-4 **recovers**. Forced withdrawal of a paper claim — see below. |
 | 🟡 | probe-set error taxonomy | `configs/probes_{baseline,rag,context,context_rag}.yaml` | Student 1 | $0.67 spent | **All 4 runs DONE. Now blocked on humans, not compute** — see "the probe set" below. |
 
-**Total remaining API spend: ~$0.01** (a re-run of the single probe `neg-005`, below). Everything else in both blocks has run. What is left is human coding time, not budget.
+**Total remaining API spend: $0** for gloss runs. Optional: two LLM annotator passes over the probe
+sheets (`scripts/probe_llm_annotate.py`), which are a third opinion for adjudication, not a result.
+What is left is human coding time, not budget.
+
+> **Superseded 2026-08-21.** The `probes_*` runs above are in ASLG-PC12 notation, which cannot
+> express what the probes ask about — see "The probe set moved notations" below. Use
+> `configs/probes_asllrp_*.yaml`. The ASLG-PC12 runs are kept as the evidence for that finding
+> and must not be coded.
 
 ---
 
@@ -128,14 +135,22 @@ not by BLEU.
 
 What that means in practice:
 
-1. `scripts/fill_probe_sheet.py` (new) copies each condition's gloss into
-   `data/processed/probes/coding_sheet.csv`. Already run: 53 of 54 probes are filled for all four
-   conditions.
-2. **The remaining work is 216 judgements (54 probes x 4 conditions) per coder, x2 coders**, blind,
-   answering the `coder_question` column. Then per-category accuracy by condition, plus Cohen's kappa.
-3. `neg-005` is deliberately NOT filled. It was run on a sentence corrupted by the encoding bug
-   (below), so its gloss came from mangled input. Re-run the four probe configs (or exclude the probe
-   and say so) before coding it.
+1. `scripts/fill_probe_sheet.py` copies each condition's gloss into the split's
+   `coding_sheet.csv`. It takes `--run-prefix` (default `probes_asllrp`) — pointing it at the old
+   `probes` prefix fills an ASLLRP sheet from ASLG-PC12 runs and silently mixes notations.
+2. `scripts/make_probe_sheets.py` turns that master sheet into **blind** per-coder sheets. The
+   master sheet is not usable for coding: it labels the condition in the column header, shows the
+   four conditions in the same order on every row, and prints `correct_answer` in column 5.
+3. **The remaining work is 216 judgements (54 probes x 4 conditions) per coder, x2 coders**,
+   answering the `coder_question` on each row against `docs/probe_coding_rubric.md`. Then
+   `scripts/score_probes.py` → per-category accuracy by condition + Cohen's kappa.
+4. `neg-005` is fixed. The 2026-08-21 re-run cleared the encoding corruption (verified: 0 corrupt
+   records across all four new runs, against exactly 1 each in the 08-18 runs).
+
+**Coders do not need to be signers.** The questions ask whether a discourse relation survived into
+the notation, not whether the gloss is acceptable ASL — the same English-side scoping as the NMM
+pass. The cost of that scoping is a hard limit: no number from these sheets may be described as a
+quality judgement. See `docs/probe_coding_rubric.md`, "What this measures, and what it does not".
 
 `evaluate.py` now **skips** reference-free splits rather than writing an all-zero row. It briefly
 wrote four rows with `bleu4=0.0` *and* `copy_floor_sign_f1=0.0`; a floor of zero makes anything look
@@ -144,6 +159,37 @@ like it clears the bar, so those rows are gone and the guard stops them coming b
 A free result that fell out of the probe runs before any coding: retrieval changes 81-87% of probe
 glosses, but adding context **on top of** retrieval changes only 30%. That independently reproduces
 the main split's finding, on different content, without BLEU involved at all.
+
+---
+
+## The probe set moved notations (2026-08-21) — read before coding anything
+
+The original `probes_*` configs ran on `baseline_gloss.md` / ASLG-PC12 pseudo-gloss. **That
+notation cannot express what the probes ask about**, so the set could not discriminate between
+conditions and would have returned a confident null for the wrong reason. Measured before any
+human coding:
+
+| Check | ASLG-PC12 (`probes_*`) | ASLLRP (`probes_asllrp_*`) |
+|---|---|---|
+| Glosses using an index mechanism | **0** of 72 | **30** of 54 |
+| Bare `X-PRONOUN` retained | 69 of 72 | — |
+| neg-001 context arm | `X-IT BE NOT .` (identical to baseline) | still fails, differently |
+| ellip-001 context arm | `X-HIS MOTHER ALSO DO` | `POSS-3p MOTHER ALSO **FINISH**` |
+
+`FINISH` appears nowhere in the target sentence "So did his mother." — it came from the context.
+That is discourse recovery actually happening, which under the old notation essentially never did.
+
+Root cause is a **task-specification conflict, not a context-buffer failure**: `baseline_gloss.md`
+says "Keep the SOURCE ENGLISH WORD ORDER" and mandates word-by-word transduction, while every probe
+rewards recovering material that is *not in the target sentence*. A model that won a probe would be
+disobeying its prompt. `asllrp_gloss.md` supplies the missing machinery (`IX-3p`, `i:VERB:j`,
+topic–comment order, overt `NOT`) and is the prompt behind every number in the paper, so the probe
+evidence now sits in the same notation as the main split.
+
+Counts as measurement bug #6 alongside the five in the paper's abstract. Full reasoning:
+`docs/decision_log.md`, 2026-08-21 rows.
+
+**Do not code the old `probes_*` runs.** They are kept as the evidence for this finding.
 
 ---
 

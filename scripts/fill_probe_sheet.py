@@ -1,4 +1,4 @@
-"""Join probe-run predictions into data/processed/probes/coding_sheet.csv.
+"""Join probe-run predictions into a probe split's coding_sheet.csv.
 
 The probe set has no gold gloss -- its items carry an empty ``reference`` -- so BLEU and
 sign-F1 say nothing about it. It is scored by two human coders answering the per-probe
@@ -19,11 +19,15 @@ import json
 import pathlib
 import re
 
-CONDITIONS = {
-    "baseline": "probes_baseline",
-    "rag": "probes_rag",
-    "context_only": "probes_context",
-    "context_rag": "probes_context_rag",
+# condition column in the sheet -> run-directory SUFFIX. The prefix is a CLI argument
+# (--run-prefix), because the probe set exists in two notations: the original ASLG-PC12 runs
+# (`probes_*`) and the ASLLRP-notation runs the paper actually uses (`probes_asllrp_*`). Filling
+# an ASLLRP sheet from ASLG-PC12 runs would silently mix notations, so the prefix is explicit.
+CONDITION_SUFFIX = {
+    "baseline": "baseline",
+    "rag": "rag",
+    "context_only": "context",
+    "context_rag": "context_rag",
 }
 
 
@@ -62,7 +66,10 @@ def load_glosses(path: pathlib.Path) -> dict[str, str]:
 def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--results-dir", default="results")
-    ap.add_argument("--sheet", default="data/processed/probes/coding_sheet.csv")
+    ap.add_argument("--sheet", default="data/processed/probes_asllrp/coding_sheet.csv")
+    ap.add_argument("--run-prefix", default="probes_asllrp",
+                    help="run-directory prefix to fill from: 'probes_asllrp' for the ASLLRP-notation "
+                         "runs the paper uses, 'probes' for the superseded ASLG-PC12 runs")
     args = ap.parse_args()
 
     results = pathlib.Path(args.results_dir)
@@ -74,7 +81,8 @@ def main() -> None:
 
     filled: dict[str, int] = {}
     missing: dict[str, list[str]] = {}
-    for cond, prefix in CONDITIONS.items():
+    for cond, suffix in CONDITION_SUFFIX.items():
+        prefix = f"{args.run_prefix}_{suffix}"
         run = latest_run(results, prefix)
         if run is None:
             print(f"  {cond:<13} no run found under {results}/{prefix}_* -- skipped")
@@ -116,12 +124,12 @@ def main() -> None:
     coded = sum(
         1
         for row in rows
-        for cond in CONDITIONS
+        for cond in CONDITION_SUFFIX
         if row.get(f"coder1_{cond}") or row.get(f"coder2_{cond}")
     )
     print(f"\nWrote {sheet}")
-    print(f"Human coding still required: {len(rows) * len(CONDITIONS) - coded} of "
-          f"{len(rows) * len(CONDITIONS)} (probe x condition) judgements per coder.")
+    print(f"Human coding still required: {len(rows) * len(CONDITION_SUFFIX) - coded} of "
+          f"{len(rows) * len(CONDITION_SUFFIX)} (probe x condition) judgements per coder.")
 
 
 if __name__ == "__main__":

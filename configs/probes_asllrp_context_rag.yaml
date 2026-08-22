@@ -1,0 +1,46 @@
+# Discourse probe set, CONTEXT + RETRIEVAL arm, on the paper's notation (ASLLRP).
+# Rationale for the notation switch: see configs/probes_asllrp_baseline.yaml.
+#
+# The full proposed system, so the probe table carries the same four columns as the whole-split
+# error taxonomy in paper/main.tex (Table~\ref{tab:errors}). Retrieval settings mirror
+# probes_asllrp_rag.yaml (k=50, anonymized, reusing the asllrp_strat anon index); context
+# settings mirror probes_asllrp_context.yaml (window 2/1, prior glosses fed back).
+#
+# On the main split the context buffer is null at BOTH levels of the retrieval factor, and
+# context_leak is higher here than in the context-only arm (40.5% vs 33.7%). If that pattern
+# repeats on probes designed so discourse is load-bearing, the null is a real finding about the
+# mechanism rather than an artifact of a test set where discourse was incidental.
+name: probes_asllrp_context_rag
+dataset: asllrp
+data_dir: data/processed/probes_asllrp
+n_examples: null
+static_shots: 8
+gloss_prompt: asllrp_context_gloss.md
+nmm_prompt: baseline_nmm.md
+constrain_vocab: false        # see probes_asllrp_baseline.yaml for why this deviates
+
+llm:
+  provider: azure
+  model: gpt-5.4-mini
+  temperature: 0.0
+  seed: 7
+  reasoning_effort: minimal
+  max_tokens: 2048
+
+retrieval:
+  enabled: true
+  embedding_model: sentence-transformers/all-MiniLM-L6-v2
+  k: 50
+  anonymize: true
+  index_path: data/processed/probes_asllrp/example_pool.anon.faiss
+  pool_path: data/processed/probes_asllrp/example_pool.jsonl
+  order: similarity_desc
+
+context:
+  enabled: true
+  window_before: 2
+  window_after: 1
+  include_prior_glosses: true
+
+# The endpoint forces temperature 1.0; these runs are draws. Re-running invalidates any coding
+# already done against them (docs/probe_coding_rubric.md, "Perishability").

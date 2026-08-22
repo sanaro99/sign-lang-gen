@@ -53,7 +53,22 @@ is.** Rationale, recovery SHAs, and what is worth salvaging: `docs/decision_log.
 (2026-08-05 row). The diagnostic work that produced these conclusions
 (`docs/reproduction_gap_analysis.md`, `scripts/diagnostics/`) stays and is unaffected.
 
-**Last updated:** 2026-08-05.
+**2026-08-21 — the discourse probe set was measuring nothing, and now measures something.**
+The four `probes_*` configs ran on ASLG-PC12 pseudo-gloss (`baseline_gloss.md`), a notation with
+no `IX` indexing and a standing instruction to keep English word order. Every probe rewards
+recovering material that is *not in the target sentence*, so a model that won a probe would have
+been disobeying its prompt. Measured before any human coding: 0 of 72 pronoun glosses used any
+index mechanism, and 1 of 216 glosses carried any context-only content word. Two coders would
+have spent an hour each producing a near-constant sheet. Superseded by
+`configs/probes_asllrp_*.yaml` on the paper's own notation — index usage 0 → 30/54, and discourse
+recovery now actually occurs (`ellip-001`: `... ALSO DO` → `... ALSO FINISH`, recovered from the
+previous sentence) while other probes still fail, so the instrument varies in both directions.
+Counts as measurement bug #6. Also landed: `docs/probe_coding_rubric.md` (which `paper/main.tex`
+claimed twice but did not exist), blind per-coder sheets, an LLM third-annotator with a tested
+self-grading refusal, and κ/per-category scoring. **The probe pass is now blocked only on two
+people coding 216 items each — no compute, no budget.**
+
+**Last updated:** 2026-08-21.
 
 - Code scaffolding is complete and modular: all `src/aslgloss/` modules, four scripts, four condition
   configs, and four prompt templates are in place.

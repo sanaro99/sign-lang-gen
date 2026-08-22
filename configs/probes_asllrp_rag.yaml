@@ -1,0 +1,49 @@
+# Discourse probe set, RETRIEVAL arm, on the paper's notation (ASLLRP).
+# Rationale for the notation switch: see configs/probes_asllrp_baseline.yaml.
+#
+# k=50 + anonymize: true matches the confirmatory family (configs/asllrp_strat_rag.yaml) and the
+# reference paper's own best-reported retrieval configuration. Do not lower k here to save money:
+# the probe set's job is to characterise the system the paper reports, not a cheaper cousin of it.
+#
+# INDEX: this split's example_pool.jsonl is a byte copy of the asllrp_strat pool
+# (build_probe_split.py --pool-from, md5 17c4d859...), so the asllrp_strat anon index would have
+# produced identical retrievals. Pointing at it anyway was rejected by
+# tests/test_build_index_guard.py, and correctly so: that guard exists because a config whose
+# retrieval.pool_path sits outside its own data_dir is the 2026-08-09 live failure, where an
+# index silently described a different corpus than the split it was named for. A byte-identical
+# pool today is not byte-identical forever -- editing asllrp_strat would silently change probe
+# retrieval with nothing in this file to show it. So the split owns its index:
+#     python scripts/build_index.py --config configs/probes_asllrp_rag.yaml
+# The completed 2026-08-21 runs used the asllrp_strat index over the identical pool, so their
+# results stand unchanged; only the provenance recorded in future manifests differs.
+name: probes_asllrp_rag
+dataset: asllrp
+data_dir: data/processed/probes_asllrp
+n_examples: null
+static_shots: 8
+gloss_prompt: asllrp_gloss.md
+nmm_prompt: baseline_nmm.md
+constrain_vocab: false        # see probes_asllrp_baseline.yaml for why this deviates
+
+llm:
+  provider: azure
+  model: gpt-5.4-mini
+  temperature: 0.0
+  seed: 7
+  reasoning_effort: minimal
+  max_tokens: 2048
+
+retrieval:
+  enabled: true
+  embedding_model: sentence-transformers/all-MiniLM-L6-v2
+  k: 50
+  anonymize: true
+  index_path: data/processed/probes_asllrp/example_pool.anon.faiss
+  pool_path: data/processed/probes_asllrp/example_pool.jsonl
+  order: similarity_desc
+
+context:
+  enabled: false
+
+# The endpoint forces temperature 1.0; these runs are draws. Re-running invalidates any coding
+# already done against them (docs/probe_coding_rubric.md, "Perishability").

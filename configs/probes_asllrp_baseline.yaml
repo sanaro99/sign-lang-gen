@@ -1,0 +1,58 @@
+# Discourse probe set, SENTENCE-ISOLATED arm, on the PAPER'S notation (ASLLRP).
+#
+# WHY THIS FILE REPLACES configs/probes_baseline.yaml (2026-08-21):
+# The original probe configs ran on `baseline_gloss.md` / ASLG-PC12 pseudo-gloss. That notation
+# cannot express what the probes ask about, so the probe set could not discriminate between
+# conditions and would have returned a confident null for the wrong reason. Measured on the
+# 2026-08-21 runs, before any human coding:
+#   - 0 of 72 pronoun glosses used ANY index mechanism; 69 of 72 kept X-PRONOUN. The rubric
+#     question asks for "a consistent index, name, or role sign" -- ASLG-PC12 has none of them
+#     (docs/gloss_conventions.md rule 6: pronouns -> X- prefix, no IX, no i:VERB:j).
+#   - 1 of 216 glosses contained ANY content word recoverable only from the context sentences.
+#   - neg-001, the cleanest case: given "Everyone thought the museum would be crowded", the
+#     CONTEXT arm still emitted `X-IT BE NOT .` -- identical to the sentence-isolated arm.
+# Root cause is a task-specification conflict, not a context-buffer failure: `baseline_gloss.md`
+# says "Keep the SOURCE ENGLISH WORD ORDER" and mandates word-by-word transduction, while every
+# probe rewards recovering material that is NOT in the target sentence. A model that won the
+# probe would be disobeying its prompt. See docs/decision_log.md (2026-08-21).
+#
+# `asllrp_gloss.md` supplies exactly the missing machinery: IX-3p / i:VERB:j indexing,
+# topic-comment reordering, and overt NOT / NONE / NEVER. It is also the prompt behind every
+# number in paper/main.tex, so probe evidence in this notation is comparable to the main split
+# instead of sitting in a notation that appears nowhere else in the paper.
+#
+# Evaluation is HUMAN-CODED (docs/probe_coding_rubric.md), never BLEU -- probes carry no
+# reference glosses, and evaluate.py skips reference-free splits by design.
+name: probes_asllrp_baseline
+dataset: asllrp               # enables the real-ASL metric path; data_dir identifies the split
+data_dir: data/processed/probes_asllrp
+n_examples: null              # all probe sentences (54 probes -> 126 rows)
+static_shots: 8
+gloss_prompt: asllrp_gloss.md
+nmm_prompt: baseline_nmm.md
+
+# DELIBERATE DEVIATION from the confirmatory family, which sets constrain_vocab: true.
+# Probe sentences are out-of-domain (community gardens, marathons), so citation-form snapping
+# would rewrite tokens for reasons that have nothing to do with discourse -- and vocabulary
+# supply is precisely the mechanism sec:ceiling isolates as driving BLEU. Snapping here would
+# confound the one thing these probes exist to measure. The original probe configs made the
+# same choice for the same reason. Coders judge tokens, not vocabulary coverage.
+constrain_vocab: false
+
+llm:
+  provider: azure
+  model: gpt-5.4-mini
+  temperature: 0.0
+  seed: 7
+  reasoning_effort: minimal
+  max_tokens: 2048
+
+retrieval:
+  enabled: false
+
+context:
+  enabled: false              # the sentence-isolated arm
+
+# The endpoint forces temperature 1.0 regardless of the value above, so these runs are draws.
+# Human coding is therefore tied to a specific run set: re-running these configs invalidates
+# any coding already done against them (docs/probe_coding_rubric.md, "Perishability").
