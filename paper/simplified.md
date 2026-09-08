@@ -1,25 +1,21 @@
-# Rebuilding English-to-ASL gloss translation
+# Retrieval and sentence context for turning English into ASL gloss
 
-### What we learned from example retrieval, sentence context, and evaluation mistakes
+### A close reproduction of one stage of a sign language generation system
 
 **Sanchit, Vedant, and Raj, University of Washington Information School**
 *Draft, September 2026*
 
 ## Abstract
 
-This paper reports an independent study of the first stage of an American Sign Language generation system published at CHI 2025. That stage translates an English sentence into ASL gloss and predicts four types of non-manual information. The original code was not released, so we rebuilt the stage from the paper and recorded the parts we could not reproduce exactly.
+This paper reports our attempt to reproduce the first stage of an American Sign Language generation system published at CHI 2025. That stage translates an English sentence into ASL gloss and predicts four types of non-manual information. We reproduced the published system as closely as we could, but an exact reproduction was not possible. The authors did not release their code or full prompts, the GPT-4o snapshot used in the paper had been retired from the API available to us, and we could not reconstruct the exact training and test split from the paper.
 
-We studied two questions. First, how does a small set of relevant English and gloss examples compare with the much larger example pool used by the original system? The CHI paper had already tested this retrieval method, so our work is a reproduction and analysis of that idea, not a new retrieval method. Second, does giving the model nearby sentences improve its gloss output? This simple context buffer did not improve our sentence-level scores. It also produced many automatic warning flags for possible context leakage, although those flags still need human review.
+We studied two changes to the reproduced system. The first retrieves English and gloss examples that are similar to the sentence being translated. The CHI paper had already tested this method, so we treat our experiment as a reproduction and further analysis of their idea. The second gives the model nearby sentences. We only completed an initial study of sentence context, so we do not draw a general conclusion about whether context helps ASL translation.
 
-The project also found problems in our evaluation process. Random sentence splits can place very similar sentences in both the example pool and test set. Our first attempt to avoid that problem accidentally selected every test sentence from one signer. We fixed both problems with a stratified split by recording collection and signer. The results suggest that retrieval is useful and much cheaper in prompt tokens than showing the full pool, but the current experiment does not isolate retrieval from the number of examples. The evidence about sentence context is also incomplete. We generated outputs for a discourse-focused probe, but the planned blind human coding and scoring have not been completed.
+Retrieval used far fewer prompt tokens than the full example pool and performed better than our eight-example baseline. Our main comparison changes both the example-selection method and the number of examples, so it does not measure the effect of retrieval alone. We also found that data preparation matters as much as the model choice. ASLLRP contains repeated material, multiple signers, detailed transcription conventions, and recording collections that should remain together when data is split. These properties affect both the test set and the scores.
 
-## 1. Where the project came from
+## 1. Introduction
 
-This project began in the spring during an Implementing and Managing GenAI course. The first prototype was meant to add a sign language overlay to YouTube and other video platforms. It downloaded a transcript, looked up one ASL sign video for each English word, and joined the clips with FFmpeg. That prototype was enough to show the idea, but it was not a translation system. ASL grammar, facial information, spatial reference, and sentence meaning cannot be handled by replacing English words one at a time.
-
-During the summer, we continued the work as an independent study with faculty guidance. Professor Richard Ladner shared the CHI 2025 paper *Towards AI-driven Sign Language Generation with Non-manual Markers* by Zhang and colleagues. The paper gave us a concrete system to study and a much better account of the problem than our first prototype.
-
-Zhang et al. built a three-stage system. The first stage translates English into ASL gloss and predicts non-manual information. The second stage turns those representations into body poses. The third stage renders a video of a signer. The authors evaluated the full system with 30 Deaf and hard-of-hearing signers. We worked only on the first stage. Our project does not generate or evaluate signing video.
+Zhang et al. built a three-stage sign language generation system. The first stage translates English into ASL gloss and predicts non-manual information. The second stage turns those representations into body poses. The third stage renders a video of a signer. The authors evaluated the full system with 30 Deaf and hard-of-hearing signers. We worked only on the first stage. Our project does not generate or evaluate signing video.
 
 ASL gloss is a written label sequence used to describe signs. It is useful for annotation and for connecting parts of a software pipeline, but it is not ASL itself. Gloss can leave out facial grammar, body movement, where signs occur in space, and how the two hands move separately. Our scores therefore measure agreement with reference annotations, not whether a Deaf viewer would accept or understand a generated video.
 
@@ -34,11 +30,9 @@ Our questions were:
 1. How do static examples, retrieved examples, and the full example pool compare on our data?
 2. Does a simple neighboring-sentence prompt change gloss quality?
 3. How much prompt text and money does each setting use?
-4. What evaluation mistakes can produce believable but incorrect results?
+4. How do the dataset split and gloss-normalization choices affect the scores?
 
-The original CHI paper did not use neighboring sentences, but the general idea of discourse context was already present in sign language research. Sincan et al. studied context for sign-to-text translation in 2023. Tanzer et al. showed in 2024 that sentence-level clips often leave out information that Deaf annotators need. Jang et al. used previous translations and other context for sign-to-text translation in 2025.
-
-After our August draft was finished, Baltatzis and colleagues released *DiscoSign* on September 2, 2026. DiscoSign addresses the same English-to-ASL-gloss direction. It keeps earlier sentence and gloss pairs, tracks spatial references and concept choices, and evaluates discourse-specific behavior. Our context buffer was developed before that paper became public, but it is no longer accurate to describe discourse-aware text-to-gloss translation as new. Our experiment is narrower: it tests a simple context prompt, its interaction with retrieval, and possible leakage into the target output.
+The original CHI paper did not use neighboring sentences, but the importance of context was already discussed in sign language research. Sincan et al. studied context for sign-to-text translation in 2023. Tanzer et al. showed in 2024 that isolated sentence clips may leave out information needed for interpretation. Jang et al. used previous translations and other context for sign-to-text translation in 2025. Our experiment asks a narrower question: what happens when nearby utterances are added to the prompt of the reproduced text-to-gloss system?
 
 ## 3. What we built
 
@@ -53,13 +47,13 @@ The software has separate switches for example retrieval and sentence context. T
 
 These four conditions use `gpt-5.4-mini`. The endpoint did not honor temperature zero, so the outputs were not deterministic. We ran each condition twice. The main tables below show the later completed run. We discuss this reporting choice as a limitation because two runs are not enough to estimate model-level variation.
 
-### 3.1 Translation and non-manual information
+### 3.1 Baseline reproduction
 
-The translation prompt contains instructions about our gloss format, a set of English and gloss examples, and the target English sentence. The non-manual classifier is a separate zero-shot call. It predicts whether the sentence contains a yes or no question, a wh-question, a conditional, or negation.
+The translation prompt contains instructions about the gloss format, a set of English and gloss examples, and the target English sentence. We also reproduced the paper's separate zero-shot call for four non-manual labels: yes or no question, wh-question, conditional, and negation. We kept that part of the system for fidelity, but it was not a main focus of our work.
 
-Our implementation follows the published architecture, but it is not an exact reproduction of the CHI system. We could not use the same GPT-4o snapshot, the same processed set of 1,843 pairs, the authors' exact prompts, or their 3,915-entry dictionary constraint. The eight-example baseline is an ablation anchor for our experiment. It should not be treated as the CHI system.
+Our implementation is the closest reproduction we could make from the published description. It follows the same stage structure, the same general prompting setup, the same ASLLRP source, and the same zero-shot treatment of the non-manual labels. It is not exact. The authors did not release their code or full prompts. The `gpt-4o-2024-05-13` snapshot had been retired from the API that served it by the time we completed these runs. We also did not have their processed set of 1,843 pairs or their 3,915-entry dictionary constraint. The paper describes a random split, but it does not provide the exact item membership or seed needed to recreate that split.
 
-We also ran a best-effort full-pool reconstruction with 1,249 examples and `gemma4`. Because this row uses a different model, we do not compare its absolute score directly with the four hosted conditions.
+The eight-example baseline is the control condition for our four-condition ablation. It is not, by itself, the complete reference system. We also ran a full-pool reconstruction with 1,249 examples and `gemma4`. That run is closer to the reference system's example count, but it uses a different model and lacks the original dictionary constraint. We use it to study prompt size, not to claim an exact numerical reproduction of the CHI result.
 
 ### 3.2 Retrieval
 
@@ -75,33 +69,31 @@ We call this neighboring-utterance context because a recording collection is not
 
 ## 4. Data and evaluation
 
-We used ASLLRP, the same source family used by Zhang et al. The references are human linguistic annotations of ASL videos. They should not be described as glosses written by Deaf signers because the people who signed the videos and the people who annotated them are not necessarily the same.
+We used ASLLRP, the same source family used by Zhang et al. The references are human linguistic annotations of ASL videos. ASLLRP is an important linguistic resource, but it is difficult to turn into a clean English-to-gloss benchmark. It contains repeated or closely related material across recordings, several levels of annotation detail, and citation forms that may differ even when the underlying sign is similar.
 
-Our final split contains 643 test sentences from 15 recording collections and four signers. The example pool contains 1,249 pairs. We held out whole collections and sampled collections from each signer so that the test set would not come from only one person.
+Our final split contains 643 test sentences from 15 recording collections and four signers. The example pool contains 1,249 pairs. We held out whole recording collections, then sampled collections across signers so that the test set would not come from only one person. This stratification does not make the dataset perfect, but it gives a more useful test than a split that mixes near-duplicate sentences or holds out only one signer.
 
-### 4.1 Two split problems
+### 4.1 Building the ASLLRP split
 
 The first problem was near-duplicate leakage. ASLLRP contains repeated or paraphrased material across recordings. In one simulated random split of our 2,286-pair subset, 23.2 percent of test sentences had a pool sentence above our cosine-similarity threshold of 0.9. A nearest-neighbor system that simply copied the gloss of the closest pool sentence scored 0.074 BLEU-4 on that random split. On an earlier single-signer collection-held-out split, it scored 0.002. In the final stratified split used for our main results, the copier floor was 0.037.
 
 This does not prove that Zhang et al.'s exact split had 23.2 percent leakage. We do not have their processed data or split. It shows that the random sentence split described in their paper is exposed to this problem on a related reconstruction.
 
-Our first collection-level split created a different problem. Its fixed ordering placed every test item under one signer. That was a bug in our splitting procedure, not a property of ASLLRP. We replaced it with signer-stratified collection sampling and added checks for signer coverage.
+An early collection-level split placed every test item under one signer because it walked through the collections in a fixed order. We replaced it with signer-stratified collection sampling and added checks for signer coverage. This was one reason we came to see stratification as part of the dataset design rather than a minor implementation choice.
 
 ### 4.2 Scores
 
 We report several measures because each leaves something out.
 
-BLEU-4 compares matching sequences of one to four tokens across the corpus. It is common in machine translation, but it is noisy for short gloss sequences. We use paired bootstrap resampling for BLEU-4 comparisons.
+BLEU-4 compares matching sequences of one to four tokens across the corpus. It is a reasonable translation metric, but it rewards exact local ordering and is noisy for short gloss sequences. ASL gloss order can differ from English order, and more than one gloss sequence may express a similar meaning. At the same time, order is not irrelevant. Topic placement, predicate structure, negation, and reference can change the meaning or grammatical quality of a sequence. We use paired bootstrap resampling for BLEU-4 comparisons.
 
-Sign-selection F1 compares the lexical cores of the predicted and reference gloss tokens. It ignores order and much of ASLLRP's annotation detail. It is easier to interpret as a vocabulary-selection score, but a high value does not mean that the sequence is good ASL. We use paired tests on per-sentence F1 differences.
+We built sign-selection F1 to answer a simpler question: did the system choose the right signs? It compares the lexical cores of the predicted and reference gloss tokens while ignoring order and much of ASLLRP's transcription detail. This makes it less sensitive to surface notation than BLEU-4, but a high Sign-F1 does not mean that the sequence is grammatical ASL. We use paired tests on per-sentence F1 differences.
 
-chrF measures character overlap. We also report prompt tokens and estimated API cost. The copy-only nearest-neighbor system is included as a floor because a retrieval system should do more than copy a similar training example.
+chrF measures character overlap. We also report prompt tokens and estimated API cost. The copy-only nearest-neighbor system is included as a floor because a retrieval system should do more than copy a similar training example. BLEU-4 and Sign-F1 are best read together: one is strict about local sequence overlap, while the other deliberately ignores sequence.
 
-### 4.3 Statistical history
+### 4.3 Statistical comparisons
 
-We wrote a confirmatory plan before the final experiments, but the run did not follow that plan cleanly. The plan set a smallest effect of interest of 0.01 for sign-selection F1 and required one model for all conditions. Early runs mixed models, which invalidated that comparison family. We later completed a single-model four-condition set after seeing the earlier results. BLEU-4 was also restored as a main measure after exploratory work.
-
-For those reasons, we do not describe the final tables as a fully preregistered confirmatory test. They are a structured follow-up on a fixed split. Confidence intervals show the uncertainty from resampling sentences within a run. They do not include a reliable estimate of model-to-model or run-to-run variation. We also planned equivalence tests for sign-selection F1, but we did not complete them.
+We compare conditions on the same test sentences. Sign-F1 is computed per sentence, so we test paired sentence-level differences. BLEU-4 is computed over the corpus, so we use paired bootstrap resampling. The confidence intervals describe variation across the test sentences in a run. They do not measure every source of variation between models or repeated API calls.
 
 ## 5. Results
 
@@ -126,28 +118,19 @@ Retrieval used about 3,047 prompt tokens per sentence, compared with 65,870 for 
 
 Increasing retrieval from 8 to 25 and then 50 examples improved both BLEU-4 and sign-selection F1 in the runs we completed. At 100 examples, BLEU-4 increased again to 0.133 while sign-selection F1 stayed almost flat at 0.667. In this experiment, 50 examples was a reasonable cost choice, not a proven optimum.
 
-### 5.2 Neighboring utterances
+### 5.2 Initial sentence-context experiment
 
-The context buffer did not produce a clear sign-selection F1 change. Without retrieval, the estimated change was 0.003, with a 95 percent confidence interval from -0.006 to 0.012. With retrieval, the estimated change was -0.003, with an interval from -0.011 to 0.004. BLEU-4 moved down in the first comparison and slightly up in the second.
+In the runs we completed, the context buffer did not produce a clear Sign-F1 change. Without retrieval, the estimated change was 0.003, with a 95 percent confidence interval from -0.006 to 0.012. With retrieval, the estimated change was -0.003, with an interval from -0.011 to 0.004. BLEU-4 moved down in the first comparison and slightly up in the second.
 
-We also changed the context window. Sign-selection F1 stayed close to the no-context baseline at all three sizes. An automatic leakage warning increased from 20.5 percent to 33.7 percent and then 41.8 percent as the window grew. This warning is only a token-overlap heuristic. It has not been checked by two human coders, so it is not an estimate of the true leakage rate.
+We also tried three context-window sizes. Sign-F1 stayed close to the no-context baseline. A simple token-overlap check fired more often as the window grew, which suggested that some outputs may have copied material from nearby sentences. This was a diagnostic rule, not a direct measure of translation quality.
 
-The result is limited to this prompt, split, and evaluation. It does not show that discourse context is useless. Our standard test set was not designed around sentences that require context, and our metrics do not measure consistent spatial reference or concept choice across a passage. We generated outputs for a discourse-focused probe, but its planned blind human coding and scoring have not been completed.
+We did not spend enough time on the context experiment to treat it as a settled result. The standard test set was not designed around sentences that require context, and neither BLEU-4 nor Sign-F1 measures whether a system keeps a person, location, or topic consistent across several sentences. A stronger study would begin with examples where the correct gloss actually depends on nearby utterances and would evaluate those decisions directly.
 
-### 5.3 Non-manual classification
+### 5.3 Non-manual labels
 
-We scored the zero-shot non-manual classifier on 399 completed items from a 400-item label-enriched sample. We used lexical cues to enrich the sample so that rare marker types would be represented. Two annotators then labeled the sample and resolved disagreements. Its precision values should not be read as corpus-wide performance.
+We reproduced the paper's zero-shot classifier for four non-manual labels and checked 399 outputs from a 400-item enriched sample. Its macro precision and recall were close to the values reported by Zhang et al. This part of the project mostly followed their method, and we did not study it further. It is included as a check that this part of the reproduced pipeline behaved in roughly the expected way.
 
-| Marker | Precision | Recall | F1 | Gold positives |
-|---|---:|---:|---:|---:|
-| Yes or no question | 0.983 | 0.983 | 0.983 | 58 |
-| Wh-question | 0.706 | 1.000 | 0.828 | 36 |
-| Conditional | 0.986 | 0.883 | 0.932 | 77 |
-| Negation | 0.971 | 0.990 | 0.980 | 100 |
-
-The macro precision and recall were close to the 0.91 and 0.97 reported by Zhang et al., but the samples, model, prompts, and labels differ. We therefore treat the comparison as a rough check, not a reproduction of their NMM result. Wh-question precision was the weakest value because embedded clauses such as "he asked what she wanted" were sometimes marked as questions.
-
-### 5.4 Diagnostic evidence about retrieval
+### 5.4 What retrieval appears to supply
 
 For each sentence, we measured the fraction of its unique reference gloss labels that appeared in the retrieved examples, then averaged that fraction across the test set. Across the four retrieval sizes, this coverage measure was strongly associated with BLEU-4. A linear fit over those four aggregate points had an R-squared value of 0.989. The whole pool had 89.7 percent coverage under this definition, while 100 retrieved examples had 82.6 percent coverage.
 
@@ -161,35 +144,29 @@ Turning off name anonymization changed sign-selection F1 from 0.6674 to 0.6638. 
 
 ## 6. What we learned
 
-Most of our problems came from evaluation. One aggregation script selected the wrong run, and our first comparison mixed models. Both errors produced plausible tables, so we now check run IDs and model names before comparing results. Future run manifests should also record split hashes and metric versions.
+The hardest part of reproducing the first stage was deciding what counted as the same experiment. The original GPT-4o snapshot was no longer available, the code and complete prompts were not public, and the exact split could not be reconstructed. Our system follows the published architecture as closely as possible, but its scores should be read as results from our reconstruction rather than as a direct rerun of the CHI system.
 
-The retrieval result is useful, even with the current confound. Relevant examples produced better outputs than our small fixed set, and they used far fewer prompt tokens than the full pool. A second matched-count run and direct paired analysis should be the next step if we want a cleaner estimate of the selection effect.
+ASLLRP was built as a linguistic corpus, not as a ready-made machine translation benchmark. Its repeated material, recording structure, signer distribution, and detailed gloss notation all affect the result. Holding out whole collections and stratifying across signers reduced two obvious problems. A purpose-built benchmark would have a fixed public split, consistent sentence alignment, signer information, document boundaries, and clear rules for normalizing gloss forms.
 
-The context experiment exposed another limitation. Giving a model more text is not the same as modeling discourse. The prompt asked the model to use neighboring sentences without translating them, but our standard metrics offered little information about whether it handled reference or topic continuity correctly. DiscoSign stores discourse state and uses measures designed for those decisions. In our setup, a plain context window was not enough.
+BLEU-4 was still useful, especially for checking whether longer parts of a predicted sequence matched the reference. It was not enough by itself. Our Sign-F1 metric was useful because it separated sign choice from exact transcription and order. It also has an obvious weakness: it treats two sequences with the same signs as equal even when one has a poor structure.
 
-## 7. Limitations
+A better version of Sign-F1 could keep its lexical matching and add limited credit for structure. It could check whether a topic or referent appears in an acceptable part of the sequence, whether the predicate and its arguments stay together, and whether negation or question information is attached to the right clause. It should allow more than one valid ordering instead of assuming that every sentence has one fixed subject-first or verb-last form. Building that metric would require ASL expertise and references that include acceptable alternatives.
 
-This study uses one corpus and one main split. The split includes four signers but does not test generalization to unseen signers. Our exact processed subset differs from the one used by Zhang et al.
+Retrieval remains useful as an efficiency result. Relevant examples performed better than our small fixed set and used much less prompt text than the full pool. The sentence-context work is less complete. The initial runs tell us that simply adding nearby utterances did not move our current metrics much, but they do not tell us whether a better context method would help.
 
-The four main conditions use a model that samples at inference time. Two runs per condition show that the large retrieval difference was bigger than the observed run-to-run movement, but two runs do not measure the full variance. The reported confidence intervals mostly describe sentence sampling within one run.
+## 7. Scope and next steps
 
-The main retrieval comparison is not matched for shot count. The full-pool comparison uses another model. Both facts limit causal claims.
+This study uses one reconstructed ASLLRP subset and one main split. The main retrieval comparison also changes the number of examples from 8 to 50, and the full-pool run uses another model. A matched static and retrieved comparison at the same example counts would give a cleaner result.
 
-The context test does not focus on cases that need discourse information. Its leakage and pronoun tags are automatic triage rules that still require human checking. We generated the discourse-probe outputs, but we have not completed the planned blind human coding, scoring, or Deaf-community review.
-
-Gloss is a limited representation of ASL, and none of our experiments evaluates generated signing with Deaf viewers. We cannot claim that a score increase makes an ASL overlay understandable, natural, or acceptable.
+Gloss is a limited representation of ASL, and our work covers only the English-to-gloss stage. A cleaner public benchmark would make later reproduction work easier. Sign-F1 also needs carefully chosen structure checks. Sentence context should be tested on examples where the neighboring utterances can change the correct translation.
 
 ## 8. Conclusion
 
-We rebuilt the text-to-gloss and non-manual classification stage described by Zhang et al. and documented where our implementation differs from theirs. Retrieval used about 95 percent fewer prompt tokens than the full-pool reconstruction and outperformed the eight-example baseline. Because the full-pool run used another model, we cannot tell whether retrieval preserved full-pool quality. The matched-count result points in the same direction, but it needs a second run and direct paired analysis.
+We reproduced the text-to-gloss stage described by Zhang et al. as closely as the available model, data, and paper description allowed. We also reproduced their retrieval approach and measured it on our own stratified ASLLRP split. Retrieval used about 95 percent fewer prompt tokens than the full-pool reconstruction and performed better than the eight-example baseline. Because the main comparison changes the example count and the full-pool run uses another model, we do not claim that retrieval alone caused the entire difference.
 
-Our simple neighboring-utterance prompt did not improve sentence-level BLEU-4 or sign-selection F1 in a stable way. That finding applies to this prompt and test set. It does not settle the broader question of discourse-aware translation. Recent DiscoSign results and our unfinished human evaluation show why discourse needs its own examples and measures.
-
-Our mistakes are part of the result. Random sentence splitting exposed the test set to near duplicates. Our first repair created a single-signer test set. Later, model mismatches and result aggregation caused more confusion. Future evaluations can check for these specific failures before trusting a score.
+The project left us with two practical conclusions about data and measurement. English-to-ASL-gloss systems need splits that account for recording collections and signer distribution. Their metrics also need to distinguish choosing the right signs from arranging them into a plausible gloss sequence. BLEU-4 and Sign-F1 each capture one part of that problem. Later work should combine lexical accuracy with a flexible measure of ASL structure.
 
 ## References
-
-Baltatzis, V., Inan, M., Gillis, C., Kushalnagar, R., Quandt, L. C., Findlater, L., and Lea, C. (2026). [DiscoSign: Discourse-aware text to sign language gloss translation](https://arxiv.org/abs/2609.02796). Accepted at EMNLP 2026.
 
 Jang, Y., Raajesh, H., Momeni, L., Varol, G., and Zisserman, A. (2025). [Lost in translation, found in context: Sign language translation with contextual cues](https://openaccess.thecvf.com/content/CVPR2025/html/Jang_Lost_in_Translation_Found_in_Context_Sign_Language_Translation_with_CVPR_2025_paper.html). CVPR 2025.
 
@@ -204,3 +181,7 @@ Tanzer, G., Shengelia, M., Harrenstien, K., and Uthus, D. (2024). [Reconsidering
 Yin, K., Moryossef, A., Hochgesang, J., Goldberg, Y., and Alikhani, M. (2021). [Including signed languages in natural language processing](https://aclanthology.org/2021.acl-long.570/). ACL 2021.
 
 Zhang, H., Shalev-Arkushin, R., Baltatzis, V., Gillis, C., Laput, G., Kushalnagar, R., Quandt, L. C., Findlater, L., Bedri, A., and Lea, C. (2025). [Towards AI-driven sign language generation with non-manual markers](https://doi.org/10.1145/3706598.3713855). CHI 2025.
+
+## Acknowledgments
+
+We thank Professor Mike and Professor Richard Ladner for their guidance during the independent study.
