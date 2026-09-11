@@ -56,6 +56,18 @@ asllrp-conditions:
 eval:
 	python scripts/evaluate.py --results-dir results/ --out results/summary.csv
 
+# The team's MARCH 2026 prototype method (asl-gen @ 10d58ba), run on an illustrative set of test
+# sentences for the three-way technique comparison. Nothing is scored, so --n is a readability
+# choice, not a sample size. Uncapped: gpt-5-mini has no PRICING entry.
+poc:
+	python scripts/run_poc_march.py --n 24
+
+# Rebuild the standalone comparison page (docs/showcase.html) from whatever runs exist.
+# Add POC_RUN=results/poc_march_gpt-5-mini_<ts> once `make poc` has been run to include the
+# prototype's row; without it the page renders complete and says which row is missing.
+showcase:
+	python scripts/build_showcase.py $(if $(POC_RUN),--poc-run $(POC_RUN))
+
 test:
 	pytest -q
 

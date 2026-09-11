@@ -1,0 +1,53 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="760" height="260" viewBox="0 0 760 260" font-family="Georgia, 'Times New Roman', serif">
+  <defs>
+    <marker id="arrowGrey" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 0 L 10 5 L 0 10 z" fill="#555"/>
+    </marker>
+    <marker id="arrowOrange" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 0 L 10 5 L 0 10 z" fill="#d99a3f"/>
+    </marker>
+  </defs>
+  <rect x="0" y="0" width="760" height="260" fill="white"/>
+
+  <!-- Input box -->
+  <rect x="20" y="95" width="150" height="70" rx="8" fill="#eef2f7" stroke="#8fa8c9" stroke-width="1.5"/>
+  <text x="95" y="125" text-anchor="middle" font-size="13" fill="#1a1a1a" font-weight="bold">English</text>
+  <text x="95" y="143" text-anchor="middle" font-size="13" fill="#1a1a1a" font-weight="bold">sentence</text>
+
+  <!-- Arrow 1: input -> translator -->
+  <line x1="172" y1="130" x2="227" y2="130" stroke="#555" stroke-width="2" marker-end="url(#arrowGrey)"/>
+
+  <!-- Optional add-ons box (dashed, above) -->
+  <rect x="230" y="15" width="220" height="70" rx="8" fill="#fdf3e8" stroke="#d99a3f" stroke-width="1.5" stroke-dasharray="5,3"/>
+  <text x="340" y="38" text-anchor="middle" font-size="12" fill="#8a5a1a" font-weight="bold">Optional add-ons (our ideas)</text>
+  <text x="340" y="57" text-anchor="middle" font-size="12" fill="#333">1. Retrieve similar examples</text>
+  <text x="340" y="74" text-anchor="middle" font-size="12" fill="#333">2. Add surrounding sentences</text>
+
+  <!-- connector from add-ons down to translator -->
+  <line x1="340" y1="86" x2="340" y2="98" stroke="#d99a3f" stroke-width="2" stroke-dasharray="4,3" marker-end="url(#arrowOrange)"/>
+
+  <!-- Translator box -->
+  <rect x="230" y="95" width="220" height="70" rx="8" fill="#e9f0fb" stroke="#2f6fb0" stroke-width="2"/>
+  <text x="340" y="125" text-anchor="middle" font-size="13" fill="#1a1a1a" font-weight="bold">AI translator</text>
+  <text x="340" y="143" text-anchor="middle" font-size="12" fill="#333">(the paper's method,</text>
+  <text x="340" y="158" text-anchor="middle" font-size="12" fill="#333">re-implemented)</text>
+
+  <!-- Output boxes -->
+  <rect x="530" y="65" width="210" height="60" rx="8" fill="#eef7ee" stroke="#4a8f4a" stroke-width="1.5"/>
+  <text x="635" y="90" text-anchor="middle" font-size="13" fill="#1a1a1a" font-weight="bold">ASL gloss</text>
+  <text x="635" y="108" text-anchor="middle" font-size="12" fill="#333">(word-by-word translation)</text>
+
+  <rect x="530" y="135" width="210" height="60" rx="8" fill="#eef7ee" stroke="#4a8f4a" stroke-width="1.5"/>
+  <text x="635" y="160" text-anchor="middle" font-size="13" fill="#1a1a1a" font-weight="bold">Grammar signals</text>
+  <text x="635" y="178" text-anchor="middle" font-size="12" fill="#333">(question, negation, if...)</text>
+
+  <!-- Split: one trunk line out of the translator, then two branches, each with its own
+       properly oriented arrowhead pointing into its output box. -->
+  <line x1="452" y1="130" x2="480" y2="130" stroke="#555" stroke-width="2"/>
+  <line x1="480" y1="130" x2="524" y2="95" stroke="#555" stroke-width="2" marker-end="url(#arrowGrey)"/>
+  <line x1="480" y1="130" x2="524" y2="165" stroke="#555" stroke-width="2" marker-end="url(#arrowGrey)"/>
+
+  <text x="380" y="235" text-anchor="middle" font-size="12" fill="#777" font-style="italic">
+    Every sentence takes this same path; the two add-ons can each be switched on or off to test their effect.
+  </text>
+</svg>
