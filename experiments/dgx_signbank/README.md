@@ -57,10 +57,13 @@ ollama pull all-minilm:latest
 
 ### Existing repository checkout
 
-Copy the new `experiments/dgx_signbank` folder into the same location in your Spark checkout. Existing GitHub clones do not contain this new folder until you transfer or commit it.
+The program is published on `feat/dgx-signbank-experiments` in [pull request #15](https://github.com/sanaro99/sign-lang-gen/pull/15). In a clean Spark checkout, fetch and switch to that branch (or pull `main` after the PR is merged):
 
 ```bash
-cd ~/sign-lang-gen/experiments/dgx_signbank
+cd ~/sign-lang-gen
+git fetch origin
+git switch --track origin/feat/dgx-signbank-experiments
+cd experiments/dgx_signbank
 bash scripts/setup.sh
 source .venv-dgx/bin/activate
 ```
