@@ -1,0 +1,33 @@
+# Start the server with NVIDIA's current DGX Spark model/container recipe.
+# Set name to the EXACT served model ID and num_ctx to its configured maximum.
+paths:
+  pool: ../../../data/processed/asllrp_strat/example_pool.jsonl
+  test: ../../../data/processed/asllrp_strat/test.jsonl
+  signbank_csvs:
+    - ../../../data/signbank/asllvd_signs_2024_06_27.csv
+    - ../../../data/signbank/rit_signs_2024_06_27.csv
+  translations: ../../../data/signbank/signbank_translations_2026_08_02.json
+  workspace: ../work-vllm
+model:
+  backend: openai
+  base_url: http://127.0.0.1:8000/v1
+  name: REPLACE_WITH_SERVED_MODEL_ID
+  model_revision: REPLACE_WITH_MODEL_COMMIT_OR_CONTAINER_DIGEST
+  num_ctx: 131072
+  max_tokens: 2048
+  temperature: 0.0
+  timeout: 900
+  # api_key_env: MODEL_API_KEY
+  # request_extra: {chat_template_kwargs: {enable_thinking: false}}
+embedding:
+  backend: ollama
+  base_url: http://127.0.0.1:11434
+  model: all-minilm:latest
+  batch_size: 32
+retrieval: {k: 50, anonymize: true}
+conditions: [A, B, C, D]
+comparisons: [[A, B], [A, C], [C, D], [B, D]]
+repeats: 3
+seed: 7
+bootstrap_resamples: 2000
+shots_as_messages: false

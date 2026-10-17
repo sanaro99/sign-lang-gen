@@ -220,3 +220,8 @@ substantive gap, and it is the only item on this page that is not waiting on mon
   the old row by design.
 - **Never commit `data/` or `.env`**, and never put real names in a tracked file — the named build
   of the paper is `paper/main.named.*`, which is gitignored.
+
+
+## 2026-10-17 — DGX program software smoke
+
+Completed a real local CPU-only Ollama 0.40.5 smoke with qwen2.5:0.5b-instruct-q2_K and MiniLM: all four A/B/C/D arms, eight predictions, complete artifacts and scoring. Synthetic fixtures only; no hosted API calls or research data. DGX/CUDA and full-dictionary capacity remain to be checked. Outputs stay ignored under experiments/dgx_signbank/work-smoke-mmap-20261017/. See experiments/dgx_signbank/docs/DRY_RUN_RESULTS.md for memory settings and failures exposed.

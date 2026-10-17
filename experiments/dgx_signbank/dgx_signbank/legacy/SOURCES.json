@@ -1,0 +1,31 @@
+{
+  "cleaning.py": {
+    "source": "src/aslgloss/data/asllrp_clean.py",
+    "source_sha256": "fbd9915265686ea06729d43cd48fa0d653ac4fd873f60d03edebf99b0d875c92",
+    "snapshot_sha256": "066b00b5d4916ba4fc39ce2a5d904b4c6aeaf4d64a3bf3daaa292b2d6059b615",
+    "functions": [
+      "clean_gloss",
+      "is_classifier",
+      "normalize_fingerspelling",
+      "strip_hand_markers",
+      "strip_repetition",
+      "unify_spatial_indices"
+    ]
+  },
+  "sign_selection.py": {
+    "source": "src/aslgloss/evaluation/sign_selection.py",
+    "source_sha256": "acd6090e3b45a72021450c92a2ea12fa87393d84be235c5c4ceb501a38c08189",
+    "snapshot_sha256": "617262dbf2f5fd6a5832ea04c343ae27ea2691cde497233e0eb1056b6acf7352",
+    "functions": [
+      "cores",
+      "lexical_core",
+      "sentence_sign_prf",
+      "sign_selection_f1"
+    ]
+  },
+  "anonymize.py": {
+    "source": "src/aslgloss/retrieval/anonymize.py",
+    "source_sha256": "552ddb2c73a18dd5ab71e97f48e206a80f06e68e670edcb64762a169e910460c",
+    "snapshot_sha256": "552ddb2c73a18dd5ab71e97f48e206a80f06e68e670edcb64762a169e910460c"
+  }
+}

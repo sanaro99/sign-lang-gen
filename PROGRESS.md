@@ -359,3 +359,8 @@ Newest first. One entry per meaningful change; keep it short.
   `asl-gloss-stage1/` directory.
 - **2026-07-11** — Initial repository scaffolding: `src/aslgloss/` modules, scripts, configs, prompts,
   tests, and provenance/ethics documentation.
+
+
+## 2026-10-17 — DGX full-dictionary program and real CPU smoke
+
+Added the portable A/B/C/D full Sign Bank experiment program under `experiments/dgx_signbank/`, with current model presets, GPU/context/provenance safeguards, complete-only BLEU/sign-F1 evaluation and repeatable setup/run documentation. A real Ollama CPU smoke passed all four arms and eight synthetic predictions after resolving this 512 MiB host's model/cache memory limits. Research inputs remain local; Spark CUDA and full-context execution remain unverified. See the package README and `docs/DRY_RUN_RESULTS.md` within that folder.
