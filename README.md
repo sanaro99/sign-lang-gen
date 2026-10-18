@@ -14,6 +14,12 @@ IMT 600 Independent Study — MSIM, University of Washington Information School 
 
 > Contributor names, emails, and roles are kept out of this public repository. Team members: see the private `docs/AUTHORS.local.md` (gitignored, not committed).
 
+## Run the full Sign Bank experiment on DGX Spark
+
+**[Start here: DGX Spark setup and run guide](docs/DGX_SPARK_RUN_GUIDE.md).**
+It covers the standalone runner, Ollama setup, required local data, synthetic GPU
+test, development/main experiments, evaluation, resume and result collection.
+
 ---
 
 ## What this repository is
@@ -102,6 +108,12 @@ asl-gloss-stage1/
 ```
 
 ---
+
+## DGX Spark: full Sign Bank follow-up
+
+The portable experiment program is in [`experiments/dgx_signbank/`](experiments/dgx_signbank/README.md). It compares current/minimal instructions with the complete prepared Sign Bank dictionary off/on, using frozen retrieval and separate repeated runs. It reports BLEU, chrF, historical sign-F1 and a separately versioned fingerspelling diagnostic.
+
+Start with the [small-model Ollama smoke test](experiments/dgx_signbank/docs/DRY_RUN.md), then follow the [DGX setup and experiment commands](experiments/dgx_signbank/README.md) and [current model/CUDA guide](experiments/dgx_signbank/docs/MODELS_AND_CUDA.md). The CPU smoke uses synthetic fixtures; research inputs remain private and must be supplied locally. Model quality and full-context/CUDA fit require validation on the Spark.
 
 ## Quickstart
 

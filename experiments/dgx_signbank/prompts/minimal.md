@@ -1,0 +1,1 @@
+Translate the English sentence into ASL gloss using the prepared ASLLRP notation illustrated by the examples. Return exactly one line of gloss, with no explanation, heading, or sentence punctuation. Preserve the intended meaning. For fingerspelling, use the prepared fs-X-X-X notation.

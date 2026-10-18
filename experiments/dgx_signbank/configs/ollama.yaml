@@ -1,0 +1,34 @@
+# All paths resolve relative to THIS YAML file. These defaults work inside sign_language_gen.
+paths:
+  pool: ../../../data/processed/asllrp_strat/example_pool.jsonl
+  test: ../../../data/processed/asllrp_strat/test.jsonl
+  signbank_csvs:
+    - ../../../data/signbank/asllvd_signs_2024_06_27.csv
+    - ../../../data/signbank/rit_signs_2024_06_27.csv
+  # Original phrases-to-candidates mapping; NOT .lexical.json or gloss_dictionary_merged.json.
+  translations: ../../../data/signbank/signbank_translations_2026_08_02.json
+  workspace: ../work-qwen38
+model:
+  backend: ollama
+  gpu_policy: full
+  base_url: http://127.0.0.1:11434
+  name: qwen3.8:27b
+  num_ctx: 262144
+  max_tokens: 2048
+  temperature: 0.0
+  think: false
+  timeout: 900
+embedding:
+  backend: ollama
+  base_url: http://127.0.0.1:11434
+  model: all-minilm:latest
+  batch_size: 32
+retrieval:
+  k: 50
+  anonymize: true
+conditions: [A, B, C, D]
+comparisons: [[A, B], [A, C], [C, D], [B, D]]
+repeats: 3
+seed: 7
+bootstrap_resamples: 2000
+shots_as_messages: false
