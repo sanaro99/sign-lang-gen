@@ -47,6 +47,18 @@ The program's doctor/preflight checks the server's behavior before research runs
 
 ## 2. Get the code and install the standalone runner
 
+This GitHub repository is private. Use an account with repository read access
+and GitHub authentication configured on the Spark before cloning. If Git reports
+`Repository not found` or asks for a username, resolve that access first. A
+browser link viewed while signed in does not grant access to another account.
+
+The team can instead bring a source-only archive prepared on a machine that
+already has the code. The
+[source-archive instructions](../experiments/dgx_signbank/README.md#source-archive-copied-without-a-repository)
+give the packaging command and the standalone `private/` data layout with
+`configs/portable-ollama.yaml`. That route needs no GitHub login on the Spark;
+use its directory/config commands rather than the repository paths below.
+
 Use a fresh checkout. After this PR is merged, these commands use `main`:
 
 ```bash
