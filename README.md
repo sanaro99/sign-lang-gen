@@ -14,6 +14,12 @@ IMT 600 Independent Study — MSIM, University of Washington Information School 
 
 > Contributor names, emails, and roles are kept out of this public repository. Team members: see the private `docs/AUTHORS.local.md` (gitignored, not committed).
 
+## Run the full Sign Bank experiment on DGX Spark
+
+**[Start here: DGX Spark setup and run guide](docs/DGX_SPARK_RUN_GUIDE.md).**
+It covers the standalone runner, Ollama setup, required local data, synthetic GPU
+test, development/main experiments, evaluation, resume and result collection.
+
 ---
 
 ## What this repository is

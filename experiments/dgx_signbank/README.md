@@ -1,5 +1,9 @@
 # Full Sign Bank experiments on DGX Spark
 
+For the complete visit/setup sequence, use the
+**[DGX Spark run guide](../../docs/DGX_SPARK_RUN_GUIDE.md)**. This README provides
+the detailed configuration, alternate layouts and implementation reference.
+
 A standalone, gloss-focused experiment package for the follow-up to the retrieval draft. It runs the **entire prepared dictionary in the SYSTEM message**, not a per-sentence hint menu. It does not execute NMM or discourse-context experiments.
 
 The source folder can be copied by itself. It snapshots suitable methods from `sign-lang-gen`: Step-2 cleaning, anonymization, historical sign-selection F1, prompt conventions, and the final study's run/manifest/prediction/ledger format. Source hashes and the MIT license are included. It does not depend on the repository's Windows `.venv` or node modules.
