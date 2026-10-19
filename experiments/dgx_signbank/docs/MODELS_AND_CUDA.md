@@ -64,3 +64,17 @@ Flash Attention helps long-context memory use. Keep `f16` KV cache for the initi
 The small NumPy retrieval index and metrics remain on CPU. Ollama chooses its embedding backend; this update specifically verifies generation placement. The existing optional SentenceTransformer encoder accepts `embedding.device: cuda` when used in a Linux/ARM64 PyTorch environment compatible with GB10; its frozen embedding identity remains separate from the default Ollama encoder. CUDA changes execution speed and capacity; quality gains need model/prompt experiments measured on the data.
 
 Actual Spark installation and CUDA execution remain to be validated on the user's device. No GPU was available on the development host.
+
+## Confirmed 128 GB experiment target
+
+The selected first experiment uses one 128 GB Spark, Qwen3.8 27B, full GPU
+placement, one loaded model/request, Flash Attention and f16 KV cache. Keep the
+existing 262,144-token context for A/B/C/D: the complete local dictionary alone
+measured 137,368 reference tokens, exceeding a 131,072-token window. See the
+[128 GB run profile](../../../docs/DGX_SPARK_RUN_GUIDE.md#confirmed-128-gb-run-profile)
+and [aggregate sizing audit](CONTEXT_SIZING_128GB.json).
+
+The audit uses a pinned Hugging Face tokenizer/template for planning. The real
+Ollama tokenizer, memory allocation and CUDA execution remain subject to on-device
+doctor/preflight. The first measured runs determine runtime capacity and speed;
+installed memory and download size alone do not establish either.

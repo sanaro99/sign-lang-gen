@@ -1,0 +1,88 @@
+{
+  "kind": "reference-tokenizer-context-sizing",
+  "model_weights_loaded": false,
+  "cuda_executed": false,
+  "hardware_target": "DGX Spark 128 GB unified memory",
+  "reference_revision": "482ca0f3832238542f8f5295dde86b5f22711d80",
+  "pool_records": 1249,
+  "test_records": 643,
+  "dictionary_keys": 5917,
+  "dictionary_candidates": 13628,
+  "dictionary_tokens": 137368,
+  "profiles": {
+    "A": {
+      "prompt_tokens": 7879,
+      "with_output_reserve": 9927,
+      "selected_examples": 50,
+      "fits_65536": true,
+      "fits_131072": true,
+      "fits_262144": true
+    },
+    "B": {
+      "prompt_tokens": 145319,
+      "with_output_reserve": 147367,
+      "selected_examples": 50,
+      "fits_65536": false,
+      "fits_131072": false,
+      "fits_262144": true
+    },
+    "C": {
+      "prompt_tokens": 7150,
+      "with_output_reserve": 9198,
+      "selected_examples": 50,
+      "fits_65536": true,
+      "fits_131072": true,
+      "fits_262144": true
+    },
+    "D": {
+      "prompt_tokens": 144590,
+      "with_output_reserve": 146638,
+      "selected_examples": 50,
+      "fits_65536": false,
+      "fits_131072": false,
+      "fits_262144": true
+    },
+    "fullpool": {
+      "prompt_tokens": 201459,
+      "with_output_reserve": 203507,
+      "selected_examples": 1249,
+      "fits_65536": false,
+      "fits_131072": false,
+      "fits_262144": true
+    }
+  },
+  "limits": [
+    "A/B/C/D use the 50 longest individually tokenized examples as a sizing stress case, not frozen retrieval.",
+    "Fullpool is a separate supported stress condition, not part of the default four-arm experiment.",
+    "Reference Hugging Face tokenizer/template; actual Ollama counts and memory must pass Spark preflight.",
+    "This aggregate sizing audit contains no corpus text or dictionary entries."
+  ],
+  "input_sha256": {
+    "processed/asllrp_strat/example_pool.jsonl": "c2057f25b48d88e24f7520f5cd569cf9060f1b1fdc4b41fbc56fa690e19841aa",
+    "processed/asllrp_strat/test.jsonl": "b239c83fb12a18591d1c8678d9b5b5acc08d0fb573ed0c154e61d7dfd3746d7d",
+    "signbank/asllvd_signs_2024_06_27.csv": "befae49101713022c4dd318d1cd08550b04fd05e4a9b9467c2a391c5546ac91d",
+    "signbank/rit_signs_2024_06_27.csv": "2ff1d6aa996f895f11a7c6d991332968285746e602077f03c9c73838201e84b7",
+    "signbank/signbank_translations_2026_08_02.json": "482e54e869728406aac913fbcf459914db97cae70d54e7664c1eefd8ea2deb53"
+  },
+  "tokenizer_file_sha256": {
+    "tokenizer.json": "0997f410c57a1f4e53b09e4be8f4a172d90edd9564368fb0847030937229b9f3",
+    "chat_template.jinja": "c3cf9e34abf4f9e36c2d72165aa9c132d3e2a725b6c2586aaa3a8af9d7a81041"
+  },
+  "checked_on": "2026-10-19",
+  "reference_model": "nvidia/Qwen3.8-27B-NVFP4",
+  "tokenizers_version": "0.23.3",
+  "jinja2_version": "3.1.6",
+  "chat_template_options": {
+    "enable_thinking": false,
+    "add_generation_prompt": true,
+    "tools": null
+  },
+  "encoding_options": {
+    "add_special_tokens": false
+  },
+  "sizing_selection": {
+    "examples": "50 pool rows with largest individually tokenized format_shots([row]); fullpool uses the whole pool",
+    "target": "test row with largest reference-tokenized original English text",
+    "shots_as_messages": false
+  }
+}

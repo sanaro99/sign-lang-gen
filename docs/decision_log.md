@@ -165,3 +165,13 @@ of the final report — future-us will not remember why we did any of this.
 ## 2026-10-17 — DGX full Sign Bank follow-up
 
 2026-10-17 — Publish the standalone full-dictionary A/B/C/D program with frozen retrieval and model identity, strict completion/GPU/context checks, separate legacy and FS-preserving sign-F1, and a synthetic-only CPU smoke. Reason: reproduce the intended vocabulary-prompt comparison while catching pipeline/runtime errors before expensive Spark runs; keep licensed inputs and smoke outputs out of Git and keep toy scores out of research claims.
+
+## 2026-10-19 — Confirmed 128 GB Spark execution profile
+
+Use one quantized Qwen3.8 27B model/request at a time, Flash Attention, f16 cache
+and the existing 262,144-token context across A/B/C/D. The complete prepared
+dictionary alone measured 137,368 tokens with the pinned reference tokenizer;
+reducing to 131,072 would remove required input capacity. Installed 128 GB unified
+memory does not establish available runtime headroom. Keep the full dictionary,
+validate actual Ollama counts/placement/memory on-device, and use new workspaces
+for changed settings. Aggregate evidence: `experiments/dgx_signbank/docs/CONTEXT_SIZING_128GB.json`.

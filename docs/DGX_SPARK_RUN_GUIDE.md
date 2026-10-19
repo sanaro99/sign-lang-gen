@@ -21,6 +21,45 @@ index freezes the example selection for each input. This program generates gloss
 the separate [SignIR repository](https://github.com/sanaro99/signir) checks facts.
 Schedule them separately so their models do not compete for Spark memory.
 
+## Confirmed 128 GB run profile
+
+The target Spark has **128 GB of unified memory**, shared by CPU, GPU and the
+operating system. Use the existing quantized `qwen3.8:27b` configuration, one
+loaded model and one generation request at a time. Keep Flash Attention enabled,
+`f16` KV cache, `gpu_policy: full` and the **262,144-token context** across all
+four arms. These are the initial settings to validate on the actual device.
+
+The installed memory capacity and token context are different quantities. A
+reference-tokenizer audit of the local inputs found:
+
+| Sizing input | Reference prompt tokens | Including 2,048 output reserve |
+|---|---:|---:|
+| Full dictionary alone | 137,368 | Not a complete generation request |
+| Current prompt, full dictionary, 50 long examples | 145,319 | 147,367 |
+| Minimal prompt, full dictionary, 50 long examples | 144,590 | 146,638 |
+| Optional full-pool stress condition | 201,459 | 203,507 |
+
+This retains all 5,917 prepared English keys and 13,628 candidates. The 50-example
+rows deliberately select long examples for sizing; they are not the frozen
+retrieval selection or model-quality results. The
+[aggregate audit](../experiments/dgx_signbank/docs/CONTEXT_SIZING_128GB.json)
+records the frozen reference tokenizer and limits. No research text or dictionary
+entries are included in it. Actual Ollama token counts and memory fit must still
+pass the Spark preflight. A 131,072-token context is already too small for the
+dictionary alone, so do not reduce it on the basis of the 128 GB capacity.
+
+The [published Ollama tag](https://ollama.com/library/qwen3.8:27b) is an approximately
+18 GB download; total runtime memory also includes caches and working buffers.
+Start after the SignIR CUDA container exits, run the synthetic smoke, then the
+development preflight and one development job. After inspecting those outputs,
+finish development and the main A/B/C/D matrix. At the current 643-item main
+split, 12 planned jobs produce **7,716 scored glosses** when every job completes.
+
+If actual memory fit fails, release other models and inspect the server logs.
+Use a fresh workspace for changed model/context/cache settings, keep those
+settings identical across the corresponding arms, and retain the full dictionary.
+Large 80–90 GB model downloads are outside this initial 128 GB run profile.
+
 ## 1. Before the visit
 
 The machine owner can confirm Linux/ARM64, NVIDIA GPU visibility, available
