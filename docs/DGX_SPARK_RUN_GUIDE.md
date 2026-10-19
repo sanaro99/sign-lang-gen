@@ -59,20 +59,11 @@ give the packaging command and the standalone `private/` data layout with
 `configs/portable-ollama.yaml`. That route needs no GitHub login on the Spark;
 use its directory/config commands rather than the repository paths below.
 
-Use a fresh checkout. After this PR is merged, these commands use `main`:
+Use a fresh checkout of the published program:
 
 ```bash
 git clone https://github.com/sanaro99/sign-lang-gen.git "$HOME/sign-lang-gen-spark"
 cd "$HOME/sign-lang-gen-spark"
-git switch main
-git pull --ff-only
-```
-
-**Before the PR is merged**, select the experiment branch before continuing:
-
-```bash
-git fetch origin feat/dgx-signbank-experiments
-git switch --detach FETCH_HEAD
 ```
 
 Install the standalone runner's Linux environment:
