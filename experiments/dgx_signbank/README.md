@@ -59,15 +59,14 @@ ollama pull all-minilm:latest
 
 ## 2. Program and data location
 
-### Existing repository checkout
+### Repository checkout
 
-The program is published on `feat/dgx-signbank-experiments` in [pull request #15](https://github.com/sanaro99/sign-lang-gen/pull/15). In a clean Spark checkout, fetch and switch to that branch (or pull `main` after the PR is merged):
+The standalone program is in `experiments/dgx_signbank/`. Use a fresh checkout
+of the published code on the Spark:
 
 ```bash
-cd ~/sign-lang-gen
-git fetch origin
-git switch --track origin/feat/dgx-signbank-experiments
-cd experiments/dgx_signbank
+git clone https://github.com/sanaro99/sign-lang-gen.git "$HOME/sign-lang-gen-spark"
+cd "$HOME/sign-lang-gen-spark/experiments/dgx_signbank"
 bash scripts/setup.sh
 source .venv-dgx/bin/activate
 ```
