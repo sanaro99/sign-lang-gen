@@ -1,0 +1,100 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Driving the Bruce avatar from another program</title>
+<style>
+  body { margin: 0; font: 15px/1.5 system-ui, sans-serif; background: #0a2540; color: #fff; display: grid; grid-template-columns: 1fr 380px; height: 100vh; }
+  iframe { border: 0; width: 100%; height: 100%; background: #132f4d; }
+  aside { padding: 16px; overflow: auto; background: #0e2d4d; }
+  h2 { font-size: 16px; margin: 18px 0 6px; }
+  button { font: inherit; padding: 8px 12px; border-radius: 8px; border: 1px solid #3a6a96; background: #123a60; color: #fff; cursor: pointer; }
+  input { font: inherit; width: 100%; padding: 8px; border-radius: 8px; border: 1px solid #3a6a96; background: #08203a; color: #fff; box-sizing: border-box; }
+  #clock { font-variant-numeric: tabular-nums; color: #8fd3ff; }
+  #log { font: 12px/1.4 ui-monospace, monospace; white-space: pre-wrap; color: #b9d4ea; }
+  .item.on { color: #ff5c8a; }
+</style>
+</head>
+<body>
+<!-- The avatar runs in its own page. ?embed=1 shows only the character, filling the frame. -->
+<iframe id="avatar" src="avatar.html?embed=1" title="Signing avatar"></iframe>
+<aside>
+  <div id="status">Loading avatar…</div>
+
+  <h2>1. A caption timeline (like a YouTube video)</h2>
+  <p>Plays <code>sample-captions.json</code> against a pretend video clock. Each caption is sent to the
+     avatar when its start time arrives, and fitted to its length.</p>
+  <button id="playTl" disabled>Play timeline</button> <button id="pauseTl" disabled>Pause</button>
+  <span id="clock">0.0 s</span>
+  <div id="items"></div>
+
+  <h2>2. Send any gloss</h2>
+  <input id="gloss" value="HELLO YOU UNDERSTAND" aria-label="Gloss to sign">
+  <p><label><input type="checkbox" id="q" style="width:auto"> yes/no question</label>
+     <label><input type="checkbox" id="neg" style="width:auto"> negation</label></p>
+  <button id="send" disabled>Sign it</button>
+
+  <h2>Messages</h2>
+  <div id="log"></div>
+</aside>
+<script>
+// ---- A tiny client for the avatar's postMessage interface ----
+const frame = document.getElementById('avatar');
+let nextId = 1; const waiting = new Map();
+function send(msg){                       // returns a promise for the avatar's reply
+  const id = nextId++;
+  return new Promise(res => { waiting.set(id, res); frame.contentWindow.postMessage({...msg, id}, '*'); });
+}
+addEventListener('message', e => {
+  if (e.source !== frame.contentWindow) return;          // only listen to our avatar frame
+  const m = e.data || {};
+  log('<- ' + JSON.stringify(m));
+  if (m.type === 'gensl.ready') onReady(m);
+  if (m.id && waiting.has(m.id)) { waiting.get(m.id)(m); waiting.delete(m.id); }
+});
+const log = t => { const el = document.getElementById('log'); el.textContent = t + '\n' + el.textContent.slice(0, 4000); };
+
+// ---- Timeline: the same logic a YouTube content script would use, with video.currentTime as the clock ----
+let items = [], clock = 0, playing = false, next = 0, last = 0;
+fetch('sample-captions.json').then(r => r.json()).then(d => {
+  items = d.items;
+  document.getElementById('items').innerHTML = items.map((it, i) =>
+    `<div class="item" id="it${i}">${it.start.toFixed(1)}s  ${it.gloss}</div>`).join('');
+});
+function onReady(m){
+  document.getElementById('status').textContent = 'Avatar ready. Signs it knows: ' + m.signs.join(', ');
+  for (const id of ['playTl', 'pauseTl', 'send']) document.getElementById(id).disabled = false;
+}
+function tick(now){
+  if (playing) clock += (now - last) / 1000;
+  last = now;
+  document.getElementById('clock').textContent = clock.toFixed(1) + ' s';
+  while (playing && next < items.length && clock >= items[next].start) {
+    const it = items[next], i = next++;
+    document.querySelectorAll('.item').forEach(el => el.classList.remove('on'));
+    document.getElementById('it' + i).classList.add('on');
+    const msg = {type: 'gensl.play', gloss: it.gloss, text: it.text, nmm: it.nmm, face: it.face,
+                 duration: it.end - it.start, queue: true,
+                 rest: !(items[i + 1] && items[i + 1].start - it.end < 0.8)};   // stay up if the next caption is close
+    log('-> ' + JSON.stringify(msg));
+    send(msg);
+  }
+  requestAnimationFrame(tick);
+}
+requestAnimationFrame(t => { last = t; tick(t); });
+document.getElementById('playTl').onclick = () => {
+  if (next >= items.length) { clock = 0; next = 0; send({type: 'gensl.stop'}); }
+  playing = true; send({type: 'gensl.speed', value: 1});
+};
+document.getElementById('pauseTl').onclick = () => { playing = false; send({type: 'gensl.speed', value: 0}); };
+
+// ---- One-off gloss ----
+document.getElementById('send').onclick = () => {
+  const msg = {type: 'gensl.play', gloss: document.getElementById('gloss').value,
+               nmm: {yes_no_question: document.getElementById('q').checked, negation: document.getElementById('neg').checked}};
+  log('-> ' + JSON.stringify(msg));
+  send(msg);
+};
+</script>
+</body>
+</html>
