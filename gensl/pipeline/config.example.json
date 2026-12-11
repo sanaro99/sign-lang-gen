@@ -4,7 +4,8 @@
     "model": "gemma4:e4b",
     "apiKey": "",
     "temperature": 0,
-    "maxTokens": 256
+    "maxTokens": 256,
+    "reasoningEffort": "none"
   },
   "glossRepo": "../../sign_language_gen",
   "signirRepo": "../../signir",

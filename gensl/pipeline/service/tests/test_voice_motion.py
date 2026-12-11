@@ -157,3 +157,35 @@ def test_motion_library_info_and_durations_come_from_the_clips(tmp_path):
     assert lib.duration_ms("BOOK") == 600                     # 30 active frames at 30 fps, citation tempo 0.6
     assert lib.duration_ms("fs-TIM") > 3 * 250
     assert MotionLibrary(tmp_path / "missing").available is False
+
+
+# ---- added in sign-lang-gen-avatar ----
+from voice.motion import despike
+
+
+def test_a_word_with_no_sign_is_fingerspelled_and_reported_as_such(tmp_path):
+    lib = make_library(tmp_path)
+    s = lib.resolve("TIM")                                   # no recorded sign, letters T, I, M exist
+    assert s.kind == "fingerspell" and len(s.keys) == 3 and "fingerspelled" in s.approximation
+    assert lib.resolve("FROM").kind == "missing"             # no F, R, O in this small library: cannot spell
+
+
+def test_marked_points_are_pointed_not_spelled(tmp_path):
+    lib = make_library(tmp_path)
+    for raw in ("IX-2p-pl", "IX-3p-PL", "IX-loc-a"):
+        s = lib.resolve(raw)
+        assert s.kind == "clip" and s.gloss == "YOU", raw
+    assert lib.resolve("POSS-1p-pl").gloss == "MY"
+    assert lib.resolve("POSS-2p").kind == "missing"          # never spelled as letters P-O-S-S-P
+
+
+def test_despike_removes_out_and_back_finger_glitches_but_keeps_real_changes():
+    def q_about_x(deg):
+        h = np.radians(deg) / 2
+        return np.array([np.sin(h), 0, 0, np.cos(h)], np.float32)
+    path = [0, 1, 2, 60, 3, 4, 5, 40, 40, 41, 42]            # a one-frame glitch at frame 3, then a real move to 40
+    q = np.stack([q_about_x(d) for d in path])[:, None, :]
+    out, fixed = despike(q, [0])
+    angles = np.degrees(2 * np.arctan2(out[:, 0, 0], out[:, 0, 3]))
+    assert fixed == 1 and abs(angles[3] - 2.5) < 0.6
+    assert np.allclose(angles[6:], path[6:], atol=0.01)     # the real change is untouched

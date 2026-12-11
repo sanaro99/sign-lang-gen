@@ -49,12 +49,60 @@ CLIP_MIN_MS = 450
 CLIP_MAX_MS = 1400
 # Greetings the library has under another name.
 ALIASES = {"HI": "HELLO", "HEY": "HELLO"}
+# Glove glitches: a finger joint that jumps away for a frame or two and comes straight back. Measured over the
+# library: 8,257 such out-and-back spikes of more than 15 degrees, in 62 of 2,508 clips. A real handshape change
+# moves one way and stays, so only out-and-back frames are replaced; everything else is played as recorded.
+SPIKE_DEG = 15.0
+FINGER_BONE = re.compile(r"^(thumb|index|middle|ring|pinky)_")
+
+
+def _angle(a: np.ndarray, b: np.ndarray) -> np.ndarray:
+    return np.degrees(2 * np.arccos(np.clip(np.abs(np.sum(a * b, -1)), 0.0, 1.0)))
+
+
+def despike(q: np.ndarray, bones: list[int], width: int = 2) -> tuple[np.ndarray, int]:
+    """Replace out-and-back finger spikes (up to `width` frames long) with the blend of the frames around them.
+
+    q: frames x bones x 4 quaternions. Returns the cleaned copy and the number of frames replaced."""
+    q = q.copy()
+    fixed = 0
+    n = q.shape[0]
+    for b in bones:
+        for w in range(1, width + 1):
+            i = 1
+            while i + w < n:
+                before, after = q[i - 1, b], q[i + w, b]
+                inside = q[i:i + w, b]
+                out = _angle(inside, before[None]).max()
+                if out > SPIKE_DEG and _angle(before, after) < 0.5 * out and _angle(inside, after[None]).max() > SPIKE_DEG:
+                    after_aligned = after if float(np.dot(before, after)) >= 0 else -after
+                    for k in range(w):
+                        t = (k + 1) / (w + 1)
+                        v = (1 - t) * before + t * after_aligned
+                        q[i + k, b] = v / np.linalg.norm(v)
+                    fixed += w
+                    i += w
+                else:
+                    i += 1
+    return q, fixed
 THIRD_POINT_YAW = 40.0          # a point to a place or a third person with no referent yet
 
 
 def _library_dir() -> Path:
     import config
     return config.path("motionLibrary") or config.PIPELINE / "motion-assets" / "library"
+
+
+def _point_form(tok: str) -> str | None:
+    """Index and possessive glosses carry extra marks (IX-2P-PL, IX-3P-PL, POSS-1P-PL, IX-LOC-A). Map them to the
+    base point the library can play, so they are pointed rather than spelled out letter by letter."""
+    m = re.match(r"^(IX|POSS)-?(1|2|3|LOC)", tok)
+    if not m or tok in POINTING or tok in POSSESSIVE:
+        return None
+    kind, person = m.groups()
+    if kind == "POSS":
+        return "POSS-1P" if person == "1" else "POSS-OTHER"
+    return {"1": "IX-1P", "2": "IX-2P", "3": "IX-3P", "LOC": "IX-LOC"}[person]
 
 
 @dataclass
@@ -106,6 +154,11 @@ class MotionLibrary:
             g = DIRECTIONAL[tok][form]
             if self._lookup(g):
                 return Source("clip", g, self._lookup(g)[:1])
+        tok_point = _point_form(tok)
+        if tok_point == "POSS-OTHER":
+            return Source("missing", tok, [], reason="no recorded possessive for this person")
+        if tok_point:
+            tok = tok_point
         if tok in POSSESSIVE and self._lookup(POSSESSIVE[tok]):
             return Source("clip", POSSESSIVE[tok], self._lookup(POSSESSIVE[tok])[:1])
         if tok in POINTING:
@@ -123,7 +176,16 @@ class MotionLibrary:
             return Source("clip", ALIASES[tok], self._lookup(ALIASES[tok])[:1])
         if tok in PROCEDURAL:
             return Source("procedural", tok, [], approximation="hand-made avatar sign (no recorded motion)")
-        return Source("missing", tok, [], reason="no recorded sign for this word (common words are not fingerspelled)")
+        if tok.isdigit() and self._lookup("NUM:" + str(int(tok))):
+            return Source("clip", "NUM:" + str(int(tok)), self._lookup("NUM:" + str(int(tok)))[:1])
+        # Project decision: a word with no sign is fingerspelled, marked as such, rather than left blank.
+        # Spelling an everyday word reads as English, so every such case is reported for the sign library.
+        if letters and re.fullmatch(r"[A-Z][A-Z'-]*", tok):   # a word, not notation such as CL:3 or IX-LOC
+            keys = [self._lookup("FS:" + c.upper()) for c in letters]
+            if all(keys):
+                return Source("fingerspell", tok, [k[0] for k in keys],
+                              approximation="no recorded sign; fingerspelled in its place")
+        return Source("missing", tok, [], reason="no recorded sign and no letters to spell")
 
     def span(self, key: str) -> tuple[int, int]:
         meta = self.index["clips"][key]
@@ -158,6 +220,9 @@ class MotionLibrary:
         names = names_in(raw_gloss, words)
         return lambda g: self.timing(g, names)
 
+    def _finger_bones(self) -> list[int]:
+        return [i for i, name in enumerate(self.index["bones"]) if FINGER_BONE.match(name)]
+
     def clip(self, key: str, letter: bool = False) -> dict:
         """Embedded motion for one clip: its active span, int16-quantised [x,y,z,w] per bone."""
         if key in self._cache:
@@ -165,14 +230,14 @@ class MotionLibrary:
         meta = self.index["clips"][key]
         a, b = self.span(key)
         data = np.load(self.folder / f"{key}.npz")
-        q = data["q"][a:b]
+        q, cleaned = despike(data["q"][a:b], self._finger_bones())
         if letter:                       # the held handshape: middle 60% of the raised span
             n = q.shape[0]
             q = q[int(n * 0.2): max(int(n * 0.2) + 2, int(n * 0.8))]
         q16 = np.clip(np.round(q * 32767), -32767, 32767).astype("<i2")
         out = {"key": key, "id": meta["id"], "frames": int(q.shape[0]), "fps": self.index["fps"],
                "bones": len(self.index["bones"]), "q16": base64.b64encode(q16.tobytes()).decode("ascii"),
-               "handsUsed": meta["handsUsed"]}
+               "handsUsed": meta["handsUsed"], "despikedFrames": int(cleaned)}
         if "rest" in data:               # the source rest pose: unit bone directions, bones x 3 (canonical frame)
             out["rest"] = [round(float(v), 4) for v in data["rest"].reshape(-1)]
         self._cache[key] = out

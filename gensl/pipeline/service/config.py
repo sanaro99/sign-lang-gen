@@ -7,6 +7,7 @@ the pipeline/ folder.
   llm.baseUrl     SLG_LLM_BASE_URL   An OpenAI-style server. Default: Ollama on this computer.
   llm.model       SLG_MODEL          The model name on that server. Any model works; nothing is pinned.
   llm.apiKey      SLG_LLM_API_KEY    Only if the server needs one (Ollama and vLLM do not).
+  llm.reasoningEffort                "none" turns off thinking; set "" for a server that rejects the field.
   glossRepo       SLG_GLOSS_REPO     The sign_language_gen checkout (its aslgloss prompt and parser).
   signirRepo      SLG_SIGNIR_REPO    The SignIR checkout. Empty: the gloss check is skipped and says so.
   motionLibrary   SLG_MOTION_LIBRARY The built motion library (tools/build_motion_library.py).
@@ -24,7 +25,7 @@ CONFIG_FILE = Path(os.getenv("SLG_CONFIG", PIPELINE / "config.json"))
 
 DEFAULTS = {
     "llm": {"baseUrl": "http://127.0.0.1:11434/v1", "model": "gemma4:e4b", "apiKey": "",
-            "temperature": 0, "maxTokens": 256, "timeoutS": 115},
+            "temperature": 0, "maxTokens": 256, "timeoutS": 115, "reasoningEffort": "none"},
     "glossRepo": "../../sign_language_gen",
     "signirRepo": "../../signir",
     "motionLibrary": "motion-assets/library",

@@ -59,10 +59,13 @@ class LocalGenerator:
     async def _complete(self, system, user):
         started = time.perf_counter()
         headers = {"Authorization": f"Bearer {self.llm['apiKey']}"} if self.llm.get("apiKey") else {}
+        body = {"model": self.model, "messages": [{"role": "system", "content": system}, {"role": "user", "content": user}],
+                "stream": False, "temperature": self.llm.get("temperature", 0), "max_tokens": self.llm.get("maxTokens", 256)}
+        if self.llm.get("reasoningEffort"):
+            # Thinking models (Gemma 4, Qwen 3) otherwise spend the whole token budget reasoning and return no gloss.
+            body["reasoning_effort"] = self.llm["reasoningEffort"]
         async with httpx.AsyncClient(timeout=self.llm.get("timeoutS", 115), trust_env=False) as client:
-            response = await client.post(self.llm["baseUrl"].rstrip("/") + "/chat/completions", headers=headers, json={
-                "model": self.model, "messages": [{"role": "system", "content": system}, {"role": "user", "content": user}],
-                "stream": False, "temperature": self.llm.get("temperature", 0), "max_tokens": self.llm.get("maxTokens", 256)})
+            response = await client.post(self.llm["baseUrl"].rstrip("/") + "/chat/completions", headers=headers, json=body)
             response.raise_for_status()
             data = response.json()
         text = THINK.sub("", ((data.get("choices") or [{}])[0].get("message") or {}).get("content") or "").strip()
