@@ -13,6 +13,7 @@ the pipeline/ folder.
   motionLibrary   SLG_MOTION_LIBRARY The built motion library (tools/build_motion_library.py).
   modelsDir       SLG_MODELS_DIR     Speech and speaker models (tools/fetch_models.py puts them here).
   extensionOrigin SLG_EXTENSION_ORIGIN  The browser extension allowed to call the service.
+  pageOrigins                        Local pages also allowed (the live demo), e.g. ["http://127.0.0.1:8000"].
   gloss.signLibrary       Hints of signs Bruce can play in the prompt, and swaps of unplayable words (aslgloss sign_library).
   gloss.discourseMemory   Names, their loci and the ongoing topic carried across a stream (aslgloss DiscourseMemory).
   gloss.retrieval.k       Retrieved ASLLRP examples per sentence; 0 = none. Needs faiss-cpu and sentence-transformers.
@@ -35,6 +36,7 @@ DEFAULTS = {
     "motionLibrary": "motion-assets/library",
     "modelsDir": "service/models",
     "extensionOrigin": "",
+    "pageOrigins": [],
     # sign_language_gen additions for the live translator, all off by default. Paths are relative to glossRepo.
     "gloss": {"signLibrary": False, "signSynonyms": "data/sign_library/synonyms.json", "snapToLibrary": True,
               "snapSynonyms": False, "discourseMemory": False,
