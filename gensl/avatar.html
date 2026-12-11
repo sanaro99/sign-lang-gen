@@ -357,8 +357,141 @@ function motionRig(names){
     return px && px !== x ? x.userData.restP.clone().sub(px.userData.restP).normalize() : null;
   });
   return MOTION.rig = {key, names, list, anc, inter: [...inter], dirB, size: names.map(n => SIZE_BONE.test(n)),
+                       finger: names.map(n => FINGER_BONE.test(n)), weak: names.map(n => WEAK_BONE.test(n)),
+                       ix: Object.fromEntries(names.map((n, i) => [n, i])),
                        missing: names.filter((n, i) => !list[i])};
 }
+// ---------- natural motion (Dec 2026, from studying continuous ASL footage and fingerspelling studies) ----------
+// 1. Clean-up of each clip's joints: a short local-quadratic (Savitzky-Golay) smoother, zero lag. Video-derived clips
+//    (finger and wrist angles estimated from one ordinary video) first lose flicks of up to 2 frames, then get
+//    a wider window; motion-capture clips only a 5-frame window on the fingers, which keeps real wiggles (APPLAUSE)
+//    but takes out glove buzz. Thumbs count as fingers.
+// 2. Handshape leads the hand: in every join between signs the fingers start toward the next handshape a little
+//    before the arm leaves and reach it before the arm arrives (signers form the next handshape on the way, Jerde
+//    et al. 2003), without turning the fingers any faster than before. Letters in a word do the same, more gently.
+// 3. A steady weak hand: in one-handed signs the recorded non-dominant arm hangs straight down, so between two-handed
+//    signs it dropped to the side and came back up. Now it stays up between two-handed signs close together, and
+//    otherwise settles half way down in front of the body, as a signer's resting hand does.
+// 4. Fingerspelling in one place: each letter was recorded on its own, at its own arm position, so the arm swung
+//    from letter to letter. Now the wrist stays at one spot for the word (the average of its letters) and drifts a
+//    little toward the dominant side, each letter keeps its own hand orientation and finger shape, and the last
+//    letter is held a little longer.
+const FINGER_BONE = /^(thumb|index|middle|ring|pinky)_0[123]_(l|r)$/;
+const WEAK_BONE = /^(clavicle|upperarm|lowerarm|hand)_l$|^(thumb|index|middle|ring|pinky)_0[123]_l$/;
+const SG_WIN = {video: {finger: 4, hand: 3, arm: 2, median: true}, mocap: {finger: 2, hand: 0, arm: 0, median: false}};
+const FINGER_EARLY = 0.35, FINGER_LATE = 0.1;   // handshape change: starts this share of a join early, ends this share early
+const WEAK_STATIC_M = 0.06;       // a weak hand that moves less than this over a sign is not part of it
+const WEAK_CARRY_S = 1.4;         // between two-handed signs at most this far apart the weak hand stays up
+const WEAK_LOWER = 0.45;          // otherwise it settles this far from hanging toward its last raised pose
+const WEAK_EASE_S = 0.45;
+const FS_DRIFT_M = 0.025, FS_LAST = 1.5;   // fingerspelling: drift over the word, last letter's share of time
+const FS_BLEND = 0.5;             // share of each letter spent moving into it (fluent spelling flows: ~150 ms of ~300)
+const NATURAL = !new URLSearchParams(location.search).has('nonatural');   // ?nonatural plays clips as recorded
+function sgSmooth(data, n, nb, b, m){   // Savitzky-Golay (quadratic, 2m+1 frames) on bone b's quaternions, in place
+  if(m < 1 || n < 3) return;
+  const src = new Float32Array(n * 4);
+  for(let f = 0; f < n; f++) for(let k = 0; k < 4; k++) src[f*4 + k] = data[(f*nb + b)*4 + k];
+  for(let f = 0; f < n; f++){
+    const w = Math.min(m, f, n - 1 - f); if(w < 1) continue;
+    const den = (4*w*w - 1) * (2*w + 3), a = 3 * (3*w*w + 3*w - 1);
+    let x = 0, y = 0, z = 0, q = 0;
+    for(let j = -w; j <= w; j++){ const c = (a - 15*j*j) / den, o = (f + j) * 4; x += c*src[o]; y += c*src[o+1]; z += c*src[o+2]; q += c*src[o+3]; }
+    const l = Math.hypot(x, y, z, q) || 1, o = (f*nb + b) * 4;
+    data[o] = x/l; data[o+1] = y/l; data[o+2] = z/l; data[o+3] = q/l;
+  }
+}
+function medoid(data, n, nb, b, r){   // removes flicks up to r frames long: each frame takes the medoid of its 2r+1
+  if(n < 2*r + 1) return;              // neighbourhood (the frame closest to the others, so it stays a recorded pose);
+  const src = new Float32Array(n * 4); // on a steady change the medoid is the middle frame, so real motion is kept
+  for(let f = 0; f < n; f++) for(let k = 0; k < 4; k++) src[f*4 + k] = data[(f*nb + b)*4 + k];
+  const dist = (i, j) => { const p = i*4, q = j*4; return 1 - Math.abs(src[p]*src[q] + src[p+1]*src[q+1] + src[p+2]*src[q+2] + src[p+3]*src[q+3]); };
+  for(let f = r; f < n - r; f++){
+    let best = 0, bd = Infinity;
+    for(let c = -r; c <= r; c++){ let d = 0; for(let o = -r; o <= r; o++) if(o !== c) d += dist(f + c, f + o); if(d < bd - 1e-12){ bd = d; best = c; } }
+    for(let k = 0; k < 4; k++) data[(f*nb + b)*4 + k] = src[(f + best)*4 + k];
+  }
+}
+// Video glitches longer than a flick: when the hand blurs, the video reader can throw the fingers far off for a few
+// frames and back (YEAR: the little finger jumps about 90 degrees and back within 5 frames). A frame is a glitch
+// when it lies more than DESPIKE_DEV away from the midway pose of the frames DESPIKE_K before and after it, and
+// some joint of that hand turned faster than DESPIKE_STEP per frame around it; both together are not a real
+// handshape change. Glitch frames, marked for the whole hand, are replaced by a blend of the good frames around them.
+const DESPIKE_K = 4, DESPIKE_DEV = 35, DESPIKE_STEP = 45;
+const _qa = new THREE.Quaternion(), _qb = new THREE.Quaternion(), _qc = new THREE.Quaternion();
+function despikeHand(data, n, nb, list){
+  if(n < 2*DESPIKE_K + 1 || !list.length) return 0;
+  const get = (f, b, q) => { const o = (f*nb + b)*4; return q.set(data[o], data[o+1], data[o+2], data[o+3]); };
+  const bad = new Uint8Array(n), fast = new Float32Array(n);
+  for(const b of list) for(let f = 1; f < n; f++) fast[f] = Math.max(fast[f], qang(get(f - 1, b, _qa), get(f, b, _qb)));
+  for(let f = DESPIKE_K; f < n - DESPIKE_K; f++){
+    let quick = 0; for(let g = f - DESPIKE_K + 1; g <= f + DESPIKE_K; g++) quick = Math.max(quick, fast[g]);
+    if(quick < DESPIKE_STEP) continue;
+    for(const b of list){
+      _qc.slerpQuaternions(get(f - DESPIKE_K, b, _qa), get(f + DESPIKE_K, b, _qb), 0.5);
+      if(qang(get(f, b, _qa), _qc) > DESPIKE_DEV){ bad[f] = 1; break; }
+    }
+  }
+  let fixed = 0;
+  for(let f = 0; f < n; f++){
+    if(!bad[f]) continue;
+    let e = f; while(e + 1 < n && bad[e + 1]) e++;
+    const a = f - 1, z = e + 1;   // good frames on each side (a run never touches the clip's ends, see the loop above)
+    for(let g = f; g <= e; g++){ const w = (g - a) / (z - a);
+      for(const b of list){ _qc.slerpQuaternions(get(a, b, _qa), get(z, b, _qb), w); const o = (g*nb + b)*4; data[o] = _qc.x; data[o+1] = _qc.y; data[o+2] = _qc.z; data[o+3] = _qc.w; } }
+    fixed += e - f + 1; f = e;
+  }
+  return fixed;
+}
+// Video finger joints can also come out bent or twisted further than a finger goes (SHE: the little finger turned
+// about 180 degrees from AND's, so the join between them spun it in one frame). Each video finger joint's turn from
+// Bruce's rest is split into a twist about the bone and a bend; the twist is kept within FINGER_TWIST_DEG and the
+// bend within FINGER_BEND_DEG. Mocap fingers are trusted as recorded.
+const FINGER_TWIST_DEG = 25, FINGER_BEND_DEG = 110;
+function limitFingers(clip, rig){
+  const nb = rig.names.length, d = new THREE.Quaternion(), L = new THREE.Quaternion(), tw = new THREE.Quaternion(), sw = new THREE.Quaternion();
+  const angOf = q => 2 * Math.acos(Math.min(1, Math.abs(q.w))) / DEG; let n = 0;
+  rig.names.forEach((nm, b) => {
+    const x = rig.list[b]; if(!x || !rig.finger[b]) return;
+    const kid = x.children.find(c => c.isBone), ax = (kid ? kid.position.clone() : x.position.clone()).normalize();
+    const rest = x.userData.rest, ri = rest.clone().invert();
+    for(let f = 0; f < clip.n; f++){ const o = (f*nb + b)*4;
+      L.set(clip.data[o], clip.data[o+1], clip.data[o+2], clip.data[o+3]); d.copy(ri).multiply(L);
+      const p = d.x*ax.x + d.y*ax.y + d.z*ax.z;
+      tw.set(ax.x*p, ax.y*p, ax.z*p, d.w); if(tw.lengthSq() < 1e-9) tw.identity(); else tw.normalize();
+      sw.copy(d).multiply(tw.clone().invert());
+      const ta = angOf(tw), sa = angOf(sw);
+      if(ta <= FINGER_TWIST_DEG && sa <= FINGER_BEND_DEG) continue;
+      if(ta > FINGER_TWIST_DEG) qpow(tw, FINGER_TWIST_DEG / ta, tw);
+      if(sa > FINGER_BEND_DEG) qpow(sw, FINGER_BEND_DEG / sa, sw);
+      L.copy(rest).multiply(sw.multiply(tw)); n++;
+      if(f){ const q = o - nb*4; if(clip.data[q]*L.x + clip.data[q+1]*L.y + clip.data[q+2]*L.z + clip.data[q+3]*L.w < 0) L.set(-L.x, -L.y, -L.z, -L.w); }
+      clip.data[o] = L.x; clip.data[o+1] = L.y; clip.data[o+2] = L.z; clip.data[o+3] = L.w; }
+  });
+  return n;
+}
+function cleanClip(clip, rig, kind){
+  if(!NATURAL) return clip;
+  const W = SG_WIN[kind === 'video' ? 'video' : 'mocap'], nb = rig.names.length;
+  if(kind === 'video') clip.limited = limitFingers(clip, rig);
+  if(kind === 'video') clip.despiked = ['l', 'r'].map(sd => despikeHand(clip.data, clip.n, nb,
+    rig.names.map((nm, b) => (rig.finger[b] || nm === 'hand_' + sd) && nm.endsWith('_' + sd) && rig.list[b] ? b : -1).filter(b => b >= 0)));
+  rig.names.forEach((nm, b) => {
+    if(!rig.list[b]) return;
+    const m = rig.finger[b] ? W.finger : /^hand_/.test(nm) ? W.hand : /^(lowerarm|upperarm|clavicle)_/.test(nm) ? W.arm : 0;
+    if(!m) return;
+    if(W.median && (rig.finger[b] || /^hand_/.test(nm))) medoid(clip.data, clip.n, nb, b, 2);
+    sgSmooth(clip.data, clip.n, nb, b, m);
+  });
+  clip.kind = kind; return clip;
+}
+// pose blend where the fingers run ahead: finger joints use eF, the rest e
+function blendPoseLead(out, A, B, e, eF, rig){
+  for(let b = 0; b < out.length; b++) out[b].slerpQuaternions(A[b], B[b], rig.finger[b] ? eF : e);
+  return out;
+}
+// fingers' blend weight at time t for the join after sign g (window starts before the arms leave, ends before they arrive)
+const fingerW = (g, t) => { const L = g.joinEnd - g.joinStart, a = g.joinStart - FINGER_EARLY * L, b = g.joinEnd - FINGER_LATE * L;
+  return smooth5(clamp01((t - a) / (b - a))); };
 function decodeClip(c, rig){
   const nb = rig.names.length, n = c.frames | 0, raw = atob(c.q16);
   if(!(n > 0) || c.bones !== nb || raw.length !== n * nb * 8) throw new Error('motion clip ' + c.key + ' does not match the bone list');
@@ -388,7 +521,7 @@ function decodeClip(c, rig){
       out[o] = L.x; out[o+1] = L.y; out[o+2] = L.z; out[o+3] = L.w;
     }
   }
-  return {key: c.key, n, data: out};
+  return cleanClip({key: c.key, n, data: out, handsUsed: c.handsUsed}, rig, c.sourceKind || 'mocap');
 }
 const newPose = nb => Array.from({length: nb}, () => new THREE.Quaternion());
 const copyPose = (out, A) => { for(let b = 0; b < out.length; b++) out[b].copy(A[b]); return out; };
@@ -427,13 +560,20 @@ function buildMotion(h){
     g.t1 = g.t0 + Math.max(0.05, (+s.durationMs || 0) / 1000); g.t2 = g.t1 + Math.max(0, (+s.holdMs || 0) / 1000);
     if(s.kind === 'clip' && clips[s.clip]){
       const c = clipOf(s.clip), mid = clipPose(c, 0.5, newPose(nb));
+      g.clip = c;
       g.sample = (u, out) => { clipPose(c, warp(u, g.tension), out); if(g.size !== 1) sizePose(out, mid, g.size, rig); return out; };
     } else if(s.kind === 'fingerspell' && Array.isArray(s.letters) && s.letters.length && s.letters.every(k => clips[k])){
-      const L = s.letters.map(clipOf), A = newPose(nb), B = newPose(nb);
-      g.sample = (u, out) => { const n = L.length, x = clamp01(u) * n, k = Math.min(n - 1, Math.floor(x)), v = x - k;
+      const L = s.letters.map(clipOf), A = newPose(nb), B = newPose(nb), n = L.length;
+      // letter k spans [edge[k], edge[k+1]) of the word; with NATURAL the last letter gets FS_LAST shares (held longer)
+      const share = L.map((_, k) => NATURAL && k === n - 1 && n > 1 ? FS_LAST : 1), tot = share.reduce((a, v) => a + v, 0);
+      const edge = [0]; share.forEach(v => edge.push(edge[edge.length - 1] + v / tot));
+      g.fs = true; g.letterClips = L;
+      g.sample = (u, out) => { u = clamp01(u); let k = 0; while(k < n - 1 && u >= edge[k + 1]) k++;
+        const v = (u - edge[k]) / (edge[k + 1] - edge[k]), lb = (NATURAL ? FS_BLEND : LETTER_BLEND) * (share[k] === 1 ? 1 : 1 / share[k]);
         if(k === 0) return clipPose(L[0], v, out);
-        if(v >= LETTER_BLEND) return clipPose(L[k], (v - LETTER_BLEND) / (1 - LETTER_BLEND), out);
-        clipPose(L[k-1], 1, A); clipPose(L[k], 0, B); return blendPose(out, A, B, smooth5(v / LETTER_BLEND), rig); };
+        if(v >= lb) return clipPose(L[k], (v - lb) / (1 - lb), out);
+        clipPose(L[k-1], 1, A); clipPose(L[k], 0, B); const x = v / lb;
+        return NATURAL ? blendPoseLead(out, A, B, smooth5(x), smooth5(clamp01(x / 0.85)), rig) : blendPose(out, A, B, smooth5(x), rig); };
     } else if(s.kind === 'procedural' && MOTION.proc[s.procedural]){
       const keys = MOTION.proc[s.procedural].map(m => poseFromMap(m, rig, newPose(nb)));
       g.sample = (u, out) => keys.length < 2 ? copyPose(out, keys[0]) : blendPose(out, keys[0], keys[1], smooth5(clamp01((u - 0.1) / 0.8)), rig);
@@ -442,6 +582,7 @@ function buildMotion(h){
     }
     g.first = g.sample(0, newPose(nb)); g.last = g.sample(1, newPose(nb)); prevEnd = g.last; segs.push(g);
   });
+  if(NATURAL){ steadyWeakHand(segs, rig); fingerspellAnchors(segs, rig); }
   // Joins: crossfade from one sign into the next over a window long enough for the arms to get there
   // (largest arm-joint turn at JOIN_DEG_S), taking time from both signs' ends when the planned gap is shorter.
   const ARM = rig.names.map(n => /^(clavicle|upperarm|lowerarm|hand)_(l|r)$/.test(n));
@@ -459,10 +600,89 @@ function buildMotion(h){
           S: {en: h.transcript && h.transcript.text || '', words: words.length ? words : ['…'], skip: new Set(segs.filter(g => g.kind === 'missing').map(g => g.i)), label: h.label},
           stats: {}, frames: 0, faceLog: [], lastLog: -1, word: -2};
 }
+// Weak hand (natural motion 3). A sign whose recorded weak arm barely moves is one-handed; consecutive one-handed
+// signs form a run, and the run's weak arm is replaced by: the two raised neighbours joined directly (short run
+// between two-handed signs), or a half-lowered pose eased into from the sign before and out to the sign after.
+function steadyWeakHand(segs, rig){
+  const nb = rig.names.length, W = rig.names.map((n, b) => rig.weak[b] && rig.list[b]);
+  const ua = rig.ix.upperarm_l, la = rig.ix.lowerarm_l, ha = rig.ix.hand_l; if(ua == null || la == null) return;
+  const tmp = newPose(nb);
+  // static weak arm: shoulder, elbow and wrist turn less than a few degrees over the sign (about WEAK_STATIC_M at the hand)
+  // one-handed: the clip says so (motion-capture sources record which hands sign; video sources claim both) and its
+  // weak arm indeed stays still; fingerspelled words always
+  const still = g => { if(g.fs) return true; const hu = g.clip && g.clip.handsUsed;
+    if(!Array.isArray(hu) || hu.includes('left') || !hu.includes('right')) return false;
+    const p0 = g.sample(0, newPose(nb)); let mx = 0;
+    for(let k = 1; k <= 8; k++){ g.sample(k / 8, tmp); mx = Math.max(mx, qang(p0[ua], tmp[ua]) * 0.30 + qang(p0[la], tmp[la]) * 0.27 + (ha != null ? qang(p0[ha], tmp[ha]) * 0.08 : 0)); }
+    return mx * DEG < WEAK_STATIC_M; };
+  const one = segs.map(still);
+  const weakOf = P => P.map(q => q.clone());
+  for(let i = 0; i < segs.length; i++){
+    if(!one[i]) continue;
+    let j = i; while(j + 1 < segs.length && one[j + 1]) j++;
+    const before = i > 0 && !one[i - 1] && segs[i - 1].kind !== 'missing' ? weakOf(segs[i - 1].last) : null;
+    const after = j + 1 < segs.length && !one[j + 1] && segs[j + 1].kind !== 'missing' ? weakOf(segs[j + 1].first) : null;
+    const T0 = segs[i].t0, T1 = segs[j].t1;
+    if(before || after){
+      const hang = segs[i].sample(0.5, newPose(nb));
+      // half way down for the arm; the hand and fingers mostly relax (a resting hand does not keep the last handshape)
+      const armB = rig.names.map(nm => /^(clavicle|upperarm|lowerarm)_l$/.test(nm));
+      const low = A => A && hang.map((q, b) => q.clone().slerp(A[b], armB[b] ? WEAK_LOWER : WEAK_LOWER * 0.4));
+      const lowB = low(before), lowA = low(after);
+      const carry = before && after && T1 - T0 <= WEAK_CARRY_S, E = Math.min(WEAK_EASE_S, (T1 - T0) / 2);
+      const q = new THREE.Quaternion();
+      const weakAt = (t, b, out) => {
+        if(carry) return out.slerpQuaternions(before[b], after[b], smooth5(clamp01((t - T0) / Math.max(1e-3, T1 - T0))));
+        const mid = lowB && lowA ? q.slerpQuaternions(lowB[b], lowA[b], smooth5(clamp01((t - T0 - E) / Math.max(1e-3, T1 - T0 - 2*E)))) : (lowB || lowA)[b];
+        if(before && t < T0 + E) return out.slerpQuaternions(before[b], mid, smooth5(clamp01((t - T0) / E)));
+        if(after && t > T1 - E) return out.slerpQuaternions(mid, after[b], smooth5(clamp01((t - T1 + E) / E)));
+        return out.copy(mid);
+      };
+      for(let k = i; k <= j; k++){
+        const g = segs[k], base = g.sample;
+        g.sample = (u, out) => { base(u, out); const t = g.t0 + clamp01(u) * (g.t1 - g.t0); for(let b = 0; b < nb; b++) if(W[b]) weakAt(t, b, out[b]); return out; };
+        g.weakRun = carry ? 'carried' : 'lowered';
+        g.first = g.sample(0, newPose(nb)); g.last = g.sample(1, newPose(nb));
+      }
+    }
+    i = j;
+  }
+}
+// pose the skeleton (no voice or aim offsets), read the dominant wrist relative to the chest, and put everything back
+function handInChest(pose, rig){
+  const saved = rig.list.map(x => x && x.quaternion.clone()), savedI = rig.inter.map(x => x.quaternion.clone());
+  for(const x of rig.inter) x.quaternion.copy(x.userData.rest);
+  rig.list.forEach((x, b) => { if(x) x.quaternion.copy(pose[b]); });
+  syncRoot.updateMatrixWorld(true);
+  const chest = bones.spine_05, cq = chest.getWorldQuaternion(new THREE.Quaternion()).invert();
+  const p = wp(bones.hand_r).sub(wp(chest)).applyQuaternion(cq), side = R.clone().applyQuaternion(cq);
+  rig.list.forEach((x, b) => { if(x) x.quaternion.copy(saved[b]); }); rig.inter.forEach((x, k) => x.quaternion.copy(savedI[k]));
+  syncRoot.updateMatrixWorld(true);
+  return {p, side};
+}
+// Fingerspelling (natural motion 4): the wrist's spot for the word, in the chest's frame
+function fingerspellAnchors(segs, rig){
+  if(!bones.hand_r || !bones.spine_05 || !bones.upperarm_r) return;
+  const tmp = newPose(rig.names.length);
+  for(const g of segs){ if(!g.fs) continue;
+    const pts = g.letterClips.map(c => handInChest(clipPose(c, 0.5, tmp), rig));
+    const p = new THREE.Vector3(); pts.forEach(x => p.add(x.p)); p.multiplyScalar(1 / pts.length);
+    g.anchor = {p, side: pts[0].side.normalize(), spread: +Math.max(...pts.map(x => x.p.distanceTo(p))).toFixed(3)};
+  }
+}
 const Z3 = [0, 0, 0];
 function mixMods(a, b, e, phase, i){
   const A = a || {aim: 0, space: Z3}, B = b || {aim: 0, space: Z3};
-  return {aim: A.aim + (B.aim - A.aim) * e, space: A.space.map((v, k) => v + (B.space[k] - v) * e), phase, i};
+  const fsW = (A.anchor ? 1 - e : 0) + (B.anchor ? e : 0), fs = A.anchor && (!B.anchor || e < 0.5) ? A : B.anchor ? B : null;
+  return {aim: A.aim + (B.aim - A.aim) * e, space: A.space.map((v, k) => v + (B.space[k] - v) * e), phase, i, fsW, fs};
+}
+const _fs = new THREE.Vector3(), _fq = new THREE.Quaternion();
+function holdFingerspellSpot(m, mods){
+  const g = mods.fs, w = mods.fsW; if(!g || !(w > 1e-3)) return;
+  const chest = bones.spine_05, cq = chest.getWorldQuaternion(_fq), u = clamp01((m.t - g.t0) / (g.t1 - g.t0));
+  const target = _fs.copy(g.anchor.p).addScaledVector(g.anchor.side, FS_DRIFT_M * (u - 0.5)).applyQuaternion(cq).add(wp(chest));
+  const cur = wp(bones.hand_r);
+  solveArm(bones.upperarm_r, bones.lowerarm_r, bones.hand_r, cur.lerp(target, w));
 }
 // pose (local rotations of the handoff's bones) and modifiers at timeline time t (seconds)
 function motionPose(m, t, out){
@@ -472,10 +692,15 @@ function motionPose(m, t, out){
   const u = (g, t) => clamp01((t - g.t0) / (g.t1 - g.t0));
   for(let i = 0; i < S.length; i++){
     const g = S[i], n = S[i+1];
-    if(t <= (n ? g.joinStart : g.t2)){ g.sample(u(g, t), out); return mixMods(g, g, 0, 'sign', i); }
+    if(t <= (n ? g.joinStart : g.t2)){
+      g.sample(u(g, t), out);
+      if(NATURAL && n && t > g.joinStart - FINGER_EARLY * (g.joinEnd - g.joinStart)){   // next handshape starts forming
+        n.sample(u(n, t), m.tmpB); const eF = fingerW(g, t); for(let b = 0; b < out.length; b++) if(rig.finger[b]) out[b].slerp(m.tmpB[b], eF); }
+      return mixMods(g, g, 0, 'sign', i); }
     if(n && t < g.joinEnd){   // crossfade between the two signs, both still moving
-      const e = smooth5((t - g.joinStart) / (g.joinEnd - g.joinStart));
-      g.sample(u(g, t), m.tmpA); n.sample(u(n, t), m.tmpB); blendPose(out, m.tmpA, m.tmpB, e, rig);
+      const x = (t - g.joinStart) / (g.joinEnd - g.joinStart), e = smooth5(x);
+      g.sample(u(g, t), m.tmpA); n.sample(u(n, t), m.tmpB);
+      if(NATURAL) blendPoseLead(out, m.tmpA, m.tmpB, e, fingerW(g, t), rig); else blendPose(out, m.tmpA, m.tmpB, e, rig);
       return mixMods(g, n, e, 'join', i);
     }
   }
@@ -568,6 +793,7 @@ function applyMotion(m, pose, mods, fr){
   worldTurn(bones.spine_05, _mq[0].setFromAxisAngle(U, 0.35 * yaw));
   for(const s of ['l', 'r']) worldTurn(bones['clavicle_' + s], _mq[0].setFromAxisAngle(U, 0.65 * yaw));
   hunchShoulders(hunch);
+  if(NATURAL) holdFingerspellSpot(m, mods);
   reachArms(mods.space, body + yaw);
   const hy = (fr.headYawDeg || 0) * DEG, hp = (fr.headPitchDeg || 0) * DEG;   // pitch + = chin down
   if(hy || hp) worldTurn(bones.head, _mq[0].setFromAxisAngle(U, hy).multiply(new THREE.Quaternion().setFromAxisAngle(_mv.copy(R).applyAxisAngle(U, body + 0.35 * yaw), hp)));
@@ -654,6 +880,16 @@ signAvatar.playMotion = h => {
   return new Promise(res => { m.done = res; mseq = m; showGloss(m.S, -1); });
 };
 signAvatar.checkMotion = (h, fps) => checkMotion(h, fps);
+// development: the largest single-frame joint turns of a handoff (where a pose snaps), with the sign and phase
+signAvatar._snaps = (h, fps = 30, top = 8) => {
+  const m = buildMotion(h), nb = m.rig.names.length, out = newPose(nb), prev = newPose(nb), all = [];
+  for(let t = 0, f = 0; t <= m.total + 1e-9; t += 1 / fps, f++){
+    const mods = motionPose(m, t, out);
+    if(f) m.rig.list.forEach((x, b) => { if(x) all.push({deg: +qang(prev[b], out[b]).toFixed(1), bone: m.rig.names[b], ms: Math.round(t * 1000), phase: mods.phase, sign: m.segs[mods.i] ? m.segs[mods.i].gloss : null}); });
+    copyPose(prev, out);
+  }
+  return all.sort((a, b) => b.deg - a.deg).slice(0, top);
+};
 // development: jump the playing handoff to timeline time t (seconds, including the lead-in) and hold it there
 signAvatar._reach = () => ({gapL: +bodyGap('l').toFixed(3), gapR: +bodyGap('r').toFixed(3), wL: +reachWeight('l').toFixed(3), wR: +reachWeight('r').toFixed(3)});
 signAvatar._seek = t => { if(mseq){ mseq.t = t; window._hold = true; return true; } return false; };

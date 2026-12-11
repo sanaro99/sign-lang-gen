@@ -185,3 +185,11 @@ def test_marked_third_person_points_aim_to_the_side_not_at_the_viewer(tmp_path):
     m = handoff(lib, Discourse(), "They like it there.", "IX-3p-PL LIKE IX-loc-a", "s0", "u1")
     aims = {s["raw"]: s["aimYawDeg"] for s in m["signs"]}
     assert aims["IX-3p-PL"] != 0 and aims["IX-loc-a"] != 0
+
+
+def test_clips_say_whether_they_come_from_motion_capture_or_video(tmp_path):
+    # the avatar cleans video-derived joints (estimated fingers) more strongly, so each clip names its kind
+    lib = make_library(tmp_path)
+    assert lib.clip("c0000")["sourceKind"] == "mocap"          # older libraries (Studio Galt) carry no kind
+    lib.index["clips"]["c0001"]["sourceKind"] = "video"
+    assert lib.clip("c0001")["sourceKind"] == "video"
