@@ -121,12 +121,28 @@ Notes for the extension:
 - If the avatar falls behind (long captions, slow computer), send the next item without `queue` so it jumps
   ahead and stays in step with the video.
 
+## Recorded motion: `slg-motion/1`
+
+The pipeline service in this repository (`pipeline/service/voice/motion.py`, see `pipeline/README.md`) sends one self-contained
+handoff per sentence with recorded motion (Studio Galt mocap, CC0) embedded. Play it with:
+
+- same page: `await signAvatar.playMotion(handoff)` (set `handoff.rest = false` to hold the last pose);
+- iframe: `{type: 'gensl.motion', id, handoff, rest}`; the reply is `gensl.done` with a report.
+
+The handoff carries, per sign, `startMs`, `durationMs`, `holdMs`, `size`, `tension`, `space` (metres:
+forward, down, side), `aimYawDeg` (+ = signer's left) and the motion source: `clip` (a key into `clips`),
+`fingerspell` (`letters`, clip keys), `procedural` (one of the 8 hand-made signs) or `missing` (the previous
+pose is held and the gloss is reported in `skipped`). `face` is a 50 ms track of ARKit weights plus
+`headYawDeg`, `headPitchDeg` and `bodyYawDeg`, played as given. `gensl.ready` lists `motion: ['slg-motion/1']`.
+
+The report has each sign's planned and actual start time (`signs`), sampled face weights (`face`), and the
+largest joint step per 60 fps frame by phase (`continuity`: lead, sign, join, rest). `signAvatar.checkMotion(h)`
+samples a handoff offline at 60 fps without playing it. `avatar.html?motion=file.json` plays saved handoffs.
+
 ## What it can't do yet
 
-- **Only 8 signs are known**: HELLO, ME, YOU, DEAF, NOT, UNDERSTAND, THANK-YOU, I-LOVE-YOU. Other words are
-  skipped and reported in `skipped` (shown crossed out in the caption). The next big piece is a sign library,
-  ideally motion captured from Deaf signers. For names and missing words, we need fingerspelling.
-- The signs are rough, hand-made approximations, not recorded from a signer.
-- Only the right hand signs. Two-handed signs need the left arm added to the sign format.
-- The face uses one marker set per caption. Markers that start partway through a sentence (e.g. only over the
-  question part) need word-level timing from the translator.
+- **Hand-made items know only 8 signs**: HELLO, ME, YOU, DEAF, NOT, UNDERSTAND, THANK-YOU, I-LOVE-YOU. Recorded
+  motion (above) covers about 1,900 glosses, mostly A–D, from one hearing signer, not yet reviewed by Deaf signers.
+- The hand-made signs are rough approximations, right hand only.
+- Recorded clips have no face data; the face comes from the planner's tracks. Contact with the body is not
+  checked for recorded clips.
