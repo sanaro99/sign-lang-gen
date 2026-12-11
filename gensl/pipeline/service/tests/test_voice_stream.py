@@ -38,7 +38,7 @@ class FakeTranslator:
     def info(self):
         return {"promptAddition": "test"}
 
-    async def translate(self, doc_id, d):
+    async def translate(self, doc_id, d, note=""):
         self.seen.append(d.text)
         gloss = " ".join(w.text.upper().strip(".,?!") for w in d.words if not w.filler)
         return Translation(d.text, gloss, "ok", {"latencyS": 0})
@@ -49,6 +49,9 @@ class FakeSignIR:
 
     def facts(self, english):
         return {"status": "ok", "graph": {"mentions": [], "events": []}}
+
+    def check(self, english, gloss, nmm=None):
+        return {"status": "ok", "checks": {"action": {"status": "UNKNOWN", "confidence": None, "reason": "test"}}}
 
 
 class Generator:

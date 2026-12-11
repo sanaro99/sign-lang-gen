@@ -26,6 +26,8 @@ from .delivery import analyze
 from .features import HOP, IncrementalFrames
 from .plan import PlanParameters, build_plan
 from .discourse import Discourse
+from .gloss_check import review
+from .translate import Translation
 from .segment import Span, speech_activity, utterances
 from .speakers import SpeakerTracker
 
@@ -53,6 +55,7 @@ class Dependencies:
     embedder: Any = None                              # voice.speakers.Embedder, optional
     motion: Any = None                                # voice.motion.MotionLibrary, optional
     signir: Any = None                                # voice.signir_client.SignIRClient, optional
+    check_retry: bool = True                          # let the gloss check ask the translator once more
 
     async def heavy(self, fn, *args):
         if self.compute_lock is None:
@@ -278,6 +281,20 @@ class AudioStream:
             self.counters["failed"] += 1
             self._emit(job, {"outcome": tr.outcome, "english": tr.english, "delivery": _summary(d)})
             return
+        # Check the gloss before the avatar signs it: sanity, SignIR, at most one retry (voice/gloss_check.py).
+        t = time.perf_counter()
+
+        async def retranslate(note: str):
+            again = await self.deps.heavy(self.deps.translator.translate, f"live:{self.id}", d, note)
+            return again.gloss, again.outcome
+
+        checked = await review(tr.english, tr.gloss, tr.outcome, self.deps.signir,
+                               retranslate if self.deps.check_retry else None)
+        timings["checkMs"] = (time.perf_counter() - t) * 1000
+        if job["epoch"] != self.epoch or self.closed:
+            return
+        if checked.gloss != tr.gloss:
+            tr = Translation(tr.english, checked.gloss, "ok", tr.usage)
         t = time.perf_counter()
         duration = self.deps.duration
         if self.deps.motion is not None and self.deps.motion.available:
@@ -308,6 +325,7 @@ class AudioStream:
                          "videoStartMs": round(v0, 1), "videoEndMs": round(v1, 1),
                          "timeScale": round((v1 - v0) / audio_len, 4),
                          "plan": plan.to_dict(), "delivery": _summary(d), "missingSigns": missing,
+                         "check": checked.to_dict(),
                          **({"motion": motion} if motion else {}),
                          "timings": {k: round(v, 1) for k, v in timings.items()}})
 

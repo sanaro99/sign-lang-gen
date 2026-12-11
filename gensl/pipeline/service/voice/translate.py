@@ -47,7 +47,7 @@ class Translation:
 
 
 class Translator:
-    """Wraps the existing LocalGenerator (Gemma through Ollama)."""
+    """Wraps LocalGenerator (any OpenAI-style model server, Ollama by default)."""
 
     def __init__(self, generator) -> None:
         self.generator = generator
@@ -57,11 +57,13 @@ class Translator:
     def info(self) -> dict:
         return {"promptAddition": EMPHASIS_NOTE_VERSION, "promptAdditionSha256": EMPHASIS_NOTE_SHA256}
 
-    async def translate(self, doc_id: str, d: Delivery) -> Translation:
+    async def translate(self, doc_id: str, d: Delivery, note: str = "") -> Translation:
+        """`note`: extra instructions for this one request (the gloss check's retry)."""
         english = marked_text(d)
         if not english.strip():
             return Translation(english, "", "empty_gloss", {})
-        record = await self.generator.generate(doc_id, [{"index": 0, "text": english}], 0)
+        sentence = {"index": 0, "text": english, **({"note": note} if note else {})}
+        record = await self.generator.generate(doc_id, [sentence], 0)
         gloss = clean_gloss(record["gloss"])
         outcome = "empty_gloss" if not gloss else "truncated" if record["rawLineCount"] > 1 else "ok"
         return Translation(english, gloss, outcome, record["usage"])

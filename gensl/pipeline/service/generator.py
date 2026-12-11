@@ -120,7 +120,8 @@ class LocalGenerator:
                 self.raw = result.text
                 return result
 
-        addition = self.system_addition
+        # A per-request note (the gloss check's one retry, voice/gloss_check.py) goes after the standing addition.
+        addition = "\n\n".join(x for x in (self.system_addition, sentences[index].get("note", "")) if x)
         if addition:
             inner = complete
             complete = lambda system, user: inner(system + "\n\n" + addition, user)
