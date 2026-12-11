@@ -34,6 +34,7 @@ because its terms can change: https://www.metahuman.com/license
 | `avatar.html` | The full signing avatar (signs, face markers, mouth shapes) with a control interface for other programs |
 | `DRIVING.md` | **How a program (e.g. the YouTube extension) drives the avatar**, with a content-script sketch |
 | `driver-example.html`, `sample-captions.json` | Working example: a caption timeline in the translator's output format driving the avatar |
+| `pipeline/` | **The whole speech-to-sign pipeline**: local service (speech to text, gloss, SignIR check, signing plan, recorded motion) and the YouTube extension that shows Bruce. See `pipeline/README.md` |
 | `tools/smooth.mjs`, `tools/trim.mjs` | The scripts that made this file from the converter's output (see "Rebuilding") |
 
 ## Quick start

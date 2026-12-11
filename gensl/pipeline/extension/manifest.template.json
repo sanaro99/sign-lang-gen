@@ -1,0 +1,41 @@
+{
+  "manifest_version": 3,
+  "name": "Sign Lang Gen avatar ({{FLAVOR}})",
+  "version": "{{VERSION}}",
+  "description": "Experimental ASL signing avatar for YouTube videos, driven by each video's audio and processed on this computer.",
+  "permissions": [
+    "storage"
+  ],
+  "host_permissions": [
+    "{{SERVICE_ORIGIN}}/*"
+  ],
+  "content_scripts": [
+    {
+      "matches": [
+        "https://www.youtube.com/*"
+      ],
+      "js": [
+        "content.js"
+      ],
+      "run_at": "document_idle"
+    }
+  ],
+  "background": {
+    "service_worker": "sw.js",
+    "type": "module"
+  },
+  "web_accessible_resources": [
+    {
+      "resources": [
+        "avatar/*"
+      ],
+      "matches": [
+        "https://www.youtube.com/*"
+      ]
+    }
+  ],
+  "content_security_policy": {
+    "extension_pages": "script-src 'self' 'wasm-unsafe-eval'; object-src 'self'"
+  },
+  "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAwl+4/dTZ2SnecV1Q4MOW6YonWaldatdIA6a9yTgDyDXsbL3igq8eZReFbpj5TmBaIta+2X/PZwA0P0yPXxSH1VMpeKBeGWLwW+GaZ7E+ceish4ohnlc55uYelSX6kAHksmsTm16ujhLBCv9+TmiXggvRFrKTiyyklKuRzM+KSScyEuCpwSDlAFlfUGV3rVjD/OPHYEWXo9ASaVub59HBaq7eqCpZN7Lj1YxWmYavGg8/zXYx5l0hxJIXfGDs7d1RDDxDsz+hGoDeNcZxr0QY+g0HkPUpQadyAlN8OSAzR/C+eKTVGtw+mHykvmNcpM7Khedkkw8XlS1j3WGN87m4BwIDAQAB"
+}
