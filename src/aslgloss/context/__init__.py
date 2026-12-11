@@ -1,2 +1,3 @@
 from .buffer import ParagraphContextBuffer
-__all__ = ["ParagraphContextBuffer"]
+from .memory import DiscourseMemory
+__all__ = ["ParagraphContextBuffer", "DiscourseMemory"]

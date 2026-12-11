@@ -14,12 +14,13 @@ from __future__ import annotations
 
 import logging
 import re
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 from ..config import PROMPTS, ROOT
 from ..data.loaders import Example
 from ..llm import LLMClient
 from .citation_form import snap_hypothesis
+from .sign_library import HINT_HEADING, SignLibrary, is_notation
 from .vocab import oov_tokens
 
 _WORD = re.compile(r"[A-Za-z]+")
@@ -56,6 +57,8 @@ class GlossResult:
     oov: list[str]
     context_used: str | None = None
     snapped_tokens: int = 0
+    library_swaps: list = field(default_factory=list)      # [{"from", "to", "how"}] (sign_library)
+    library_unplayable: list = field(default_factory=list)  # tokens the avatar still cannot play
 
 
 def format_shots(examples: list[Example]) -> str:
@@ -69,7 +72,9 @@ class GlossGenerator:
                  glossary: dict[str, list[str]] | None = None,
                  citation_index: dict[str, str] | None = None,
                  prompt_file: str = "baseline_gloss.md",
-                 shots_as_messages: bool = False, shot_batch_size: int = 200):
+                 shots_as_messages: bool = False, shot_batch_size: int = 200,
+                 sign_library: SignLibrary | None = None, snap_to_library: bool = True,
+                 snap_synonyms: bool = False):
         """Assemble the generator. `retriever` and `context_builder` are the pluggable
         extension points: both None reproduces the paper-faithful, sentence-isolated baseline;
         supplying a retriever enables Contribution 1 (RAG) and a context_builder enables
@@ -84,6 +89,10 @@ class GlossGenerator:
         (gap G4): examples are injected as repeated ASSISTANT messages, `shot_batch_size` pairs
         per message, instead of inlined into the user prompt. This is what makes a faithful
         ~1,474-static-shot baseline runnable. See docs/primary_source_findings.md §2.
+
+        `sign_library` (GenSL): the glosses the avatar can play. Adds per-sentence hints of
+        playable signs to the prompt and, with `snap_to_library`, swaps unplayable output words
+        for an unambiguous playable one after generation. See sign_library.py.
         """
         self.llm = llm
         self.static_shots = static_shots or []
@@ -92,6 +101,9 @@ class GlossGenerator:
         self.vocab = vocab
         self.glossary = glossary
         self.citation_index = citation_index
+        self.sign_library = sign_library
+        self.snap_to_library = snap_to_library
+        self.snap_synonyms = snap_synonyms
         self.shots_as_messages = shots_as_messages
         self.shot_batch_size = max(1, shot_batch_size)
         self.system = resolve_prompt(prompt_file).read_text(encoding="utf-8")
@@ -133,6 +145,10 @@ class GlossGenerator:
             target_parts.append(
                 "### Dictionary (known signs for words in this sentence — prefer these "
                 f"tokens; fingerspell fs-WORD if no sign exists)\n{glossary_block}")
+        if self.sign_library is not None:
+            hints = self.sign_library.hint_block(example.text)
+            if hints:
+                target_parts.append(f"{HINT_HEADING}\n{hints}")
         if context_block:
             target_parts.append(
                 f"### Surrounding discourse (for disambiguation only — do NOT gloss this)\n{context_block}")
@@ -163,6 +179,15 @@ class GlossGenerator:
         if gloss and self.citation_index:
             gloss, snapped_tokens = snap_hypothesis(gloss, self.citation_index)
 
+        swaps, unplayable = [], []
+        if gloss and self.sign_library is not None:
+            if self.snap_to_library:
+                gloss, made, unplayable = self.sign_library.snap(gloss, synonyms=self.snap_synonyms)
+                swaps = [m.to_dict() for m in made]
+            else:
+                unplayable = [t for t in gloss.split()
+                              if not self.sign_library.playable(t) and not is_notation(t)]
+
         return GlossResult(
             text=example.text,
             gloss=gloss,
@@ -174,4 +199,6 @@ class GlossGenerator:
             oov=oov_tokens(gloss, self.vocab) if self.vocab else [],
             context_used=context_block,
             snapped_tokens=snapped_tokens,
+            library_swaps=swaps,
+            library_unplayable=unplayable,
         )

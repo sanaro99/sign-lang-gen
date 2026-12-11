@@ -41,6 +41,10 @@ class ContextConfig:
     window_before: int = 2
     window_after: int = 1
     include_prior_glosses: bool = True  # feed back our own confident prior outputs (cf. Sincan 2023)
+    # "buffer" = the summer neighbouring-sentence window (buffer.py). "memory" = only what the
+    # passage has set up so far: introduced names with their loci, and the ongoing topic
+    # (memory.py). Memory never looks ahead, so window_after/window_before are unused there.
+    mode: str = "buffer"
 
 
 @dataclass
@@ -87,6 +91,13 @@ class ExperimentConfig:
     # the snap preserves by construction (measured 2026-08-09: it changes 12–14% of tokens but
     # only 1.2–3.9% of their cores). See src/aslgloss/baseline/citation_form.py.
     snap_citation_form: bool = False
+    # GenSL: the avatar's motion library index.json. Adds per-sentence hints of signs the avatar
+    # can play and (snap_to_library) swaps unplayable output words for an unambiguous playable
+    # one. sign_synonyms: optional JSON from scripts/build_sign_synonyms.py. See sign_library.py.
+    sign_library: str | None = None
+    sign_synonyms: str | None = None
+    snap_to_library: bool = True
+    snap_synonyms: bool = False        # also swap in synonym-file entries (risky; see sign_library.snap)
     gloss_prompt: str = "baseline_gloss.md"
     nmm_prompt: str = "baseline_nmm.md"
     llm: LLMConfig = field(default_factory=LLMConfig)
