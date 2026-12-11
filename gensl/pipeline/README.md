@@ -39,6 +39,10 @@ Most of this code comes from the kirosign project (MIT-0). See "Where it came fr
    `npm install` in `extension/`), then build with `--extra ../motion-assets/studio-galt/extra`. The converter
    matches the pack's own version of a sign to within 0.1 degrees. Their Manny/UE mannequin files are a
    different retarget and do not match, so they are not used.
+   To add the 3D-LEX signs (about 700 everyday ASL signs, CC BY 4.0, see below), download `ASL_ANIM_GLB.zip`
+   from its OSF page (https://doi.org/10.17605/OSF.IO/G7U9C: 3D-LEX v1.0 data, ASL, Animation Data) into
+   `motion-assets/3d-lex/`, then run `python tools/import_3dlex.py`. It adds the clips to the built library
+   and keeps the Studio Galt ones. Run it again after every `build_motion_library.py`, which rewrites the index.
 4. **Model.** Start Ollama with your model, for example `ollama pull gemma4:e4b`. A vLLM or llama.cpp server
    works too: set `llm.baseUrl`.
 5. **Extension.** In `extension/`, run `npm ci`, then `npm run build`. Load `extension/dist/demo` in Chrome
@@ -78,10 +82,16 @@ file through the whole pipeline and prints timings.
 
 ## Known limits
 
-- **The motion library covers mostly words starting A to D,** because Studio Galt records alphabetically and
-  is still uploading. It has 2,137 of their 2,175 distinct signs (as of 2026-12-10); the other 38 exist only
-  as Manny/Rigify files or broken Mixamo exports. On real speech, about 60% of signs are fingerspelled. More
-  recorded signs is the biggest single improvement left.
+- **About 2,700 signs, still with gaps.** Studio Galt records alphabetically and is still uploading, so it covers
+  mostly words starting A to D: 2,137 of their 2,175 distinct signs (as of 2026-12-10); the other 38 exist only
+  as Manny/Rigify files or broken Mixamo exports. 3D-LEX adds about 570 everyday signs across the alphabet
+  (for example GO, KNOW, SCHOOL, WANT, WATER, WORK). Of the 500 most common English words, 159 now have a
+  recorded sign, up from 58. Many very common signs are still missing, including NAME, LIKE, ME, ONE, YEAR and
+  FIND: their 3D-LEX files have no motion in them.
+- **3D-LEX hands are rougher than Studio Galt's.** The fingers are sometimes more spread than they should be,
+  and a few takes put the hand in an odd place (YES is held far to the side). Studio Galt plays when both
+  have a sign. 3D-LEX mixes left- and right-handed takes, so the left-handed ones are mirrored to the right
+  hand.
 - **Fast letter changes.** When Bruce fingerspells, the wrist can turn up to about 55 degrees in a single
   frame between letters. The fix belongs in `avatar.html`, in the joins between letters.
 - **Finger flicker in some recordings.** About 190 clips have finger joints that flick back and forth from
@@ -97,3 +107,12 @@ file through the whole pipeline and prints timings.
 kirosign (`kiro-express`, MIT No Attribution, Copyright 2025 Amazon.com, Inc. or its affiliates). The files
 were copied from its `generation-service/` and `extension/` and adapted as described above.
 `service/tools/signir_worker.py` imports SignIR and is therefore GPL-3.0-only. It runs as a separate process.
+
+## Motion data credits
+
+- Studio Galt Sign Language Mocap Archive, CC0 1.0. https://github.com/StudioGalt/Sign-Language-Mocap-Archive
+- 3D-LEX v1.0 (ASL), CC BY 4.0. O. Ranum, G. Otterspeer, J. I. Andersen, R. G. Belleman, F. Roelofsen,
+  "3D-LEX v1.0: 3D Lexicons for American Sign Language and Sign Language of the Netherlands", LREC-COLING 2024
+  Sign Language Workshop. https://doi.org/10.17605/OSF.IO/G7U9C. Changes made here: converted to this
+  library's format, left-handed takes mirrored, end-of-take snaps trimmed, short finger glitches smoothed,
+  takes with remaining finger glitches left out. Anyone showing these signs must keep this credit.
