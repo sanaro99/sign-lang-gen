@@ -73,7 +73,9 @@ From `service/`, run `python app.py`. Open a YouTube video, choose **Enable sign
 Bruce signs each sentence about 2 seconds after the speaker finishes.
 
 To test without a browser, run `python tools/live_replay.py --wav some-video.mp4 --seconds 90`. It replays a
-file through the whole pipeline and prints timings.
+file through the whole pipeline and prints timings. To watch the result, add `--save-plans`, copy `tools/replay_demo.html` to
+`motion-assets/demo/index.html` with the plans as `plans.json` and the audio as `clip.wav`, serve the repository root
+(`python -m http.server 8000`) and open http://127.0.0.1:8000/pipeline/motion-assets/demo/.
 
 ## Checks
 
