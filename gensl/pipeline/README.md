@@ -30,19 +30,35 @@ Most of this code comes from the kirosign project (MIT-0). See "Where it came fr
    server has. Each setting can also be an environment variable; `service/config.py` lists them.
 2. **Python.** In `service/`, create a virtual environment and run `pip install -r requirements.txt`. Then run
    `python tools/fetch_models.py` once to download the speech and speaker models.
-3. **Motion library.** Download the Studio Galt Sign Language Mocap Archive JSON pack (CC0) into
-   `motion-assets/studio-galt/`. Then run `python tools/build_motion_library.py`. Or point `motionLibrary` at
-   a library that is already built.
-   Signs uploaded after the pack (or missing from it) can be added from each sign's own
+3. **Motion library.** Bruce's signs come from several sources, each read by its own adapter in
+   `service/signsources/` and built into one library by `python tools/build_sign_library.py`. Every source
+   turns its signs into the same skeleton format; the shared steps after that (conversion, trimming, finger
+   repair, mirroring to the right hand, quality checks) are the same for all. When two sources have a sign, the
+   one listed first plays (default order: Studio Galt, 3D-LEX, WLASL; change it with `--order`).
+   `--list` shows which sources are on this machine, `--only <id>` rebuilds one source and keeps the rest.
+   Or point `motionLibrary` at a library that is already built. Source data goes in `motion-assets/`:
+
+   | Source | Kind | Put this in `motion-assets/` | Licence |
+   |---|---|---|---|
+   | `studio-galt` | motion capture | `studio-galt/SLMA-2026-12-01-json.zip` (the archive's JSON pack) | CC0 |
+   | `3d-lex` | motion capture | `3d-lex/ASL_ANIM_GLB.zip` (OSF, https://doi.org/10.17605/OSF.IO/G7U9C: ASL, Animation Data) | CC BY 4.0, credit required |
+   | `wlasl` | video | `wlasl/words/W001_ALMOST.mp4 ...` plus `word_manifest.json` (the asl-gen project's word videos) | research and non-commercial only |
+
+   Video sources need `pip install mediapipe opencv-python` and the MediaPipe Holistic model at
+   `motion-assets/models/holistic_landmarker.task` (from
+   https://storage.googleapis.com/mediapipe-models/holistic_landmarker/holistic_landmarker/float16/latest/holistic_landmarker.task).
+   Reading the videos takes about 3 seconds each per core; the results are cached in `wlasl/landmarks/`, so
+   later rebuilds take minutes. To add a new source, write one adapter (a `SignSource` subclass that yields
+   each sign as a Mixamo pose JSON, see `signsources/base.py`), register it in `signsources/__init__.py`, and
+   note its licence in the table above. A new set of sign videos only needs a `VideoSource` subclass that lists
+   the files and their glosses (see `signsources/wlasl.py`).
+   Studio Galt signs uploaded after the pack (or missing from it) can be added from each sign's own
    `FBX Files/Mixamo/... Mixamo TPose.fbx` in the archive: convert each with
    `node tools/fbx_to_pose_json.mjs <in.fbx> "motion-assets/studio-galt/extra/<ASL X>/<id>.json"` (needs
-   `npm install` in `extension/`), then build with `--extra ../motion-assets/studio-galt/extra`. The converter
-   matches the pack's own version of a sign to within 0.1 degrees. Their Manny/UE mannequin files are a
-   different retarget and do not match, so they are not used.
-   To add the 3D-LEX signs (about 700 everyday ASL signs, CC BY 4.0, see below), download `ASL_ANIM_GLB.zip`
-   from its OSF page (https://doi.org/10.17605/OSF.IO/G7U9C: 3D-LEX v1.0 data, ASL, Animation Data) into
-   `motion-assets/3d-lex/`, then run `python tools/import_3dlex.py`. It adds the clips to the built library
-   and keeps the Studio Galt ones. Run it again after every `build_motion_library.py`, which rewrites the index.
+   `npm install` in `extension/`), then build with `--studio-galt-extra ../motion-assets/studio-galt/extra`.
+   The converter matches the pack's own version of a sign to within 0.1 degrees. Their Manny/UE mannequin
+   files are a different retarget and do not match, so they are not used. (`build_motion_library.py` and
+   `import_3dlex.py` still work but only cover their one source.)
 4. **Model.** Start Ollama with your model, for example `ollama pull gemma4:e4b`. A vLLM or llama.cpp server
    works too: set `llm.baseUrl`.
 5. **Extension.** In `extension/`, run `npm ci`, then `npm run build`. Load `extension/dist/demo` in Chrome
@@ -82,12 +98,16 @@ file through the whole pipeline and prints timings.
 
 ## Known limits
 
-- **About 2,700 signs, still with gaps.** Studio Galt records alphabetically and is still uploading, so it covers
-  mostly words starting A to D: 2,137 of their 2,175 distinct signs (as of 2026-12-10); the other 38 exist only
-  as Manny/Rigify files or broken Mixamo exports. 3D-LEX adds about 570 everyday signs across the alphabet
-  (for example GO, KNOW, SCHOOL, WANT, WATER, WORK). Of the 500 most common English words, 159 now have a
-  recorded sign, up from 58. Many very common signs are still missing, including NAME, LIKE, ME, ONE, YEAR and
-  FIND: their 3D-LEX files have no motion in them.
+- **About 3,500 signs, from three sources.** Studio Galt (motion capture) covers mostly words starting A to D:
+  2,137 of their 2,175 distinct signs (as of 2026-12-10). 3D-LEX (motion capture) adds about 570 everyday signs
+  across the alphabet. WLASL videos add about 1,000 more, turned into motion with MediaPipe (1,931 of the 2,000
+  videos passed the checks). Of the 1,000 most common English words, 543 now have a sign (280 from motion
+  capture alone); most of the rest are words ASL does not sign (the, of, is, ...). Still missing among common
+  signs: DEAF, DO, LOOK, FINE, BEAUTIFUL, KIND, among others.
+- **Video signs are stand-ins.** They come from one ordinary video per word, so finger shapes are rougher than
+  mocap, depth is estimated, and a few hands land too far to the side (FATHER). Body and head do not move. They
+  play only when no motion-capture source has the word, and the index marks each clip with its source. WLASL
+  is for research and non-commercial use only: swap these clips for a commercial-use source before selling.
 - **3D-LEX hands are rougher than Studio Galt's.** The fingers are sometimes more spread than they should be,
   and a few takes put the hand in an odd place (YES is held far to the side). Studio Galt plays when both
   have a sign. 3D-LEX mixes left- and right-handed takes, so the left-handed ones are mirrored to the right
@@ -116,3 +136,7 @@ were copied from its `generation-service/` and `extension/` and adapted as descr
   Sign Language Workshop. https://doi.org/10.17605/OSF.IO/G7U9C. Changes made here: converted to this
   library's format, left-handed takes mirrored, end-of-take snaps trimmed, short finger glitches smoothed,
   takes with remaining finger glitches left out. Anyone showing these signs must keep this credit.
+- WLASL, research and non-commercial use only. D. Li, C. Rodriguez Opazo, X. Yu, H. Li, "Word-level Deep Sign
+  Language Recognition from Video: A New Large-scale Dataset and Methods Comparison", WACV 2020.
+  https://dxli94.github.io/WLASL/. Motion estimated from the videos with MediaPipe Holistic (Apache 2.0).
+  Not for commercial use; replace before any paid release.
