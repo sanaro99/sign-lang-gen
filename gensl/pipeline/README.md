@@ -59,9 +59,10 @@ Most of this code comes from the kirosign project (MIT-0). See "Where it came fr
    The converter matches the pack's own version of a sign to within 0.1 degrees. Their Manny/UE mannequin
    files are a different retarget and do not match, so they are not used. (`build_motion_library.py` and
    `import_3dlex.py` still work but only cover their one source.)
-4. **Model.** Start Ollama with your model, for example `ollama pull gemma4:e4b`. A vLLM or llama.cpp server
+4. **Translator options.** `gloss` in `config.json` turns on sign_language_gen's additions: `signLibrary` (hints of signs Bruce can play, and swaps of unplayable words; build `data/sign_library/synonyms.json` with its `scripts/build_sign_synonyms.py` for synonym hints), `discourseMemory` (names, their points in space and the topic carried from sentence to sentence) and `retrieval.k` (that many ASLLRP examples per sentence; needs `pip install faiss-cpu sentence-transformers`). All are off by default. `/v1/info` shows which are on, and each plan's `translation` field shows what they did.
+5. **Model.** Start Ollama with your model, for example `ollama pull gemma4:e4b`. A vLLM or llama.cpp server
    works too: set `llm.baseUrl`.
-5. **Extension.** In `extension/`, run `npm ci`, then `npm run build`. Load `extension/dist/demo` in Chrome
+6. **Extension.** In `extension/`, run `npm ci`, then `npm run build`. Load `extension/dist/demo` in Chrome
    (open chrome://extensions, turn on Developer mode, choose Load unpacked). Its ID is
    `cpcohlbhfkfccielappglkngmmlojjnh`, which matches `extensionOrigin` in the example settings. Turn off the
    kirosign extension while you use this one, because both put an overlay on YouTube.

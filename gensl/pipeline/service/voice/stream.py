@@ -294,7 +294,9 @@ class AudioStream:
         if job["epoch"] != self.epoch or self.closed:
             return
         if checked.gloss != tr.gloss:
-            tr = Translation(tr.english, checked.gloss, "ok", tr.usage)
+            tr = Translation(tr.english, checked.gloss, "ok", tr.usage, tr.extras)
+        if hasattr(self.deps.translator, "remember"):
+            self.deps.translator.remember(f"live:{self.id}", tr.english, tr.gloss)
         t = time.perf_counter()
         duration = self.deps.duration
         if self.deps.motion is not None and self.deps.motion.available:
@@ -326,6 +328,7 @@ class AudioStream:
                          "timeScale": round((v1 - v0) / audio_len, 4),
                          "plan": plan.to_dict(), "delivery": _summary(d), "missingSigns": missing,
                          "check": checked.to_dict(),
+                         **({"translation": tr.extras} if tr.extras else {}),
                          **({"motion": motion} if motion else {}),
                          "timings": {k: round(v, 1) for k, v in timings.items()}})
 
@@ -362,6 +365,8 @@ class AudioStream:
             except (asyncio.CancelledError, Exception):
                 pass
         self.buf = np.zeros(0, dtype=np.int16)
+        if hasattr(self.deps.translator, "forget"):
+            self.deps.translator.forget(f"live:{self.id}")
 
 
 def _summary(d) -> dict:

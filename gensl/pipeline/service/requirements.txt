@@ -9,7 +9,7 @@ numpy>=2.3,<3
 vaderSentiment==3.3.2
 # Speech recognition and speaker embeddings (models fetched once by tools/fetch_models.py)
 onnxruntime>=1.23,<2
-onnx-asr[hub]>=0.12,<1
+onnx-asr[hub]>=0.12,<0.13   # 0.13 changed loader.Manager (speakers.py)
 huggingface-hub>=1,<3
 # Audio decoding for tools/live_replay.py
 av>=14,<20
