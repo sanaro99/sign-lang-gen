@@ -20,8 +20,9 @@ from aslgloss.baseline import (
     load_dictionary_vocab,
     load_gloss_dictionary,
 )
+from aslgloss.baseline.sign_library import SignLibrary
 from aslgloss.config import RESULTS, ExperimentConfig
-from aslgloss.context import ParagraphContextBuffer
+from aslgloss.context import DiscourseMemory, ParagraphContextBuffer
 from aslgloss.data import build_paragraphs, load_example_pool
 from aslgloss.evaluation import tag_errors
 from aslgloss.llm import PRICING, BudgetExceeded, BudgetGuard, LLMClient
@@ -126,7 +127,9 @@ def main():
         )
 
     context_builder = None
-    if cfg.context.enabled:
+    if cfg.context.enabled and cfg.context.mode == "memory":
+        context_builder = DiscourseMemory(paragraphs)
+    elif cfg.context.enabled:
         context_builder = ParagraphContextBuffer(
             paragraphs,
             window_before=cfg.context.window_before,
@@ -145,6 +148,10 @@ def main():
         prompt_file=cfg.gloss_prompt,
         shots_as_messages=cfg.shots_as_messages,
         shot_batch_size=cfg.shot_batch_size,
+        sign_library=(SignLibrary.from_motion_index(cfg.sign_library, cfg.sign_synonyms)
+                      if cfg.sign_library else None),
+        snap_to_library=cfg.snap_to_library,
+        snap_synonyms=cfg.snap_synonyms,
     )
     nmm = None if args.no_nmm else NMMClassifier(llm, prompt_file=cfg.nmm_prompt)
 
@@ -211,6 +218,8 @@ def main():
                 "n_shots": g.n_shots,
                 "oov": g.oov,
                 "snapped_tokens": g.snapped_tokens,
+                "library_swaps": getattr(g, "library_swaps", []),
+                "library_unplayable": getattr(g, "library_unplayable", []),
                 "error_tags": tag_errors(ex.text, g.gloss, ex.gloss, g.context_used, g.oov),
             })
 

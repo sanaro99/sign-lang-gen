@@ -1,0 +1,32 @@
+# GenSL arm: retrieval k=50 (the summer's best setup) + the avatar's sign library + discourse memory.
+#
+# Compare against asllrp_strat_rag (same model, same retrieval) to see what the two GenSL additions
+# change. Primary measures are NOT BLEU: (1) share of content words the avatar can play
+# (library_unplayable per row), (2) context_leak rate vs asllrp_strat_context_rag, (3) sign-F1 must
+# not drop (the hints could pull the model away from the reference vocabulary), (4) SignIR alarms.
+#
+# sign_library points at the avatar repo's motion library (local only, gitignored there). Build the
+# synonym file first:  python scripts/build_sign_synonyms.py --index <that index.json> --out data/sign_library/synonyms.json
+# Model is a setting: swap llm for an Ollama model (provider: open) to run it for free.
+name: asllrp_strat_rag_library_memory
+dataset: asllrp
+data_dir: data/processed/asllrp_strat
+n_examples: 643
+static_shots: 8
+constrain_vocab: true
+gloss_prompt: asllrp_gloss.md
+nmm_prompt: baseline_nmm.md
+sign_library: ../sign-lang-gen-avatar/pipeline/motion-assets/library/index.json
+sign_synonyms: data/sign_library/synonyms.json
+snap_to_library: true
+snap_synonyms: false
+llm: {provider: azure, model: gpt-5.4-mini, temperature: 0.0, seed: 7, reasoning_effort: minimal, max_tokens: 2048}
+retrieval:
+  enabled: true
+  embedding_model: sentence-transformers/all-MiniLM-L6-v2
+  k: 50
+  anonymize: true
+  index_path: data/processed/asllrp_strat/example_pool.anon.faiss
+  pool_path: data/processed/asllrp_strat/example_pool.jsonl
+  order: similarity_desc
+context: {enabled: true, mode: memory}
