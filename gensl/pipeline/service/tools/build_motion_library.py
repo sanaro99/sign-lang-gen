@@ -144,6 +144,11 @@ def convert(d):
     deltas = []
     for mx in MAP:
         src = "mixamorig:" + mx
+        if src not in wq and mx == "Head":
+            # Some exports have no head bone (26 clips, e.g. ASSIST, ASSOCIATE). The head then rides with the
+            # neck (same world turn); the planner's face track still moves it on playback.
+            deltas.append(deltas[-1].copy())
+            continue
         delta = qmul(wq[src], qinv(rq[src])[None])            # world delta, source frame
         delta = qmul(qmul(C[None], delta), qinv(C)[None])      # into the canonical frame
         delta *= np.where(delta[:, 3:4] < 0, -1.0, 1.0)
@@ -188,10 +193,14 @@ def rest_dirs(d) -> dict[str, list[float]]:
     out = {}
     for b in BONES:
         a, c = (b, CHILD[b]) if b in CHILD else (PARENT.get(b), b)
-        if a is None:
+        if a is not None and mx[c] not in rp and b in PARENT:   # no child bone in this export: parent -> bone
+            a, c = PARENT[b], b
+        if a is None or mx[a] not in rp or mx[c] not in rp:
             continue
         v = qrot(C, rp[mx[c]] - rp[mx[a]])
         out[b] = [round(float(x), 5) for x in v / np.linalg.norm(v)]
+    if "head" not in out and "neck_01" in out:   # export without a head bone: the head follows the neck
+        out["head"] = out["neck_01"]
     return out
 
 
@@ -280,6 +289,9 @@ def main():
     ap.add_argument("--out", type=Path, default=OUT)
     ap.add_argument("--limit", type=int, default=0)
     ap.add_argument("--rest-only", action="store_true", help="only add the source rest directions to an existing index")
+    ap.add_argument("--extra", type=Path, default=None,
+                    help="folder of pose JSON made by fbx_to_pose_json.mjs (one subfolder per section, e.g. 'ASL E'), "
+                         "for signs newer than the pack or missing from it; takes already in the pack are skipped")
     args = ap.parse_args()
     if args.rest_only:
         return add_rest_dirs(args.pack, args.out)
@@ -293,10 +305,18 @@ def main():
     files = sorted(n for n in z.namelist() if n.endswith(".json"))
     if args.limit:
         files = files[:args.limit]
+    read = {n: (lambda n=n: z.read(n)) for n in files}
+    if args.extra:
+        in_pack = {re.sub(r"\s+(No Mesh Mixamo|Mixamo TPose)\.json$", "", n.split("/")[-1]) for n in files}
+        for f in sorted(args.extra.glob("*/*.json")):
+            if f.stem not in in_pack:
+                name = f"extra/{f.parent.name}/{f.stem} Mixamo TPose.json"
+                read[name] = (lambda f=f: f.read_bytes())
+        files = sorted(read)
     args.out.mkdir(parents=True, exist_ok=True)
     clips, glosses, problems = {}, {}, []
     for i, name in enumerate(files):
-        d = json.loads(z.read(name))
+        d = json.loads(read[name]())
         section = name.split("/")[1]
         stem = name.split("/")[-1]
         clip_id = re.sub(r"\s+(No Mesh Mixamo|Mixamo TPose)\.json$", "", stem)
@@ -333,6 +353,7 @@ def main():
              "encoding": "world-space rotation delta from the source T-pose, [x, y, z, w]",
              "source": {"name": "Studio Galt Sign Language Mocap Archive", "release": "2026-12-01", "pack": args.pack.name,
                         "sha256": sha, "licence": "CC0-1.0",
+                        "extraFromFbx": sum(n.startswith("extra/") for n in files),
                         "url": "https://github.com/StudioGalt/Sign-Language-Mocap-Archive",
                         "provenance": "Xsens Link suit and StretchSense gloves; one hearing signer; isolated dictionary signs; "
                                       "no Deaf audit (catalog audited=no for all motions); no facial data in this pack"},

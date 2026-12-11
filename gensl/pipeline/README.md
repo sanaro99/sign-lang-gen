@@ -33,6 +33,12 @@ Most of this code comes from the kirosign project (MIT-0). See "Where it came fr
 3. **Motion library.** Download the Studio Galt Sign Language Mocap Archive JSON pack (CC0) into
    `motion-assets/studio-galt/`. Then run `python tools/build_motion_library.py`. Or point `motionLibrary` at
    a library that is already built.
+   Signs uploaded after the pack (or missing from it) can be added from each sign's own
+   `FBX Files/Mixamo/... Mixamo TPose.fbx` in the archive: convert each with
+   `node tools/fbx_to_pose_json.mjs <in.fbx> "motion-assets/studio-galt/extra/<ASL X>/<id>.json"` (needs
+   `npm install` in `extension/`), then build with `--extra ../motion-assets/studio-galt/extra`. The converter
+   matches the pack's own version of a sign to within 0.1 degrees. Their Manny/UE mannequin files are a
+   different retarget and do not match, so they are not used.
 4. **Model.** Start Ollama with your model, for example `ollama pull gemma4:e4b`. A vLLM or llama.cpp server
    works too: set `llm.baseUrl`.
 5. **Extension.** In `extension/`, run `npm ci`, then `npm run build`. Load `extension/dist/demo` in Chrome
@@ -72,8 +78,10 @@ file through the whole pipeline and prints timings.
 
 ## Known limits
 
-- **The motion library covers mostly words starting A to D.** On real speech, about 60% of signs are
-  fingerspelled. More recorded signs is the biggest single improvement left.
+- **The motion library covers mostly words starting A to D,** because Studio Galt records alphabetically and
+  is still uploading. It has 2,137 of their 2,175 distinct signs (as of 2026-12-10); the other 38 exist only
+  as Manny/Rigify files or broken Mixamo exports. On real speech, about 60% of signs are fingerspelled. More
+  recorded signs is the biggest single improvement left.
 - **Fast letter changes.** When Bruce fingerspells, the wrist can turn up to about 55 degrees in a single
   frame between letters. The fix belongs in `avatar.html`, in the joins between letters.
 - **Finger flicker in some recordings.** About 190 clips have finger joints that flick back and forth from
