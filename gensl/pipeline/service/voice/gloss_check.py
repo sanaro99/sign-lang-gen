@@ -69,6 +69,19 @@ def _worse(before: dict, after: dict) -> list[str]:
             if RANK.get(v.get("status"), 1) > RANK.get(before.get(k, {}).get("status"), 1)]
 
 
+def _noise(old: str, new: str) -> list[str]:
+    """What a retry added that no meaning check asked for: extra points (IX-, POSS-) and a much longer gloss.
+    Measured: asked to fix a count, the model added two stray IX-1P-PL points ("I have three dogs and two cats")."""
+    count = lambda g: sum(1 for t in g.split() if norm_token(t).startswith(("IX", "POSS")))
+    old_n, new_n = len([t for t in old.split() if norm_token(t)]), len([t for t in new.split() if norm_token(t)])
+    out = []
+    if count(new) > count(old):
+        out.append(f"added {count(new) - count(old)} pointing sign(s)")
+    if new_n > max(old_n + 2, 1.5 * old_n):
+        out.append(f"grew from {old_n} to {new_n} signs")
+    return out
+
+
 def describe(problems: list[str], alarms: dict[str, dict]) -> str:
     """The note sent to the translator for its one retry."""
     lines = [f"- {p}" for p in problems]
@@ -122,11 +135,15 @@ async def review(english: str, gloss: str, outcome: str, signir, retranslate=Non
     new_high = _alarms(new_result["checks"], "high") if new_result.get("status") == "ok" else {}
     fixed_alarm = len(new_high) < len(high)
     fixed_sanity = len(new_problems) < len(problems)
-    # SignIR is not the only judge: the retry must also pass the sanity check no worse than before.
-    keep = bool(new_gloss) and not worse and len(new_problems) <= len(problems) and (fixed_alarm or fixed_sanity)
+    # SignIR is not the only judge: the retry must also pass the sanity check no worse than before and add
+    # nothing nobody asked for.
+    noise = _noise(gloss, new_gloss) if new_gloss else []
+    keep = bool(new_gloss) and not worse and not noise and len(new_problems) <= len(problems) and \
+        (fixed_alarm or fixed_sanity)
     rv.retry = {"gloss": new_gloss, "sanity": new_problems, "signir": new_result, "kept": keep,
-                "worse": worse, "reason": "fixed without making anything worse" if keep else
-                ("made " + ", ".join(worse) + " worse" if worse else "did not fix the problem")}
+                "worse": worse, "added": noise, "reason": "fixed without making anything worse" if keep else
+                ("made " + ", ".join(worse) + " worse" if worse else
+                 "; ".join(noise) if noise else "did not fix the problem")}
     if keep:
         rv.gloss, rv.sanity, rv.signir, rv.verdict = new_gloss, new_problems, new_result, verdict(new_result)
         rv.notes.append("gloss replaced by the checked retry")

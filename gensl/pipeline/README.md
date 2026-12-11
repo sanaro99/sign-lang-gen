@@ -17,7 +17,7 @@ Most of this code comes from the kirosign project (MIT-0). See "Where it came fr
 
 ## Folders
 
-- `service/` is the local service (Python, FastAPI) on http://127.0.0.1:8787.
+- `service/` is the local service (Python, FastAPI) on http://127.0.0.1:8788 (kirosign uses 8787, so both can run).
 - `extension/` is the Chromium extension (TypeScript). It captures the video's audio after you allow it, and
   shows Bruce over the player.
 - `config.example.json` lists the settings. Copy it to `config.json`, which git ignores.
@@ -37,7 +37,8 @@ Most of this code comes from the kirosign project (MIT-0). See "Where it came fr
    works too: set `llm.baseUrl`.
 5. **Extension.** In `extension/`, run `npm ci`, then `npm run build`. Load `extension/dist/demo` in Chrome
    (open chrome://extensions, turn on Developer mode, choose Load unpacked). Its ID is
-   `cpcohlbhfkfccielappglkngmmlojjnh`, which matches `extensionOrigin` in the example settings.
+   `cpcohlbhfkfccielappglkngmmlojjnh`, which matches `extensionOrigin` in the example settings. Turn off the
+   kirosign extension while you use this one, because both put an overlay on YouTube.
 
 ## Run
 
@@ -64,8 +65,8 @@ file through the whole pipeline and prints timings.
   fingerspelled.
 - **Pointing glosses with extra marks** (`IX-2P-PL`, `IX-LOC-A`) are pointed, not spelled. Numbers use the
   number clips.
-- **Finger glitches are removed.** These are one- or two-frame jumps in the recordings that come straight
-  back. Real handshape changes are untouched.
+- **Third-person points with extra marks aim to the side**, not at the viewer.
+- **A retry that adds stray points or grows much longer is thrown away**, even when SignIR prefers it.
 - **Left behind:** the recorded-video (WLASL) path, because those clips are non-commercial, along with the
   fixed caption list and kirosign's extension key.
 
@@ -73,10 +74,15 @@ file through the whole pipeline and prints timings.
 
 - **The motion library covers mostly words starting A to D.** On real speech, about 60% of signs are
   fingerspelled. More recorded signs is the biggest single improvement left.
-- **Fast letter changes.** When Bruce fingerspells, the wrist can turn sharply between letters. The smoothing
-  for this belongs in `avatar.html`.
+- **Fast letter changes.** When Bruce fingerspells, the wrist can turn up to about 55 degrees in a single
+  frame between letters. The fix belongs in `avatar.html`, in the joins between letters.
+- **Finger flicker in some recordings.** About 190 clips have finger joints that flick back and forth from
+  frame to frame (for example ASSIGN, ANOTHER and AUTO MECHANIC). Some of this is glove noise. Some is real
+  wiggling (APPLAUSE). A filter was tried and removed, because it cannot tell the two apart; these need a
+  look on Bruce.
 - **SignIR's limits.** It cannot see a dropped negation without face markers. "I don't like coffee" glossed
-  without NOT still passes.
+  without NOT still passes. It also reads a number after its noun (DOG 3), which is normal in ASL, as a wrong
+  count. That raises a false alarm and a retry.
 
 ## Where it came from
 

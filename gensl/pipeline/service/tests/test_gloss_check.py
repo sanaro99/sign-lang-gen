@@ -83,3 +83,14 @@ def test_could_not_tell_is_never_reported_as_verified():
     assert verdict({"status": "unavailable", "reason": "not installed"}) == "unchecked"
     assert verdict(res(action=("MATCH", None), numbers=("UNKNOWN", None))) == "match"
     assert run("Hi.", "HI", None).verdict == "unchecked"
+
+
+def test_a_retry_that_adds_stray_points_is_thrown_away_even_when_signir_likes_it():
+    signir = FakeSignIR({"IX-1p HAVE DOG 3": res(numbers=("MISMATCH", "high")),
+                         "IX-1p HAVE 3 DOG IX-1p-PL": res(numbers=("MATCH", None))})
+
+    async def retry(note):
+        return "IX-1p HAVE 3 DOG IX-1p-PL", "ok"
+
+    rv = run("I have three dogs.", "IX-1p HAVE DOG 3", signir, retry)
+    assert rv.gloss == "IX-1p HAVE DOG 3" and not rv.retry["kept"] and rv.retry["added"]

@@ -243,4 +243,4 @@ def create_app(generator=None, allowed_origin=None, timeout=120, recogniser=None
 
 if __name__ == "__main__":
     import uvicorn
-    uvicorn.run(create_app(warm=True), host="127.0.0.1", port=int(os.getenv("SLG_PORT", "8787")), access_log=False)
+    uvicorn.run(create_app(warm=True), host="127.0.0.1", port=int(os.getenv("SLG_PORT", "8788")), access_log=False)

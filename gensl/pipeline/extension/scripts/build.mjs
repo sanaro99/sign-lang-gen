@@ -20,7 +20,7 @@ import { packageAvatar } from './avatar.mjs';
 
 /** @type {readonly Flavor[]} */
 export const FLAVORS = Object.freeze(['demo', 'dev']);
-export const DEFAULT_SERVICE_PORT = 8787;
+export const DEFAULT_SERVICE_PORT = 8788;   // 8787 is kirosign's; the two can run side by side
 const SERVICE_HOST = '127.0.0.1';
 
 export const EXTENSION_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');

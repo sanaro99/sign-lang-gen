@@ -10,6 +10,7 @@ from __future__ import annotations
 import asyncio
 import hashlib
 import logging
+import os
 import re
 import sys
 import threading
@@ -47,10 +48,10 @@ class LocalGenerator:
     def info(self):
         base = self.llm["baseUrl"].rstrip("/")
         return {"contractVersion": "1", "mode": "live", "recipients": [
-            {"role": "generation_service", "name": "Sign Lang Gen local service", "origin": "http://127.0.0.1:8787",
+            {"role": "generation_service", "name": "Sign Lang Gen local service", "origin": "http://127.0.0.1:" + os.getenv("SLG_PORT", "8788"),
              "declaredLocation": "this_device", "receives": ["caption_text"]},
             {"role": "model_provider", "name": "OpenAI-style model server", "origin": base, "model": self.model,
-             "declaredLocation": "this_device" if re.match(r"https?://(127\.0\.0\.1|localhost)", base) else "configured_server",
+             "declaredLocation": "this_device" if re.match(r"https?://(127\.0\.0\.1|localhost)", base) else "remote",
              "receives": ["caption_text"]}],
             "generation": {"shotsSource": "none", "retrieval": False, "context": None, "nmm": False},
             "prompts": [{"name": self.prompt.name, "sha256": hashlib.sha256(self.prompt.read_bytes()).hexdigest(),
