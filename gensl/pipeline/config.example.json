@@ -11,5 +11,6 @@
   "signirRepo": "../../signir",
   "motionLibrary": "motion-assets/library",
   "modelsDir": "service/models",
-  "extensionOrigin": "chrome-extension://cpcohlbhfkfccielappglkngmmlojjnh"
+  "extensionOrigin": "chrome-extension://cpcohlbhfkfccielappglkngmmlojjnh",
+  "gloss": {"signLibrary": false, "discourseMemory": false, "retrieval": {"k": 0}}
 }

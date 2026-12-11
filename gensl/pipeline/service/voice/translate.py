@@ -44,6 +44,7 @@ class Translation:
     gloss: str
     outcome: str          # "ok", "empty_gloss" or "truncated"
     usage: dict
+    extras: dict | None = None   # what the generator used: shots, memory text, library swaps
 
 
 class Translator:
@@ -57,6 +58,15 @@ class Translator:
     def info(self) -> dict:
         return {"promptAddition": EMPHASIS_NOTE_VERSION, "promptAdditionSha256": EMPHASIS_NOTE_SHA256}
 
+    def remember(self, doc_id: str, english: str, gloss: str) -> None:
+        """The accepted gloss for a sentence, for the generator's discourse memory (if it has one)."""
+        if hasattr(self.generator, "remember"):
+            self.generator.remember(doc_id, english, gloss)
+
+    def forget(self, doc_id: str) -> None:
+        if hasattr(self.generator, "forget"):
+            self.generator.forget(doc_id)
+
     async def translate(self, doc_id: str, d: Delivery, note: str = "") -> Translation:
         """`note`: extra instructions for this one request (the gloss check's retry)."""
         english = marked_text(d)
@@ -66,4 +76,5 @@ class Translator:
         record = await self.generator.generate(doc_id, [sentence], 0)
         gloss = clean_gloss(record["gloss"])
         outcome = "empty_gloss" if not gloss else "truncated" if record["rawLineCount"] > 1 else "ok"
-        return Translation(english, gloss, outcome, record["usage"])
+        extras = {k: record[k] for k in ("shots", "context", "librarySwaps", "libraryUnplayable") if k in record}
+        return Translation(english, gloss, outcome, record["usage"], extras)
