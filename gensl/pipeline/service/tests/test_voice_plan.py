@@ -51,14 +51,16 @@ def test_alignment_handles_reordering_pronouns_and_negation():
 
 # Kinematics (Requirement 6.1, 6.3) -------------------------------------
 
-def test_shout_is_larger_faster_and_forward_whisper_smaller_lower():
+def test_shout_is_larger_forward_and_higher_whisper_smaller_lower_and_closer():
     shout = build_plan(delivery("Stop that now.", level="shout"), "STOP THAT NOW")
     normal = build_plan(delivery("Stop that now.", level="normal"), "STOP THAT NOW")
     whisper = build_plan(delivery("Stop that now.", level="whisper"), "STOP THAT NOW")
     s, n, w = sign(shout, "STOP"), sign(normal, "STOP"), sign(whisper, "STOP")
     assert s.size > n.size > w.size
-    assert s.tempo > n.tempo
-    assert s.space[0] > 0 and w.space[1] > 0 and w.space[2] > 0
+    # Emmorey et al. 2009: shouted signs travel further at higher speed, and last slightly longer, not shorter.
+    assert s.tempo <= n.tempo
+    assert s.space[0] > 0 and s.space[1] < 0 and s.space[2] > 0       # forward, up, toward the dominant side
+    assert w.space[0] < 0 and w.space[1] > 0 and w.space[2] > 0       # in toward the body, down, to the side
     assert any(c.startswith("voice:shout") for c in s.cues)
 
 
@@ -283,3 +285,71 @@ def test_every_value_has_cues_and_serialises():
     assert all(g["cues"] for g in out["grammar"])
     assert all(b["cues"] for b in out["boundaries"])
     assert out["kinematics"]["cues"]
+
+
+# Voice level on the face and shoulders --------------------------------
+
+def test_voice_level_face_never_touches_the_brows():
+    from voice.plan import REGISTER_FACE
+    for level, face in REGISTER_FACE.items():
+        assert not any(n.startswith("brow") for n in face), level
+
+
+def test_shouted_face_is_open_and_wide_whispered_face_is_closed_and_hunched():
+    shout = build_plan(delivery("Stop that now.", level="shout"), "STOP THAT NOW")
+    whisper = build_plan(delivery("Stop that now.", level="whisper"), "STOP THAT NOW")
+    normal = build_plan(delivery("Stop that now.", level="normal"), "STOP THAT NOW")
+    mid = lambda plan: face_at(plan, sign(plan, "THAT").start_ms + 50)
+    fs, fw, fn = mid(shout), mid(whisper), mid(normal)
+    assert fs["eyeWideLeft"] > fn.get("eyeWideLeft", 0) and fs["jawOpen"] > 0
+    assert fw["mouthPressLeft"] > 0 and fw["shoulderHunch"] > 0.3
+    assert fn.get("shoulderHunch", 0) == 0 and fn.get("jawOpen", 0) == 0
+    assert shout.to_dict()["voiceLevel"] == "shout"
+
+
+def test_voice_level_face_keeps_question_brows():
+    q = "Do you like coffee?"
+    shout = build_plan(delivery(q, level="shout"), "IX-2 LIKE COFFEE")
+    whisper = build_plan(delivery(q, level="whisper"), "IX-2 LIKE COFFEE")
+    for plan in (shout, whisper):
+        t = sign(plan, "LIKE").start_ms + 50
+        assert face_at(plan, t)["brow"] >= 0.6
+
+
+def test_louder_voice_shows_emotion_more_strongly():
+    loud = build_plan(delivery("I won the prize!", level="shout", arousal=0.6, valence=0.8), "IX-1 WIN PRIZE")
+    soft = build_plan(delivery("I won the prize!", level="whisper", arousal=0.6, valence=0.8), "IX-1 WIN PRIZE")
+    assert loud.affect_state["mouthSmileLeft"] > soft.affect_state["mouthSmileLeft"]
+
+
+def test_stressed_sign_is_raised_and_reaches_forward():
+    plan = build_plan(delivery("I never said that.", prominent={1: "strong"}), "IX-1 NEVER SAY THAT")
+    assert sign(plan, "NEVER").space[1] < sign(plan, "SAY").space[1]
+    assert sign(plan, "NEVER").space[0] > sign(plan, "SAY").space[0]
+
+
+# Questions without a question mark (speech captions often lose it) -----
+
+def test_wh_word_then_auxiliary_is_a_wh_question_without_question_mark():
+    plan = build_plan(delivery("where are you from"), "IX-2 FROM WHERE")
+    g = [g for g in plan.grammar if g.type == "wh_question"]
+    assert g and any(c.startswith("syntax:wh-initial") for c in g[0].cues)
+
+
+def test_auxiliary_then_subject_is_a_yes_no_question_even_with_flat_pitch():
+    plan = build_plan(delivery("did you eat already", contour="level"), "IX-2 EAT FINISH")
+    assert [g.type for g in plan.grammar] == ["yn_question"]
+
+
+def test_statements_and_relative_wh_clauses_get_no_question_face():
+    for text, gloss in [("I know where you live.", "IX-1 KNOW WHERE IX-2 LIVE"),
+                        ("what I mean is simple", "IX-1 MEAN WHAT SIMPLE"),
+                        ("Have a nice day", "NICE DAY")]:
+        plan = build_plan(delivery(text), gloss)
+        assert not [g for g in plan.grammar if g.type.endswith("question")], text
+
+
+def test_wh_question_raises_the_cheeks_with_the_furrow():
+    plan = build_plan(delivery("Where are you from?"), "IX-2 FROM WHERE")
+    f = face_at(plan, sign(plan, "FROM").start_ms + 50)
+    assert f["brow"] < 0 and f["cheekSquintLeft"] > 0.1

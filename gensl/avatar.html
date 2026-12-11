@@ -494,19 +494,81 @@ function worldTurn(x, rot){
   if(!x) return; const wpq = x.parent.getWorldQuaternion(_mq[2]);
   x.quaternion.premultiply(_mq[1].copy(wpq).invert().multiply(rot).multiply(wpq));
 }
+// Signing-space reach. A sign's `space` [forward, down, side] (metres) moves where the hands work: a loud voice
+// extends the arms toward the viewer, up and to the dominant side; a whisper pulls them in, down and aside.
+// Each arm is re-solved as a two-bone chain (shoulder, elbow) so the wrist lands on the moved point, and the hand
+// keeps its exact world orientation and finger pose, so handshapes and palm direction are untouched. Hands on or
+// near the body (signs made at the chin, chest or forehead) keep their contact: the offset fades out within
+// REACH_NEAR of the head and chest. Two hands close together share one weight so they stay together.
+const REACH_NEAR = 0.05, REACH_FADE = 0.12, REACH_PAIR = 0.18, REACH_HEAD_R = 0.10, REACH_CHEST_R = 0.12, REACH_LOW = 0.05;
+const _ra = new THREE.Vector3(), _rb = new THREE.Vector3(), _rc = new THREE.Vector3(), _rt = new THREE.Vector3(),
+      _ru = new THREE.Vector3(), _rv = new THREE.Vector3(), _rq = new THREE.Quaternion(), _rp = new THREE.Quaternion();
+// How far one hand is from the body: the nearest of its wrist and fingertips to the head and chest. A sign made on
+// the body has a fingertip within a few centimetres of it, even when the wrist is well away.
+function bodyGap(s){
+  const pts = ['hand_', 'index_03_', 'middle_03_', 'thumb_03_', 'pinky_03_'].map(n => bones[n + s]).filter(Boolean).map(wp);
+  const head = bones.head && wp(bones.head).add(V(0, 0.07, 0.02)), chest = [bones.neck_01, bones.spine_05, bones.spine_03].filter(Boolean).map(wp);
+  let d = Infinity;
+  for(const p of pts){ if(head) d = Math.min(d, p.distanceTo(head) - REACH_HEAD_R); for(const c of chest) d = Math.min(d, p.distanceTo(c) - REACH_CHEST_R); }
+  return d;
+}
+// 0 on or near the body and for a hand resting low at the side, 1 in open signing space
+function reachWeight(s){
+  const h = bones['hand_' + s], hip = bones.spine_01; if(!h) return 0;
+  const raised = hip ? smooth5(clamp01((wp(h).y - wp(hip).y - REACH_LOW) / 0.12)) : 1;
+  return raised * smooth5(clamp01((bodyGap(s) - REACH_NEAR) / REACH_FADE));
+}
+function solveArm(up, lo, ha, target){
+  if(!up || !lo || !ha) return;
+  ha.getWorldQuaternion(_rp);                                     // the hand's world orientation, kept as it is
+  up.getWorldPosition(_ra); lo.getWorldPosition(_rb); ha.getWorldPosition(_rc);
+  const la = _ra.distanceTo(_rb), lb = _rb.distanceTo(_rc);
+  const dist = Math.min(la + lb - 1e-3, Math.max(Math.abs(la - lb) + 1e-3, _ra.distanceTo(target)));
+  _ru.subVectors(_ra, _rb); _rv.subVectors(_rc, _rb);
+  const cur = _ru.angleTo(_rv), need = Math.acos(Math.min(1, Math.max(-1, (la*la + lb*lb - dist*dist) / (2*la*lb))));
+  const axis = _rt.crossVectors(_ru, _rv);
+  if(axis.lengthSq() > 1e-10 && Math.abs(need - cur) > 1e-4) worldTurn(lo, _mq[0].setFromAxisAngle(axis.normalize(), need - cur));   // open or close the elbow
+  ha.getWorldPosition(_rc);
+  _ru.subVectors(_rc, _ra).normalize(); _rv.subVectors(target, _ra).normalize();
+  worldTurn(up, _mq[0].setFromUnitVectors(_ru, _rv));             // swing the arm at the shoulder onto the target
+  ha.parent.getWorldQuaternion(_rq); ha.quaternion.copy(_rq.invert().multiply(_rp));
+}
+function reachArms(space, yaw){
+  const [fwd, down, side] = space; if(Math.abs(fwd) + Math.abs(down) + Math.abs(side) < 1e-4) return;
+  const off = _mv.copy(F).applyAxisAngle(U, yaw).multiplyScalar(fwd).addScaledVector(U, -down)
+    .addScaledVector(_rt.copy(R).applyAxisAngle(U, yaw), side).clone();   // R: toward the signer's right (dominant) hand
+  const hl = bones.hand_l && wp(bones.hand_l), hr = bones.hand_r && wp(bones.hand_r);
+  let wl = hl ? reachWeight('l') : 0, wr = hr ? reachWeight('r') : 0;
+  if(hl && hr && hl.distanceTo(hr) < REACH_PAIR) wl = wr = Math.min(wl, wr);
+  if(hr && wr > 1e-3) solveArm(bones.upperarm_r, bones.lowerarm_r, bones.hand_r, hr.addScaledVector(off, wr));
+  if(hl && wl > 1e-3) solveArm(bones.upperarm_l, bones.lowerarm_l, bones.hand_l, hl.addScaledVector(off, wl));
+}
+// shoulders drawn in and slightly up (whispering): each collarbone's tip turned toward the front
+function hunchShoulders(k){
+  if(!(k > 1e-3)) return;
+  for(const s of ['l', 'r']){
+    const c = bones['clavicle_' + s], u = bones['upperarm_' + s]; if(!c || !u) continue;
+    _ru.subVectors(wp(u), wp(c)).normalize();
+    _rv.copy(_ru).addScaledVector(F, 0.35 * k).addScaledVector(U, 0.12 * k).normalize();
+    worldTurn(c, _mq[0].setFromUnitVectors(_ru, _rv));
+  }
+}
 function applyMotion(m, pose, mods, fr){
   const rig = m.rig;
   for(const x of rig.inter) x.quaternion.copy(x.userData.rest);
   rig.list.forEach((x, b) => { if(x) x.quaternion.copy(pose[b]); });
-  const body = (fr.bodyYawDeg || 0) * DEG, [fwd, down, side] = mods.space;
-  // aim at a referent locus (+ = signer's left), and the signing-space side offset (+ = toward the dominant hand):
-  // shared by the chest (35%) and both collarbones (65%), so two-handed signs keep their hands together
-  const yaw = (mods.aim || 0) * DEG - Math.atan2(side, 0.5);
+  const body = (fr.bodyYawDeg || 0) * DEG, [fwd] = mods.space, hunch = clamp01(fr.shoulderHunch || 0);
+  // aim at a referent locus (+ = signer's left): shared by the chest (35%) and both collarbones (65%), so
+  // two-handed signs keep their hands together
+  const yaw = (mods.aim || 0) * DEG;
   worldTurn(bones.spine_01, _mq[0].setFromAxisAngle(U, body));
-  worldTurn(bones.spine_03, _mq[0].setFromAxisAngle(_mv.copy(R).applyAxisAngle(U, body), Math.atan2(fwd, 0.5)));   // forward: lean in
+  // the upper body follows a forward reach a little, and rounds forward when the shoulders hunch
+  const lean = Math.atan2(0.3 * Math.max(0, fwd), 0.5) + 4 * DEG * hunch;
+  if(lean) worldTurn(bones.spine_03, _mq[0].setFromAxisAngle(_mv.copy(R).applyAxisAngle(U, body), lean));
   worldTurn(bones.spine_05, _mq[0].setFromAxisAngle(U, 0.35 * yaw));
   for(const s of ['l', 'r']) worldTurn(bones['clavicle_' + s], _mq[0].setFromAxisAngle(U, 0.65 * yaw));
-  if(down) for(const s of ['l', 'r']) worldTurn(bones['upperarm_' + s], _mq[0].setFromAxisAngle(_mv.copy(R).applyAxisAngle(U, body + yaw), Math.atan2(down, 0.5)));
+  hunchShoulders(hunch);
+  reachArms(mods.space, body + yaw);
   const hy = (fr.headYawDeg || 0) * DEG, hp = (fr.headPitchDeg || 0) * DEG;   // pitch + = chin down
   if(hy || hp) worldTurn(bones.head, _mq[0].setFromAxisAngle(U, hy).multiply(new THREE.Quaternion().setFromAxisAngle(_mv.copy(R).applyAxisAngle(U, body + 0.35 * yaw), hp)));
 }
@@ -592,6 +654,9 @@ signAvatar.playMotion = h => {
   return new Promise(res => { m.done = res; mseq = m; showGloss(m.S, -1); });
 };
 signAvatar.checkMotion = (h, fps) => checkMotion(h, fps);
+// development: jump the playing handoff to timeline time t (seconds, including the lead-in) and hold it there
+signAvatar._reach = () => ({gapL: +bodyGap('l').toFixed(3), gapR: +bodyGap('r').toFixed(3), wL: +reachWeight('l').toFixed(3), wR: +reachWeight('r').toFixed(3)});
+signAvatar._seek = t => { if(mseq){ mseq.t = t; window._hold = true; return true; } return false; };
 // retargeting check (development): pose sign i at fraction u, then compare each joint's world rotation with the
 // clip's world delta applied to Bruce's T-pose, and report hand positions relative to the chest (Bruce's left/up/forward, m)
 signAvatar._retargetCheck = (h, i, u) => {
