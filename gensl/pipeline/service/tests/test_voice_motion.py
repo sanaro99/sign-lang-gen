@@ -78,8 +78,10 @@ def test_loud_emphatic_delivery_changes_size_tension_tempo_and_holds(tmp_path):
                    level="shout", arousal=0.8, prominent={3: "strong"})
     a, b = calm["signs"][3], loud["signs"][3]
     assert b["size"] > a["size"] and b["tension"] > a["tension"] and b["holdMs"] > a["holdMs"]
-    assert loud["signs"][0]["durationMs"] < calm["signs"][0]["durationMs"]       # faster
+    # Shouted signs are bigger (so faster over a longer path) but not shorter (Emmorey et al. 2009).
+    assert loud["signs"][0]["durationMs"] >= calm["signs"][0]["durationMs"]
     assert loud["signs"][0]["space"][0] > calm["signs"][0]["space"][0]           # signing space forward
+    assert loud["signs"][0]["space"][1] < calm["signs"][0]["space"][1]           # and up
 
 
 def test_missing_and_fingerspelled_glosses_are_explicit(tmp_path):

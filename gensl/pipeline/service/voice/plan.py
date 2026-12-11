@@ -21,6 +21,13 @@ NEG_SIGNS = frozenset({"NOT", "NONE", "NEVER", "NOTHING", "NO", "CAN'T", "CANNOT
 COND_SIGNS = frozenset({"IF", "SUPPOSE"})
 AUX_WORDS = frozenset({"do", "does", "did", "is", "are", "was", "were", "am", "can", "could", "will",
                        "would", "should", "shall", "have", "has", "had", "may", "might"})
+WH_WORDS = frozenset({"what", "where", "who", "whom", "whose", "why", "how", "when", "which"})
+# A subject right after an initial auxiliary marks English question word order ("did you", "is it").
+SUBJECT_WORDS = frozenset({"i", "you", "he", "she", "it", "we", "they", "there", "that", "this", "the", "your",
+                           "my", "his", "her", "our", "their", "anyone", "anybody", "someone", "somebody",
+                           "everyone", "everybody"})
+# An auxiliary or contracted auxiliary after an initial wh-word marks a wh-question ("where are", "what's").
+WH_FOLLOWERS = AUX_WORDS | frozenset({"do", "does", "did"})
 BIG_WORDS = frozenset({"huge", "enormous", "big", "large", "giant", "massive"})
 SMALL_WORDS = frozenset({"tiny", "little", "small"})
 MOUTH_SHAPES = {"CHA": {"jawOpen": 0.4, "mouthStretchLeft": 0.3, "mouthStretchRight": 0.3},
@@ -38,15 +45,40 @@ class Kinematics:
 
 
 def _levels() -> dict[str, Kinematics]:
-    # Emmorey et al. 2009: shouted signs larger, faster, forward; whispered
-    # signs smaller, lower and to one side. Middle rows are interpolated.
+    # Signing space by voice level. `space` is where the hands work, as an offset from the recorded sign in metres:
+    # (forward toward the viewer, down, side toward the dominant hand); a negative "down" is up.
+    # Shouting (Emmorey, Gertsberg, Korpics and Wright 2009, Applied Psycholinguistics 30:187-203; 9 Deaf
+    # signers, motion capture): the arm extends, so signs move forward (forward extent 79 -> 168 mm), up (median
+    # height +101 mm), toward the dominant side (+82 mm) and grow (volume x3.5); speed rises 53% while duration
+    # grows 11%, so a shouted sign is bigger and faster but not shorter (tempo 1, size carries the speed).
+    # Whispering (Crasborn 2003, as summarised by Emmorey et al. 2009): a smaller space, moved down and to one
+    # side, out of others' view, and pulled in toward the body. Middle rows are interpolated. The shouted rise is
+    # kept to 70 mm (measured: 101) so raised hands do not cover the face, which carries the grammar.
+    # Starting points for Deaf review, not findings about this avatar.
     return {
-        "whisper": Kinematics(0.60, 0.95, 0.30, (0.0, 0.08, 0.06)),
-        "soft":    Kinematics(0.85, 0.95, 0.40, (0.0, 0.03, 0.0)),
+        "whisper": Kinematics(0.60, 0.95, 0.30, (-0.04, 0.08, 0.06)),
+        "soft":    Kinematics(0.85, 0.97, 0.40, (-0.02, 0.03, 0.0)),
         "normal":  Kinematics(1.00, 1.00, 0.50, (0.0, 0.0, 0.0)),
-        "raised":  Kinematics(1.15, 1.08, 0.65, (0.04, 0.0, 0.0)),
-        "shout":   Kinematics(1.35, 1.15, 0.85, (0.08, 0.0, 0.0)),
+        "raised":  Kinematics(1.15, 1.00, 0.65, (0.045, -0.035, 0.04)),
+        "shout":   Kinematics(1.35, 0.95, 0.85, (0.09, -0.07, 0.08)),
     }
+
+
+# Face by voice level: how tense and open the face is, not what it means. No brow channels, so these never
+# touch the grammatical brows. Loud: eyes wider, lips parted and stretched with effort; whisper: lips held
+# close, eyes narrowed, shoulders drawn in (`shoulderHunch`, 0-1, read by the avatar). `gain` scales the emotion
+# layer (louder voices show feeling more strongly). Starting points for Deaf review.
+REGISTER_FACE: dict[str, dict[str, float]] = {
+    "whisper": {"gain": 0.7, "mouthPressLeft": 0.3, "mouthPressRight": 0.3, "mouthPucker": 0.12,
+                "eyeSquintLeft": 0.1, "eyeSquintRight": 0.1, "shoulderHunch": 0.6},
+    "soft":    {"gain": 0.85, "mouthPressLeft": 0.12, "mouthPressRight": 0.12, "shoulderHunch": 0.15},
+    "normal":  {"gain": 1.0},
+    "raised":  {"gain": 1.15, "eyeWideLeft": 0.15, "eyeWideRight": 0.15, "jawOpen": 0.05,
+                "mouthStretchLeft": 0.08, "mouthStretchRight": 0.08},
+    "shout":   {"gain": 1.3, "eyeWideLeft": 0.3, "eyeWideRight": 0.3, "jawOpen": 0.12,
+                "mouthStretchLeft": 0.18, "mouthStretchRight": 0.18, "mouthUpperUpLeft": 0.12,
+                "mouthUpperUpRight": 0.12, "noseSneerLeft": 0.08, "noseSneerRight": 0.08},
+}
 
 
 @dataclass(frozen=True)
@@ -60,6 +92,9 @@ class PlanParameters:
     tempo_bounds: tuple[float, float] = (0.7, 1.4)
     prominent: tuple[float, float, int] = (1.15, 0.15, 120)   # size x, tension +, hold ms
     strong: tuple[float, float, int] = (1.25, 0.15, 200)
+    # Stressed signs are raised in signing space (Wilbur and Schick 1987) and reach a little toward the viewer.
+    prominent_space: tuple[float, float, float] = (0.01, -0.015, 0.0)
+    strong_space: tuple[float, float, float] = (0.02, -0.03, 0.0)
     final_lengthening: float = 1.2
     medium_pause_share: float = 0.5
     medium_pause_cap_ms: int = 400
@@ -171,6 +206,7 @@ class SigningPlan:
     fit: dict
     budget_ms: float
     hesitation_spans: list[tuple[float, float]] = field(default_factory=list)
+    voice_level: str = "normal"
 
     @property
     def end_ms(self) -> float:
@@ -181,7 +217,7 @@ class SigningPlan:
         return {
             "utteranceId": self.utterance_id, "kind": self.kind,
             "videoStartMs": self.video_start_ms, "videoEndMs": self.video_end_ms, "gloss": self.gloss,
-            "kinematics": self.kinematics, "budgetMs": r(self.budget_ms), "endMs": r(self.end_ms),
+            "voiceLevel": self.voice_level, "kinematics": self.kinematics, "budgetMs": r(self.budget_ms), "endMs": r(self.end_ms),
             "signs": [{"gloss": s.gloss, "tokenIndex": s.token_index, "wordIndices": s.word_indices,
                        "startMs": r(s.start_ms), "durationMs": r(s.duration_ms), "holdMs": r(s.hold_ms),
                        "size": r(s.size), "tempo": r(s.tempo), "tension": r(s.tension),
@@ -301,6 +337,8 @@ def build_plan(d: Delivery, gloss: str, durations: DurationLookup | Mapping[str,
             s.size = clamp(s.size * mult, *p.size_bounds)
             s.tension = clamp(s.tension + tens, 0.0, 1.0)
             s.hold_ms += hold
+            dv = p.strong_space if top.prominent == "strong" else p.prominent_space
+            s.space = tuple(a + b for a, b in zip(s.space, dv))
             s.cues.append(f"{top.prominent}:{norm_word(top.text)}(P={top.prominence:.2f})")
             word = norm_word(top.text)
             if word in BIG_WORDS:
@@ -359,7 +397,8 @@ def build_plan(d: Delivery, gloss: str, durations: DurationLookup | Mapping[str,
         if anchor is not None:
             hes_spans.append((anchor.start_ms + anchor.duration_ms, anchor.end_ms))
 
-    target = affect_target(d.arousal, d.valence)
+    gain = REGISTER_FACE.get(d.voice_level, {}).get("gain", 1.0)
+    target = {n: v * gain for n, v in affect_target(d.arousal, d.valence).items()}
     end = (active[-1].end_ms if active else 0.0) + p.affect_tau_ms
     keyframes, state = _affect_keyframes(target, hes_spans, end, affect_start or {}, p)
 
@@ -372,7 +411,8 @@ def build_plan(d: Delivery, gloss: str, durations: DurationLookup | Mapping[str,
     return SigningPlan(d.utterance_id, "speech", d.start_ms, d.end_ms, " ".join(tokens),
                        {"size": round(kin.size, 3), "tempo": round(kin.tempo, 3), "tension": round(kin.tension, 3),
                         "spaceOffset": list(kin.space), "cues": kin_cues},
-                       active, kept_grammar, keyframes, state, boundaries, role, omitted, fit, budget, hes_spans)
+                       active, kept_grammar, keyframes, state, boundaries, role, omitted, fit, budget, hes_spans,
+                       d.voice_level)
 
 
 VOCATIVE_MAX_WORDS = 2
@@ -426,13 +466,19 @@ def _grammar(tokens, signs, d, q_after, p, topic_spans) -> list[TrackSegment]:
         cw = words_by_clause.get(cid, [])
         has_q = any(i in q_after for i in idx) or (bool(cw) and cw[-1].text.rstrip().endswith("?"))
         wh = [i for i in idx if tokens[i] in WH_SIGNS]
-        aux_initial = bool(cw) and norm_word(cw[0].text) in AUX_WORDS
+        first = norm_word(cw[0].text) if cw else ""
+        second = norm_word(cw[1].text) if len(cw) > 1 else ""
+        aux_initial = first in AUX_WORDS
+        aux_subject = aux_initial and second in SUBJECT_WORDS
+        # Captions from speech often lose the "?". English question word order still shows it: a wh-word then an
+        # auxiliary ("where are you from", "what's that"), or an auxiliary then its subject ("did you eat").
+        wh_initial = bool(wh) and (first in WH_WORDS and (second in WH_FOLLOWERS or "'" in cw[0].text))
         rising_here = d.contour == "rising" and cid == last_clause
-        if has_q and wh:
-            segs.append(TrackSegment("wh_question", idx[0], idx[-1], 1.0,
-                                     [f"gloss:{tokens[wh[0]]}", "punctuation:?"]))
-        elif not wh and (has_q or (aux_initial and rising_here)):
-            cues = ["punctuation:?"] if has_q else [f"syntax:aux-initial({norm_word(cw[0].text)})"]
+        if wh and (has_q or wh_initial):
+            cues = [f"gloss:{tokens[wh[0]]}", "punctuation:?" if has_q else f"syntax:wh-initial({first} {second})"]
+            segs.append(TrackSegment("wh_question", idx[0], idx[-1], 1.0, cues))
+        elif not wh and (has_q or aux_subject or (aux_initial and rising_here)):
+            cues = ["punctuation:?"] if has_q else [f"syntax:aux-initial({first} {second})"]
             intensity = 1.0
             if rising_here:
                 intensity = 1.1
@@ -620,11 +666,25 @@ def face_at(plan: SigningPlan, t: float, p: PlanParameters = PlanParameters()) -
             head_yaw += 8.0 * k * math.sin(2 * math.pi * 2.5 * (t - seg.start_ms) / 1000.0)
         elif seg.type == "wh_question":
             head_pitch = max(head_pitch, 4.0 * k)
+            # Cheek raise with the furrow: 79% of ASL wh-questions (Dachkovsky, Healy and Sandler 2013).
+            out["cheekSquintLeft"] = max(out.get("cheekSquintLeft", 0.0), 0.3 * k)
+            out["cheekSquintRight"] = max(out.get("cheekSquintRight", 0.0), 0.3 * k)
+            out["eyeSquintLeft"] = max(out.get("eyeSquintLeft", 0.0), 0.2 * k)
+            out["eyeSquintRight"] = max(out.get("eyeSquintRight", 0.0), 0.2 * k)
         elif seg.type == "yn_question":
             head_pitch = max(head_pitch, 5.0 * k)
             out["eyeWideLeft"] = max(out.get("eyeWideLeft", 0.0), 0.2 * k)
             out["eyeWideRight"] = max(out.get("eyeWideRight", 0.0), 0.2 * k)
     out["headYawDeg"], out["headPitchDeg"] = head_yaw, head_pitch
+    # Voice level: face tension and shoulders, added under the grammar (no brow channels) and ramped in and out
+    # with the signing so the face does not jump at the first frame.
+    reg = REGISTER_FACE.get(plan.voice_level, {})
+    if reg and plan.signs:
+        t0, t1 = plan.signs[0].start_ms, plan.end_ms
+        k = clamp(min((t - t0 + 200.0) / 200.0, (t1 + 300.0 - t) / 300.0), 0.0, 1.0)
+        for n, v in reg.items():
+            if n != "gain" and k:
+                out[n] = clamp(out.get(n, 0.0) + v * k, 0.0, 1.0)
     for s in plan.signs:
         if s.mouth and s.start_ms <= t < s.start_ms + s.duration_ms:
             for n in [n for n in out if n.startswith(("mouth", "jaw"))]:
