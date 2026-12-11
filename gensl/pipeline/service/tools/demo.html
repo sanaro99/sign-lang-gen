@@ -1,0 +1,208 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width">
+<title>Bruce demo: live or replay</title>
+<!-- Two modes, one page.
+     Live: plays a clip and streams its audio to the local service (http://127.0.0.1:8788) as it plays, the same
+     contract the extension uses. Speech to text, gloss, SignIR check and the signing plan all run now, and Bruce
+     signs each sentence the moment its plan arrives, so the lag on screen is the real lag.
+     Replay: plays plans saved earlier by tools/live_replay.py --save-plans, each sentence when it starts.
+     Setup: copy this file to pipeline/motion-assets/demo/index.html with the clip as clip.wav (and plans.json for
+     replay), serve the repository root (python -m http.server 8000), add "http://127.0.0.1:8000" to pageOrigins in
+     pipeline/config.json, start the service (python app.py), open http://127.0.0.1:8000/pipeline/motion-assets/demo/. -->
+<style>
+  body{font:16px/1.5 system-ui;margin:0;background:#15131a;color:#f2eef7;display:grid;grid-template-columns:minmax(380px,1fr) 460px;height:100vh}
+  iframe{border:0;width:100%;height:100vh;background:#222}
+  aside{overflow:auto;padding:18px;border-left:1px solid #3a3343}
+  h1{font-size:18px;margin:0 0 6px} small{color:#b9afc6}
+  button{font:inherit;background:#7540bc;color:#fff;border:0;border-radius:8px;padding:8px 16px;cursor:pointer;margin:4px 6px 4px 0}
+  button.alt{background:#3a3343} button:disabled{opacity:.5;cursor:default}
+  audio{width:100%;margin:10px 0}
+  .tabs button{background:#2a2433}.tabs button.on{background:#7540bc}
+  #status{font-size:13px;color:#c8bed3;min-height:1.5em}
+  .s{border:1px solid #3a3343;border-radius:10px;padding:8px 10px;margin:8px 0;opacity:.7}
+  .s.now{opacity:1;border-color:#b58cff}.s.bad{opacity:.6;border-style:dashed}
+  .g{font-family:ui-monospace,monospace;font-size:13px;color:#d7bcff}
+  .m{font-size:12px;color:#b9afc6}.alarm{color:#ff9b8a}.lag{color:#ffd28a}
+  label.file{font-size:13px;color:#c8bed3;display:block;margin-top:6px}
+</style>
+<iframe id="bruce" src="../../../avatar.html?embed&caption=1"></iframe>
+<aside>
+  <h1>Bruce signs a clip</h1>
+  <div class="tabs"><button id="tabLive" class="on">Live</button><button id="tabReplay">Replay saved run</button></div>
+  <small id="about"></small>
+  <audio id="audio" controls src="clip.wav"></audio>
+  <div><button id="go" disabled>Loading Bruce&hellip;</button><button id="stop" class="alt" disabled>Stop</button></div>
+  <label class="file">Or pick another audio or video file: <input type="file" id="file" accept="audio/*,video/*"></label>
+  <div id="status"></div>
+  <div id="list"></div>
+</aside>
+<script>
+const SERVICE = new URLSearchParams(location.search).get('service') || 'http://127.0.0.1:8788';
+const RATE = 16000, CHUNK = 4000;                        // 250 ms chunks, as the extension sends
+const $ = id => document.getElementById(id);
+const frame = $('bruce'), audio = $('audio'), go = $('go'), stop = $('stop'), list = $('list'), statusEl = $('status');
+const ABOUT = {
+  live: 'The clip plays and its audio streams to the local service as it plays. Speech to text (Parakeet), gloss (the local model on Ollama, with sign-list hints, discourse memory and retrieved examples), the SignIR check and the voice-shaped plan all run now. Bruce signs each sentence as soon as its plan arrives, so the lag you see is real. Experimental machine signing, not reviewed by Deaf signers.',
+  replay: 'Plays results saved from an earlier full run of the same pipeline, each sentence as it starts, so there is no lag. Experimental machine signing, not reviewed by Deaf signers.'};
+let mode = 'live', ready = false, nextId = 1, queue = [], busy = false;
+const waiters = {};
+const setStatus = t => statusEl.textContent = t;
+const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;'}[c]));
+
+// ---------------------------------------------------------------- Bruce
+addEventListener('message', e => {
+  const m = e.data || {};
+  if(m.type === 'gensl.ready'){ ready = true; go.disabled = false; go.textContent = 'Play clip with signing'; }
+  if((m.type === 'gensl.done' || m.type === 'gensl.error') && waiters[m.id]){ waiters[m.id](); delete waiters[m.id]; }
+});
+function play(p, rest){
+  return new Promise(res => { const id = nextId++; waiters[id] = res;
+    frame.contentWindow.postMessage({type: 'gensl.motion', id, handoff: {...p.motion, rest}, rest}, '*'); });
+}
+async function pump(){
+  if(busy) return; busy = true;
+  while(queue.length){ const p = queue.shift(); mark(p, 'now'); await play(p, queue.length === 0); mark(p, ''); }
+  busy = false;
+}
+function mark(p, cls){ const el = $('s' + p.seq); if(el){ el.className = 's ' + cls; if(cls === 'now') el.scrollIntoView({block: 'nearest'}); } }
+function card(p, extra){
+  const d = p.delivery || {}, c = p.check || {}, t = p.translation || {};
+  const el = document.createElement('div'); el.className = 's' + (p.motion ? '' : ' bad'); el.id = 's' + p.seq;
+  const start = p.videoStartMs != null ? (p.videoStartMs / 1000).toFixed(1) + 's' : '';
+  el.innerHTML = p.motion || p.english ? `<div>${esc((p.english || '').replace(/\*/g, ''))}</div><div class="g">${esc(p.gloss || '(no gloss: ' + p.outcome + ')')}</div>
+    <div class="m">${start}${d.voiceLevel ? ' &middot; voice ' + esc(d.voiceLevel) : ''}${c.verdict ? ' &middot; check <span class="' + (c.verdict === 'alarm' ? 'alarm' : '') + '">' + esc(c.verdict) + '</span>' : ''}
+    ${t.librarySwaps && t.librarySwaps.length ? ' &middot; swapped ' + esc(t.librarySwaps.map(s => s.from + ' to ' + s.to).join(', ')) : ''}
+    ${t.libraryUnplayable && t.libraryUnplayable.length ? ' &middot; no clip: ' + esc(t.libraryUnplayable.join(', ')) : ''}${extra || ''}</div>`
+    : `<div class="m">${start} &middot; ${esc(p.outcome)}${p.reason ? ' (' + esc(p.reason) + ')' : ''}</div>`;
+  list.appendChild(el);
+}
+
+// ---------------------------------------------------------------- replay
+let saved = null, sent = new Set();
+async function loadSaved(){
+  if(saved) return saved;
+  try { const j = await (await fetch('plans.json')).json(); saved = j.plans.filter(p => p.motion); }
+  catch { saved = []; }
+  return saved;
+}
+function replayTick(){
+  if(mode !== 'replay') return;
+  const t = audio.currentTime * 1000;
+  for(const p of saved) if(!sent.has(p.seq) && t >= p.videoStartMs){ sent.add(p.seq); queue.push(p); }
+  pump();
+}
+
+// ---------------------------------------------------------------- live
+let pcm = null, live = null, endedAt = 0;
+// Where the listener is on the clip's timeline; after the clip ends, time keeps running so lag stays honest.
+const heardMs = () => audio.ended ? audio.duration * 1000 + (performance.now() - endedAt) : audio.currentTime * 1000;              // live: {sid, sentTo, seq, after, poller, ender, started}
+async function decode(buf){
+  const tmp = new (window.AudioContext || window.webkitAudioContext)();
+  const decoded = await tmp.decodeAudioData(buf); tmp.close();
+  const off = new OfflineAudioContext(1, Math.ceil(decoded.duration * RATE), RATE);
+  const src = off.createBufferSource(); src.buffer = decoded; src.connect(off.destination); src.start();
+  const f = (await off.startRendering()).getChannelData(0);
+  const out = new Int16Array(f.length);
+  for(let i = 0; i < f.length; i++) out[i] = Math.max(-32768, Math.min(32767, Math.round(f[i] * 32767)));
+  return out;
+}
+const b64 = a => { const u = new Uint8Array(a.buffer, a.byteOffset, a.byteLength); let s = '';
+  for(let i = 0; i < u.length; i += 0x8000) s += String.fromCharCode.apply(null, u.subarray(i, i + 0x8000)); return btoa(s); };
+async function call(path, body, method = 'POST'){
+  const r = await fetch(SERVICE + path, {method, headers: {'content-type': 'application/json'}, body: body ? JSON.stringify(body) : undefined});
+  if(!r.ok && r.status !== 204){ let msg = r.status; try { msg = (await r.json()).error.message; } catch {} throw new Error(msg); }
+  return r.status === 204 ? null : r.json();
+}
+async function sendUpTo(ms){
+  // Stream every whole 250 ms chunk the listener has heard so far (pcm16 at the clip's own timeline).
+  const end = Math.min(pcm.length, Math.floor(ms * RATE / 1000));
+  while(live && (live.sentTo + CHUNK <= end || (end === pcm.length && live.sentTo < end))){
+    const a = live.sentTo, b = Math.min(a + CHUNK, pcm.length); live.sentTo = b;
+    await call(`/v1/streams/${live.sid}/audio`, {seq: live.seq++, videoStartMs: a * 1000 / RATE, videoEndMs: b * 1000 / RATE,
+      sampleRate: RATE, pcm16: b64(pcm.subarray(a, b))});
+  }
+}
+async function poll(){
+  if(!live) return;
+  const r = await call(`/v1/streams/${live.sid}/plans`, {after: live.after});
+  for(const p of r.plans){
+    live.after = Math.max(live.after, p.seq);
+    const lag = p.videoEndMs != null ? ((heardMs() - p.videoEndMs) / 1000) : null;
+    card(p, lag != null && p.motion ? ` &middot; <span class="lag">ready ${lag.toFixed(1)}s after the speaker finished</span>` : '');
+    if(p.motion){ queue.push(p); pump(); }
+  }
+  const s = r.status;
+  setStatus(`Live: ${s.plans} signed, ${s.pending} waiting${s.skippedBacklog ? `, ${s.skippedBacklog} skipped (fell too far behind)` : ''}${s.failed ? `, ${s.failed} failed` : ''}${audio.ended ? ' (clip ended, finishing the last sentences)' : ''}`);
+  if(audio.ended && live.flushed && s.pending === 0 && s.utterances <= s.plans + s.empty + s.failed + s.skippedBacklog) await endLive('Live run finished.');
+}
+async function startLive(){
+  if(!pcm){ setStatus('Reading the clip…'); pcm = await decode(await (await fetch(audio.currentSrc || audio.src)).arrayBuffer()); }
+  let health;
+  try { health = await call('/health', null, 'GET'); }
+  catch { setStatus(`The local service at ${SERVICE} is not answering, or does not allow this page. Start it (python app.py in pipeline/service) with "${location.origin}" in pageOrigins in pipeline/config.json.`); return false; }
+  // The service loads speech, speaker and translation models when it starts; a clip played before that only
+  // piles up a backlog. Wait for them (the first start after a reboot can take a minute).
+  for(let i = 0; !health.modelsWarm && i < 240; i++){
+    setStatus(`Warming up the models on the service (${i}s)…`);
+    await new Promise(r => setTimeout(r, 1000));
+    health = await call('/health', null, 'GET').catch(() => health);
+  }
+  setStatus('Opening a live stream…');
+  let sid;
+  try { sid = (await call('/v1/streams', {videoKey: 'demo-' + Date.now()})).streamId; }
+  catch(err){ setStatus('The service refused the stream: ' + err.message + '. Is ' + location.origin + ' in pageOrigins?'); return false; }
+  live = {sid, sentTo: 0, seq: 0, after: 0, flushed: false};
+  // One request of each kind in flight at a time, so chunks stay in order and plans are not read twice.
+  const guard = (key, fn, label) => async () => { if(!live || live[key]) return; live[key] = true;
+    try { await fn(); } catch(e){ setStatus(label + ' failed: ' + e.message); } finally { if(live) live[key] = false; } };
+  live.pump = setInterval(guard('sending', () => audio.paused ? null : sendUpTo(audio.currentTime * 1000), 'Sending audio'), 100);
+  live.poller = setInterval(guard('polling', poll, 'Reading plans'), 500);
+  return true;
+}
+async function endLive(msg){
+  if(!live) return; const l = live; live = null;
+  clearInterval(l.pump); clearInterval(l.poller);
+  try { await call(`/v1/streams/${l.sid}`, null, 'DELETE'); } catch {}
+  if(msg) setStatus(msg); stop.disabled = true;
+}
+audio.addEventListener('ended', async () => {
+  endedAt = performance.now();
+  if(mode !== 'live' || !live) return;
+  while(live && live.sending) await new Promise(r => setTimeout(r, 50));
+  if(!live) return; live.sending = true;
+  await sendUpTo(pcm.length * 1000 / RATE);
+  for(let k = 0; k < 4; k++){                       // a second of silence so the last sentence closes
+    const v0 = pcm.length * 1000 / RATE + k * 250;
+    await call(`/v1/streams/${live.sid}/audio`, {seq: live.seq++, videoStartMs: v0, videoEndMs: v0 + 250, sampleRate: RATE, pcm16: b64(new Int16Array(CHUNK))});
+  }
+  live.flushed = true; live.sending = false;
+});
+audio.addEventListener('seeked', async () => {
+  if(mode === 'replay'){ sent = new Set(saved.filter(p => p.videoStartMs < audio.currentTime * 1000).map(p => p.seq)); queue = []; return; }
+  if(live){ queue = []; live.sentTo = Math.floor(audio.currentTime * RATE);
+    await call(`/v1/streams/${live.sid}/reset`, {videoTimeMs: audio.currentTime * 1000}).catch(() => {}); }
+});
+audio.addEventListener('timeupdate', replayTick);
+
+// ---------------------------------------------------------------- controls
+go.onclick = async () => {
+  await endLive(); queue = []; list.innerHTML = ''; sent = new Set(); audio.pause(); audio.currentTime = 0;
+  if(mode === 'replay'){
+    await loadSaved();
+    if(!saved.length){ setStatus('No saved run (plans.json) next to this page.'); return; }
+    for(const p of saved) card(p); setStatus(`Replaying ${saved.length} saved sentences.`);
+  } else if(!(await startLive())) return;
+  stop.disabled = false; audio.play();
+};
+stop.onclick = async () => { audio.pause(); queue = []; await endLive('Stopped.'); };
+function setMode(m){
+  mode = m; $('tabLive').className = m === 'live' ? 'on' : ''; $('tabReplay').className = m === 'replay' ? 'on' : '';
+  $('about').textContent = ABOUT[m]; stop.onclick(); list.innerHTML = ''; setStatus('');
+}
+$('tabLive').onclick = () => setMode('live'); $('tabReplay').onclick = () => setMode('replay');
+$('file').onchange = e => { const f = e.target.files[0]; if(!f) return; stop.onclick(); pcm = null; saved = [];
+  audio.src = URL.createObjectURL(f); if(mode === 'replay') setMode('live'); setStatus('Loaded ' + f.name + '. Press Play to run it live.'); };
+addEventListener('pagehide', () => { if(live) fetch(SERVICE + `/v1/streams/${live.sid}`, {method: 'DELETE', keepalive: true}); });
+setMode('live');
+</script>
+</html>

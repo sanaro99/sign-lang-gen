@@ -75,10 +75,19 @@ to hear the end of the sentence (a 500 ms pause) plus speech recognition, transl
 is the slow part: about 6 seconds a sentence with gemma4:e4b on a laptop CPU, much less on a GPU.
 
 To test without a browser, run `python tools/live_replay.py --wav some-video.mp4 --seconds 90`. It replays a
-file through the whole pipeline and prints timings. To watch the result, add `--save-plans`, copy `tools/replay_demo.html` to
-`motion-assets/demo/index.html` with the plans as `plans.json` and the audio as `clip.wav`, serve the repository root
-(`python -m http.server 8000`) and open http://127.0.0.1:8000/pipeline/motion-assets/demo/. The demo page starts each sentence
-when the speaker starts it, since its plans are already made.
+file through the whole pipeline and prints timings.
+
+**Demo page (live or replay).** Copy `tools/demo.html` to `motion-assets/demo/index.html` and put a clip next to it
+as `clip.wav`. Serve the repository root (`python -m http.server 8000`), add `"pageOrigins": ["http://127.0.0.1:8000"]`
+to `config.json`, start the service, and open http://127.0.0.1:8000/pipeline/motion-assets/demo/.
+- **Live** streams the clip's audio to the service as it plays, exactly as the extension does: speech to text, gloss,
+  check and plan all run then, and Bruce signs each sentence the moment its plan arrives. Each sentence shows how long
+  after the speaker finished it was ready, so the lag is visible. Any local audio or video file can be picked instead.
+- **Replay saved run** plays `plans.json` from `live_replay.py --save-plans`, each sentence when the speaker starts it,
+  since its plans are already made.
+
+`pageOrigins` accepts only `http://127.0.0.1:<port>` and `http://localhost:<port>`; it is empty by default, so only the
+extension can call the service.
 
 ## Checks
 

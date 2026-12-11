@@ -287,3 +287,26 @@ def test_contract_validation(tmp_path):
         assert info["contractVersion"] == "1" and info["recogniser"] == "fake-asr"
         assert info["recipients"][0]["receives"] == ["video_audio"]
     run(app, check)
+
+
+def test_page_origins_loopback_only(tmp_path):
+    """A configured local page (the live demo) may open streams; other origins stay refused."""
+    from app import create_app
+    from voice.motion import MotionLibrary
+    page = "http://127.0.0.1:8000"
+    app = create_app(generator=Generator(), allowed_origin=ORIGIN, recogniser=FakeRecogniser(),
+                     translator=FakeTranslator(), rehearsal_dir=tmp_path / "rehearsal", embedder=None,
+                     motion_library=MotionLibrary(tmp_path / "no-library"), signir=FakeSignIR(), page_origins=[page])
+
+    async def act(c):
+        ok = await c.post("/v1/streams", json={"videoKey": "demo"}, headers={"Origin": page})
+        pre = await c.options("/v1/streams", headers={"Origin": page})
+        bad = await c.post("/v1/streams", json={"videoKey": "demo"}, headers={"Origin": "http://127.0.0.1:9999"})
+        return ok, pre, bad
+    ok, pre, bad = run(app, act)
+    assert ok.status_code == 201 and ok.headers["access-control-allow-origin"] == page
+    assert pre.status_code == 204 and pre.headers["access-control-allow-origin"] == page
+    assert bad.status_code == 403
+    import pytest
+    with pytest.raises(ValueError):
+        create_app(generator=Generator(), allowed_origin=ORIGIN, embedder=None, page_origins=["https://example.com"])

@@ -8,6 +8,7 @@ import asyncio
 import contextlib
 import json
 import os
+import re
 import time
 import uuid
 from contextlib import asynccontextmanager
@@ -21,6 +22,7 @@ from voice.stream import AudioStream, Dependencies, Rehearsal, decode_chunk
 
 MAX_STREAMS = 4
 STREAM_IDLE_S = 900
+LOOPBACK_ORIGIN = re.compile(r"http://(127\.0\.0\.1|localhost):\d{1,5}")
 
 ERRORS = {"invalid_request":(400,False),"forbidden_origin":(403,False),"session_not_found":(404,False),
     "session_closed":(410,False),"model_provider_error":(502,True),"model_provider_timeout":(504,True),
@@ -30,7 +32,8 @@ def error(category, message=None):
     return JSONResponse({"error":{"category":category,"retryable":retry,"message":message or category}},status_code=status)
 
 def create_app(generator=None, allowed_origin=None, timeout=120, recogniser=None,
-               translator=None, rehearsal_dir=None, embedder="auto", warm=False, motion_library=None, signir=None):
+               translator=None, rehearsal_dir=None, embedder="auto", warm=False, motion_library=None, signir=None,
+               page_origins=None):
     if embedder == "auto":
         from voice.speakers import Embedder
         embedder = Embedder()
@@ -39,6 +42,12 @@ def create_app(generator=None, allowed_origin=None, timeout=120, recogniser=None
     allowed_origin = allowed_origin or config.load().get("extensionOrigin", "")
     if not allowed_origin.startswith("chrome-extension://"):
         raise ValueError("Set extensionOrigin in pipeline/config.json to the extension's chrome-extension:// origin")
+    # Local web pages allowed besides the extension (the live demo page). Loopback http origins only.
+    pages = config.load().get("pageOrigins", []) if page_origins is None else page_origins
+    for o in pages:
+        if not LOOPBACK_ORIGIN.fullmatch(o):
+            raise ValueError(f"pageOrigins accepts only http://127.0.0.1:<port> or http://localhost:<port>, not {o!r}")
+    allowed = {allowed_origin, *pages}
     streams: dict[str, AudioStream] = {}
     rehearsal = Rehearsal(Path(rehearsal_dir) if rehearsal_dir else Path(__file__).resolve().parent / "rehearsal")
     voice_deps: dict = {}
@@ -112,18 +121,19 @@ def create_app(generator=None, allowed_origin=None, timeout=120, recogniser=None
     @app.middleware("http")
     async def boundary(request, call_next):
         if request.url.path not in ("/health", "/"):
-            if request.headers.get("origin") != allowed_origin:
+            if request.headers.get("origin") not in allowed:
                 return error("forbidden_origin")
         try: length=int(request.headers.get("content-length","0") or "0")
         except ValueError: return error("invalid_request")
         if length > 2_000_000:
             return error("invalid_request", "Request too large")
         if request.method == "OPTIONS":
-            return Response(status_code=204,headers={"Access-Control-Allow-Origin":allowed_origin,
+            return Response(status_code=204,headers={"Access-Control-Allow-Origin":request.headers["origin"],
                 "Access-Control-Allow-Methods":"GET, POST, DELETE, OPTIONS","Access-Control-Allow-Headers":"content-type,x-slg-session-key"})
         response = await call_next(request)
-        if request.headers.get("origin") == allowed_origin:
-            response.headers["Access-Control-Allow-Origin"] = allowed_origin
+        if request.headers.get("origin") in allowed:
+            response.headers["Access-Control-Allow-Origin"] = request.headers["origin"]
+            response.headers["Vary"] = "Origin"
         response.headers["Cache-Control"] = "no-store"
         return response
 
