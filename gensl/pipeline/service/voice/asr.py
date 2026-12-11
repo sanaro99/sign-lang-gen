@@ -15,7 +15,14 @@ import numpy as np
 from .delivery import Word
 
 # Fetched once by tools/fetch_models.py; the service never downloads at runtime.
-MODELS_DIR = Path(__file__).resolve().parents[1] / "models"
+def _models_dir() -> Path:
+    import sys
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+    import config
+    return config.path("modelsDir") or Path(__file__).resolve().parents[1] / "models"
+
+
+MODELS_DIR = _models_dir()
 
 
 class Recogniser(Protocol):

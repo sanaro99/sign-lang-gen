@@ -4,7 +4,7 @@ Uses the in-process service with Parakeet and the local Gemma model, sends
 250 ms chunks at playback pace, and reports per-stage latency. Writes
 numbers only to --out; prints a few example plans to the console.
 
-    python tools/live_replay.py --seconds 90 --out bench/latency.json
+    python tools/live_replay.py --wav talk.mp4 --seconds 90 --out bench/latency.json
 """
 from __future__ import annotations
 
@@ -22,7 +22,21 @@ import numpy as np
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT / "tools"))
-from asr_bench import CLIPS, decode
+
+
+def decode(path: Path) -> np.ndarray:
+    """Any audio or video file, as 16 kHz mono int16."""
+    import av
+    out = []
+    with av.open(str(path)) as c:
+        resampler = av.AudioResampler(format="s16", layout="mono", rate=16000)
+        for frame in c.decode(c.streams.audio[0]):
+            for f in resampler.resample(frame):
+                out.append(f.to_ndarray().reshape(-1))
+        for f in resampler.resample(None):
+            out.append(f.to_ndarray().reshape(-1))
+    return np.concatenate(out).astype(np.int16)
+
 
 import config  # noqa: E402
 ORIGIN = config.load()["extensionOrigin"] or "chrome-extension://" + "a" * 32
@@ -30,7 +44,7 @@ ORIGIN = config.load()["extensionOrigin"] or "chrome-extension://" + "a" * 32
 
 async def main(args) -> None:
     from app import create_app
-    source = args.wav or CLIPS[args.clip][0]
+    source = args.wav
     pcm = decode(source)[: int(args.seconds * 16000)]
     app = create_app(allowed_origin=ORIGIN, rehearsal_dir=ROOT / "rehearsal", warm=True)
     async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://127.0.0.1:8787",
@@ -112,12 +126,11 @@ def _lag_from_start(ok: list[dict]) -> dict:
 
 if __name__ == "__main__":
     ap = argparse.ArgumentParser()
-    ap.add_argument("--clip", type=int, default=0)
     ap.add_argument("--seconds", type=float, default=90)
     ap.add_argument("--speed", type=float, default=1.0)
     ap.add_argument("--show", type=int, default=8)
     ap.add_argument("--out", type=Path)
     ap.add_argument("--debug", action="store_true", help="print every plan with its measurements")
-    ap.add_argument("--wav", type=Path, help="replay this audio file instead of a benchmark clip")
+    ap.add_argument("--wav", type=Path, required=True, help="the audio or video file to replay")
     ap.add_argument("--save-plans", type=Path, help="write the full plans (with the slg-motion/1 handoffs) here")
     asyncio.run(main(ap.parse_args()))

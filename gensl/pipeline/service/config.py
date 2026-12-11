@@ -11,6 +11,7 @@ the pipeline/ folder.
   glossRepo       SLG_GLOSS_REPO     The sign_language_gen checkout (its aslgloss prompt and parser).
   signirRepo      SLG_SIGNIR_REPO    The SignIR checkout. Empty: the gloss check is skipped and says so.
   motionLibrary   SLG_MOTION_LIBRARY The built motion library (tools/build_motion_library.py).
+  modelsDir       SLG_MODELS_DIR     Speech and speaker models (tools/fetch_models.py puts them here).
   extensionOrigin SLG_EXTENSION_ORIGIN  The browser extension allowed to call the service.
 """
 from __future__ import annotations
@@ -29,9 +30,11 @@ DEFAULTS = {
     "glossRepo": "../../sign_language_gen",
     "signirRepo": "../../signir",
     "motionLibrary": "motion-assets/library",
+    "modelsDir": "service/models",
     "extensionOrigin": "",
 }
 ENV = {"glossRepo": "SLG_GLOSS_REPO", "signirRepo": "SLG_SIGNIR_REPO", "motionLibrary": "SLG_MOTION_LIBRARY",
+       "modelsDir": "SLG_MODELS_DIR",
        "extensionOrigin": "SLG_EXTENSION_ORIGIN"}
 LLM_ENV = {"baseUrl": "SLG_LLM_BASE_URL", "model": "SLG_MODEL", "apiKey": "SLG_LLM_API_KEY"}
 

@@ -1,0 +1,84 @@
+/**
+ * The Bruce avatar in an extension-page iframe, driven through its postMessage interface
+ * (D:\gitgit\sign-lang-gen-avatar\DRIVING.md). Replies are accepted only from that frame and origin.
+ */
+import type { AvatarItem } from './avatarItem';
+import { MOTION_VERSION, type MotionHandoff } from './protocol';
+
+export interface PlayResult {stopped:boolean; skipped:string[]; seconds:number}
+/** What the avatar measured while playing a motion handoff (sign start times, face samples, joint continuity). */
+export interface MotionReport extends PlayResult {
+ plannedSeconds:number;
+ signs:{gloss:string;kind:string;plannedMs:number;startedMs:number|null}[];
+ continuity:Record<string,{maxDegPer60fpsFrame:number;bone:string;frames:number}>;
+ face:{tMs:number;plannedBrowUp:number;shownBrowUp:number|null;headPitchDeg:number}[];
+}
+
+export class AvatarFrame {
+ readonly iframe:HTMLIFrameElement;
+ private readonly origin:string;
+ private nextId=1;
+ private waiting=new Map<number,(m:Record<string,unknown>)=>void>();
+ ready=false;
+ /** The avatar plays slg-motion/1 handoffs (recorded motion, face track). */
+ motion=false;
+ signs:string[]=[];
+ onReady:()=>void=()=>{};
+ onError:(message:string)=>void=()=>{};
+ private listener=(e:MessageEvent)=>this.receive(e);
+
+ constructor(){
+  const url=new URL(chrome.runtime.getURL('avatar/avatar.html'));
+  url.searchParams.set('embed','1');url.searchParams.set('caption','0');
+  this.origin=url.origin;
+  this.iframe=document.createElement('iframe');
+  this.iframe.src=url.href;
+  this.iframe.title='ASL signing avatar';
+  this.iframe.setAttribute('aria-label','ASL signing avatar');
+  this.iframe.allow='';
+  this.iframe.style.cssText='border:0;width:100%;height:100%;display:block;background:#132f4d';
+  window.addEventListener('message',this.listener);
+ }
+
+ private receive(e:MessageEvent){
+  if(e.source!==this.iframe.contentWindow||e.origin!==this.origin)return;
+  const m=e.data as Record<string,unknown>|null;
+  if(!m||typeof m!=='object'||typeof m['type']!=='string')return;
+  if(m['type']==='gensl.ready'){
+   this.ready=true;
+   this.motion=Array.isArray(m['motion'])&&(m['motion'] as unknown[]).includes(MOTION_VERSION);
+   this.signs=Array.isArray(m['signs'])?(m['signs'] as unknown[]).filter((s):s is string=>typeof s==='string'):[];
+   this.onReady();
+  }
+  if(m['type']==='gensl.error')this.onError(String(m['message']??'avatar error'));
+  const id=m['id'];
+  if(typeof id==='number'&&this.waiting.has(id)){this.waiting.get(id)!(m);this.waiting.delete(id);}
+ }
+
+ private send(msg:Record<string,unknown>):Promise<Record<string,unknown>>{
+  const win=this.iframe.contentWindow;
+  if(!win)return Promise.reject(new Error('avatar frame not attached'));
+  const id=this.nextId++;
+  return new Promise(resolve=>{this.waiting.set(id,resolve);win.postMessage({...msg,id},this.origin);});
+ }
+
+ async play(item:AvatarItem):Promise<PlayResult>{
+  const r=await this.send({type:'gensl.play',...item});
+  if(r['type']==='gensl.error')throw new Error(String(r['message']));
+  return {stopped:r['stopped']===true,skipped:Array.isArray(r['skipped'])?(r['skipped'] as string[]):[],seconds:Number(r['seconds'])||0};
+ }
+ async playMotion(handoff:MotionHandoff,opts:{rest:boolean}):Promise<MotionReport>{
+  const r=await this.send({type:'gensl.motion',handoff,rest:opts.rest});
+  if(r['type']==='gensl.error')throw new Error(String(r['message']));
+  return {...(r as unknown as MotionReport),stopped:r['stopped']===true,skipped:Array.isArray(r['skipped'])?(r['skipped'] as string[]):[],seconds:Number(r['seconds'])||0};
+ }
+ stop(){return this.send({type:'gensl.stop'}).catch(()=>({}));}
+ speed(value:number){return this.send({type:'gensl.speed',value}).catch(()=>({}));}
+
+ dispose(){
+  window.removeEventListener('message',this.listener);
+  for(const r of this.waiting.values())r({type:'gensl.done',stopped:true,skipped:[],seconds:0});
+  this.waiting.clear();
+  this.iframe.remove();
+ }
+}

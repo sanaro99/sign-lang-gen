@@ -10,5 +10,6 @@
   "glossRepo": "../../sign_language_gen",
   "signirRepo": "../../signir",
   "motionLibrary": "motion-assets/library",
-  "extensionOrigin": "chrome-extension://REPLACE-WITH-YOUR-EXTENSION-ID"
+  "modelsDir": "service/models",
+  "extensionOrigin": "chrome-extension://cpcohlbhfkfccielappglkngmmlojjnh"
 }
