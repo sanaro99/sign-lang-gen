@@ -1,8 +1,9 @@
 <!doctype html>
 <html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width">
 <title>Bruce replay demo</title>
-<!-- Plays a clip's audio and, like the extension, sends each sentence's slg-motion/1 handoff to Bruce once it
-     has been spoken. Made by copying it, the plans (live_replay.py --save-plans) and the clip into pipeline/motion-assets/demo/; serve the repository root over http. -->
+<!-- Plays a clip's audio and sends each sentence's slg-motion/1 handoff to Bruce as soon as the sentence starts.
+     The plans are already made, so there is no reason to wait for the speaker to finish (the live extension
+     signs each sentence the moment its plan arrives). Made by copying it, the plans (live_replay.py --save-plans) and the clip into pipeline/motion-assets/demo/; serve the repository root over http. -->
 <style>
   body{font:16px/1.5 system-ui;margin:0;background:#15131a;color:#f2eef7;display:grid;grid-template-columns:minmax(380px,1fr) 440px;height:100vh}
   iframe{border:0;width:100%;height:100vh;background:#222}
@@ -48,7 +49,7 @@ async function pump(){
 function mark(p, cls){ const el = document.getElementById('s' + p.seq); if(el){ el.className = 's ' + cls; if(cls === 'now') el.scrollIntoView({block: 'nearest'}); } }
 audio.addEventListener('timeupdate', () => {
   const t = audio.currentTime * 1000;
-  for(const p of plans) if(!sent.has(p.seq) && t >= p.videoEndMs){ sent.add(p.seq); queue.push(p); mark(p, 'heard'); }
+  for(const p of plans) if(!sent.has(p.seq) && t >= p.videoStartMs){ sent.add(p.seq); queue.push(p); }
   pump();
 });
 audio.addEventListener('seeked', () => { if(audio.currentTime < 0.5){ sent.clear(); queue = []; } });

@@ -70,12 +70,15 @@ Most of this code comes from the kirosign project (MIT-0). See "Where it came fr
 ## Run
 
 From `service/`, run `python app.py`. Open a YouTube video, choose **Enable signing**, allow audio, and play.
-Bruce signs each sentence about 2 seconds after the speaker finishes.
+Bruce signs each sentence as soon as its plan is ready; nothing waits on purpose. The wait you see is the time
+to hear the end of the sentence (a 500 ms pause) plus speech recognition, translation and the check. Translation
+is the slow part: about 6 seconds a sentence with gemma4:e4b on a laptop CPU, much less on a GPU.
 
 To test without a browser, run `python tools/live_replay.py --wav some-video.mp4 --seconds 90`. It replays a
 file through the whole pipeline and prints timings. To watch the result, add `--save-plans`, copy `tools/replay_demo.html` to
 `motion-assets/demo/index.html` with the plans as `plans.json` and the audio as `clip.wav`, serve the repository root
-(`python -m http.server 8000`) and open http://127.0.0.1:8000/pipeline/motion-assets/demo/.
+(`python -m http.server 8000`) and open http://127.0.0.1:8000/pipeline/motion-assets/demo/. The demo page starts each sentence
+when the speaker starts it, since its plans are already made.
 
 ## Checks
 
