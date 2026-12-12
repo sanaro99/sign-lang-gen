@@ -1,8 +1,8 @@
 {
-  "name": "sign-lang-gen-avatar-extension",
-  "version": "0.1.0",
+  "name": "gensl-extension",
+  "version": "0.2.0",
   "private": true,
-  "description": "Chromium MV3 extension: signs a YouTube video's speech with the Bruce avatar, using the local pipeline service.",
+  "description": "Chromium MV3 extension: an ASL button in YouTube's player bar; Bruce signs the video's speech, using the local GenSL service.",
   "type": "module",
   "engines": {
     "node": "^22.12.0 || >=24.0.0"
@@ -15,7 +15,8 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "check:build": "node scripts/check-build.mjs",
-    "check": "npm run typecheck && npm test && npm run build && npm run check:build"
+    "check": "npm run typecheck && npm test && npm run build && npm run check:build",
+    "e2e": "node test/e2e/overlay.e2e.mjs"
   },
   "devDependencies": {
     "@playwright/test": "1.65.0",

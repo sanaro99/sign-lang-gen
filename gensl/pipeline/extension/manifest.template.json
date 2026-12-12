@@ -1,6 +1,6 @@
 {
   "manifest_version": 3,
-  "name": "Sign Lang Gen avatar ({{FLAVOR}})",
+  "name": "GenSL: ASL signing for YouTube ({{FLAVOR}})",
   "version": "{{VERSION}}",
   "description": "Experimental ASL signing avatar for YouTube videos, driven by each video's audio and processed on this computer.",
   "permissions": [

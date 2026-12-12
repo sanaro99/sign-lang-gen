@@ -65,11 +65,14 @@ Most of this code comes from the kirosign project (MIT-0). See "Where it came fr
 6. **Extension.** In `extension/`, run `npm ci`, then `npm run build`. Load `extension/dist/demo` in Chrome
    (open chrome://extensions, turn on Developer mode, choose Load unpacked). Its ID is
    `cpcohlbhfkfccielappglkngmmlojjnh`, which matches `extensionOrigin` in the example settings. Turn off the
-   kirosign extension while you use this one, because both put an overlay on YouTube.
+   kirosign extension while you use this one, because both put an overlay on YouTube. Instead of building it,
+   you can download a ready zip from the repository's Actions page (each "GenSL" run keeps one) or from a
+   `gensl-extension-v*` release, unzip it and load that folder.
 
 ## Run
 
-From `service/`, run `python app.py`. Open a YouTube video, choose **Enable signing**, allow audio, and play.
+From `service/`, run `python app.py`. Open a YouTube video, click the **ASL** button in the player bar (next to CC),
+allow audio, and play. How the signing window works is in `extension/README.md`.
 Bruce signs each sentence as soon as its plan is ready; nothing waits on purpose. The wait you see is the time
 to hear the end of the sentence (a 500 ms pause) plus speech recognition, translation and the check. Translation
 is the slow part: about 6 seconds a sentence with gemma4:e4b on a laptop CPU, much less on a GPU.
@@ -92,7 +95,10 @@ extension can call the service.
 ## Checks
 
 - Service: `python -m pytest tests -q` (in `service/`)
-- Extension: `npm run check` (in `extension/`)
+- Extension: `npm run check` (in `extension/`), then `npm run e2e`, which loads the built extension into Chromium on
+  a stand-in YouTube page with a stand-in service (add `--shots <folder>` for screenshots).
+- GitHub runs all of these on every change to `gensl/` (`.github/workflows/gensl.yml`) and keeps the packaged
+  extension zip. Pushing a tag like `gensl-extension-v0.2.0` also publishes it as a release.
 
 ## What changed from kirosign
 

@@ -1,0 +1,101 @@
+# GenSL pipeline: tests the browser extension and the local service on every push and pull request that
+# touches gensl/, packages the extension as a zip you can load in Chrome, and publishes a release when a
+# tag like gensl-extension-v0.2.0 is pushed.
+name: GenSL
+
+on:
+  push:
+    branches: [main]
+    tags: ['gensl-extension-v*']
+    paths: ['gensl/**', '.github/workflows/gensl.yml']
+  pull_request:
+    paths: ['gensl/**', '.github/workflows/gensl.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: gensl-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  extension:
+    name: Extension (types, tests, build, browser check, package)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: gensl/pipeline/extension
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: gensl/pipeline/extension/package-lock.json
+      - run: npm ci
+      # Type check, unit and property tests, both builds, and the package checks (permissions, no remote code,
+      # the shared avatar from gensl/avatar.html bundled in).
+      - run: npm run check
+      - name: Install Chromium for the browser check
+        run: npx playwright install --with-deps chromium
+      # Loads the built extension into Chromium on a stand-in YouTube page with a stand-in local service.
+      - name: Browser check (stand-in YouTube page)
+        run: npm run e2e -- --shots e2e-screenshots
+      - name: Package the extension
+        id: pack
+        run: |
+          version=$(node -p "require('./package.json').version")
+          name="gensl-extension-${version}-${GITHUB_SHA::7}"
+          (cd dist/demo && zip -qr "../../${name}.zip" .)
+          echo "name=${name}" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ steps.pack.outputs.name }}
+          path: gensl/pipeline/extension/${{ steps.pack.outputs.name }}.zip
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: e2e-screenshots
+          path: gensl/pipeline/extension/e2e-screenshots/
+          if-no-files-found: ignore
+
+  service:
+    name: Service (Python tests)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: gensl/pipeline/service
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+          cache: pip
+          cache-dependency-path: gensl/pipeline/service/requirements.txt
+      - run: pip install -r requirements.txt
+      - run: python -m pytest tests -q
+
+  release:
+    name: Publish the extension zip
+    if: startsWith(github.ref, 'refs/tags/gensl-extension-v')
+    needs: [extension, service]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: gensl-extension-*
+          merge-multiple: true
+      - name: Create the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" gensl-extension-*.zip \
+            --title "GenSL extension ${GITHUB_REF_NAME#gensl-extension-v}" \
+            --notes "Unzip, then in Chrome open chrome://extensions, turn on Developer mode and choose Load unpacked. Needs the GenSL service running on this computer (gensl/pipeline/README.md). Experimental machine signing, pending Deaf ASL review."

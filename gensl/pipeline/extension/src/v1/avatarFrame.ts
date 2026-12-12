@@ -25,18 +25,23 @@ export class AvatarFrame {
  signs:string[]=[];
  onReady:()=>void=()=>{};
  onError:(message:string)=>void=()=>{};
+ /** Where the character is in the frame, as fractions (the avatar page reports it as he moves). */
+ onBounds:(box:unknown)=>void=()=>{};
  private listener=(e:MessageEvent)=>this.receive(e);
 
  constructor(){
   const url=new URL(chrome.runtime.getURL('avatar/avatar.html'));
   url.searchParams.set('embed','1');url.searchParams.set('caption','0');
+  url.searchParams.set('bg','none');   // only the character is drawn; the overlay decides what goes behind him
   this.origin=url.origin;
   this.iframe=document.createElement('iframe');
   this.iframe.src=url.href;
   this.iframe.title='ASL signing avatar';
   this.iframe.setAttribute('aria-label','ASL signing avatar');
   this.iframe.allow='';
-  this.iframe.style.cssText='border:0;width:100%;height:100%;display:block;background:#132f4d';
+  // Same color-scheme as the avatar page, or Chrome paints the frame opaque instead of see-through.
+  // Hidden until the avatar is ready, so its loading page never shows; then it fades in.
+  this.iframe.style.cssText='border:0;width:100%;height:100%;display:block;background:transparent;color-scheme:dark;opacity:0;transition:opacity .4s';
   window.addEventListener('message',this.listener);
  }
 
@@ -46,10 +51,12 @@ export class AvatarFrame {
   if(!m||typeof m!=='object'||typeof m['type']!=='string')return;
   if(m['type']==='gensl.ready'){
    this.ready=true;
+   this.iframe.style.opacity='1';
    this.motion=Array.isArray(m['motion'])&&(m['motion'] as unknown[]).includes(MOTION_VERSION);
    this.signs=Array.isArray(m['signs'])?(m['signs'] as unknown[]).filter((s):s is string=>typeof s==='string'):[];
    this.onReady();
   }
+  if(m['type']==='gensl.bounds')this.onBounds(m);
   if(m['type']==='gensl.error')this.onError(String(m['message']??'avatar error'));
   const id=m['id'];
   if(typeof id==='number'&&this.waiting.has(id)){this.waiting.get(id)!(m);this.waiting.delete(id);}

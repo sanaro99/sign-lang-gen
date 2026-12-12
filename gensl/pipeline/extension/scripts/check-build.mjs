@@ -25,6 +25,11 @@ for(const flavor of ['demo','dev']){
  const js=await readFile(path.join(dir,'avatar/avatar.js'),'utf8');
  assert(!/https:\/\/cdn\.jsdelivr\.net|from\s*["']https?:/.test(js),'Remote import in avatar.js');
  assert(/gensl\.play/.test(js),'avatar.js lacks the control interface');
+ // The one shared avatar player (gensl/avatar.html), with the latest motion work: natural-motion clean-up
+ // (NATURAL-MOTION.md), the see-through embed and the character-bounds messages the overlay needs.
+ assert(/nonatural/.test(js),'avatar.js is not the current shared player (no natural-motion code)');
+ assert(/gensl\.bounds/.test(js),'avatar.js does not report where the character is (gensl.bounds)');
+ assert(/bg=none|'bg'/.test(js)||/get\(["']bg["']\)/.test(js),'avatar.js lacks the see-through embed option');
  assert((await stat(path.join(dir,'avatar/bruce.glb'))).size>10e6,'bruce.glb missing');
  for(const t of ['Hair_S_Casual_CardsAtlas_Attribute_a.png','Eyebrows_M_FlatThick_CardsAtlas_Attribute_a.png'])
   await stat(path.join(dir,'avatar/textures',t));
