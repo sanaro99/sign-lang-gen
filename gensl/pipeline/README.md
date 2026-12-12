@@ -73,7 +73,30 @@ Most of this code comes from the kirosign project (MIT-0). See "Where it came fr
 
 From `service/`, run `python app.py`. Open a YouTube video, click the **ASL** button in the player bar (next to CC),
 allow audio, and play. How the signing window works is in `extension/README.md`.
-Bruce signs each sentence as soon as its plan is ready; nothing waits on purpose. The wait you see is the time
+### Whole-video preparation (on by default)
+
+When you turn signing on, the service downloads the video's whole audio from YouTube (with `yt-dlp`, installed by
+`requirements.txt`; keep it current with `pip install -U yt-dlp`, since YouTube changes often). It then finds every
+sentence and translates them one by one in the background, starting with the part you are watching and moving
+forward, even while the video is paused. The downloaded file is deleted as soon as it is read.
+
+- **Nothing ever blocks playback.** You can play at any time; Bruce signs every sentence that is ready when the video
+  reaches it. If you want signing all the way through, pause for a while and let it catch up.
+- **Progress** shows as a blue line under the ASL button and as a note under Bruce ("Ready up to 4:10 · 35% prepared").
+  When you jump ahead, preparation moves to the new spot.
+- **Ready sentences are kept** like rehearsals, so watching the video again (or another tab with the same video) starts
+  fully prepared.
+- **If the download fails** (live streams, videos over 3 hours, a blocked download, or `yt-dlp` not installed), the
+  note says why and the extension falls back to listening to the audio as it plays, a few seconds behind.
+- Turn it off with `"prepare": false` in `config.json`; the extension then always listens live.
+
+> **Demo only.** Downloading YouTube audio is outside YouTube's terms of service. It is here for the demo and research
+> prototype only. Before real or commercial users, get YouTube's permission or replace it (for example with live
+> listening only, or captions through an approved route).
+
+### Live listening
+
+Without preparation, Bruce signs each sentence as soon as its plan is ready; nothing waits on purpose. The wait you see is the time
 to hear the end of the sentence (a 500 ms pause) plus speech recognition, translation and the check. Translation
 is the slow part: about 6 seconds a sentence with gemma4:e4b on a laptop CPU, much less on a GPU.
 

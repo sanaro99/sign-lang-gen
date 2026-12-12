@@ -7,7 +7,7 @@
 import { sha256Hex } from '../core/consent';
 import type { AudioDisclosure } from './protocol';
 
-export type AudioDataKind='video_audio'|'recognised_text'|'gloss';
+export type AudioDataKind='video_audio'|'video_address'|'recognised_text'|'gloss';
 export interface AudioRecipient {
  role:'generation_service'|'model_provider'|'signing_renderer';
  name:string; origin?:string; model?:string;
@@ -16,6 +16,7 @@ export interface AudioRecipient {
 }
 
 const KIND_LABEL:Record<AudioDataKind,string>={video_audio:'audio of the current video',
+ video_address:'which video you are watching, to download its whole audio from YouTube and prepare the signing ahead of time',
  recognised_text:'text recognised from that audio',gloss:'ASL gloss and signing plans'};
 const ROLE_LABEL:Record<AudioRecipient['role'],string>={generation_service:'Local service',
  model_provider:'Translation model',signing_renderer:'Signing avatar'};
@@ -28,7 +29,8 @@ export class InfoError extends Error {}
 
 /** Validates the parts of `/v1/info` the disclosure needs. Throws InfoError. */
 export function recipientsFromInfo(raw:unknown,serviceOrigin:string):AudioRecipient[]{
- const info=raw as {contractVersion?:unknown;recipients?:unknown}|null;
+ const info=raw as {contractVersion?:unknown;recipients?:unknown;prepare?:{available?:unknown}}|null;
+ const prepares=info?.prepare?.available===true;
  if(!info||info.contractVersion!=='1'||!Array.isArray(info.recipients)||info.recipients.length===0||info.recipients.length>8)
   throw new InfoError('Service info is not contract v1');
  const out:AudioRecipient[]=[];
@@ -37,7 +39,7 @@ export function recipientsFromInfo(raw:unknown,serviceOrigin:string):AudioRecipi
   if(role!=='generation_service'&&role!=='model_provider')throw new InfoError('Unknown recipient role');
   if(typeof name!=='string'||!name.trim()||name.length>200)throw new InfoError('Recipient has no name');
   if(loc!=='this_device'&&loc!=='remote')throw new InfoError('Recipient has no declared location');
-  const receives:AudioDataKind[]=role==='generation_service'?['video_audio']:['recognised_text'];
+  const receives:AudioDataKind[]=role==='generation_service'?(prepares?['video_audio','video_address']:['video_audio']):['recognised_text'];
   const rec:AudioRecipient={role,name,declaredLocation:loc,receives};
   if(role==='generation_service')rec.origin=serviceOrigin;
   else if(typeof r['origin']==='string')rec.origin=r['origin'];
@@ -64,8 +66,10 @@ export async function buildAudioDisclosure(recipients:readonly AudioRecipient[])
   if(r.origin)id.push(`at ${r.origin}`);
   return `${id.join(', ')}. Location: ${r.declaredLocation==='this_device'?'this device':'off this device'}. Receives: ${r.receives.map(k=>KIND_LABEL[k]).join(', ')}.`;
  });
+ const downloads=all.some(r=>r.receives.includes('video_address'));
  const summary=allOnDevice
   ?'The audio of the video you are watching is processed on this computer. Nothing is sent off your device. Audio is kept in memory only and discarded once each sentence is processed.'
+   +(downloads?' To have the signing ready ahead of time, the local service downloads the video\u2019s whole audio from YouTube; the downloaded file is deleted as soon as it is read.':'')
   :'The audio of the video you are watching, or text recognised from it, will be sent off your device to the recipients below.';
  return {fingerprint:await sha256Hex(canonical(all)),summary,lines,allOnDevice};
 }

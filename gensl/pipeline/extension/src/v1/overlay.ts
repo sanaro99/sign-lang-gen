@@ -66,6 +66,7 @@ details.menu summary::-webkit-details-marker{display:none}
 .corner.nw{left:-6px;top:-6px;cursor:nwse-resize}.corner.ne{right:-6px;top:-6px;cursor:nesw-resize}
 .corner.sw{left:-6px;bottom:-6px;cursor:nesw-resize}.corner.se{right:-6px;bottom:-6px;cursor:nwse-resize}
 .under{position:absolute;left:50%;bottom:8px;transform:translateX(-50%);display:flex;flex-direction:column;align-items:center;gap:4px;max-width:94%;pointer-events:none;z-index:1}
+.prog{width:120px;max-width:80%;height:3px;border-radius:2px;background:#ffffff33;overflow:hidden}.prog i{display:block;height:100%;background:#8fd3ff;transition:width .4s}
 .gloss{font:600 13px/1.3 system-ui,sans-serif;letter-spacing:.05em;background:#000000b8;padding:3px 9px;border-radius:5px;text-align:center}
 .pill{display:flex;align-items:center;gap:6px;background:#0a2540e0;border:1px solid #3a6a96;border-radius:999px;padding:3px 10px;font-size:11.5px;pointer-events:auto;white-space:nowrap;max-width:100%;overflow:hidden;text-overflow:ellipsis}
 .pill.warn{border-color:#ffb020;color:#ffd27a}.pill button{padding:1px 8px;border-radius:999px}
@@ -118,6 +119,7 @@ export class Overlay {
  private pillDots:HTMLElement|null=null;
  private pillRetry:HTMLButtonElement|null=null;
  private glossEl:HTMLElement|null=null;
+ private progEl:HTMLElement|null=null;
  private live:HTMLElement|null=null;
  private retryButton:HTMLButtonElement|null=null;
  private why:HTMLDetailsElement|null=null;
@@ -233,7 +235,9 @@ export class Overlay {
   this.pillText=el('span');
   this.pillRetry=button('Retry connecting to the local service',e=>{e.stopPropagation();this.act.retry();},'Retry');this.pillRetry.hidden=true;
   this.pill.append(this.pillDots,this.pillText,this.pillRetry);
-  under.append(this.glossEl,this.pill);
+  this.progEl=el('div');this.progEl.className='prog';this.progEl.hidden=true;this.progEl.append(el('i'));
+  this.progEl.setAttribute('role','progressbar');this.progEl.setAttribute('aria-label','Signing prepared for this video');
+  under.append(this.glossEl,this.pill,this.progEl);
 
   const corners=(['nw','ne','sw','se'] as Corner[]).map(c=>{
    const b=button(`Resize the signing window from the ${c} corner`,()=>{},'');b.className='corner '+c;b.title='Drag to resize';this.dragResize(b,c);return b;
@@ -355,6 +359,16 @@ export class Overlay {
   this.pillDots!.hidden=tone!=='busy';
   this.pillText!.textContent=text;
   this.pillRetry!.hidden=!opts.retry;
+ }
+ /** How much of the video's signing is prepared (0..1), as a thin bar under the note; null hides it. */
+ progress(fraction:number|null){
+  if(!this.progEl)return;
+  this.progEl.hidden=fraction===null;
+  if(fraction!==null){
+   const pct=Math.round(Math.max(0,Math.min(1,fraction))*100);
+   (this.progEl.firstElementChild as HTMLElement).style.width=pct+'%';
+   this.progEl.setAttribute('aria-valuenow',String(pct));
+  }
  }
  /** The gloss being signed, under the signer (when that setting is on). Null clears it. */
  gloss(text:string|null){

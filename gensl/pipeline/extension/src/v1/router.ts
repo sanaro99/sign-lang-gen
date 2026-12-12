@@ -3,8 +3,8 @@
  * stream calls need current consent, and each stream belongs to the tab that opened it.
  */
 import { buildAudioDisclosure, InfoError, recipientsFromInfo } from './audioConsent';
-import type { AudioChunk, AudioDisclosure, MotionHandoff, ServicePlan, StreamStatus, V1Failure, V1Reply, V1Request } from './protocol';
-import { MAX_PCM16_BASE64, MOTION_VERSION, STREAM_ID, VIDEO_KEY } from './protocol';
+import type { AudioChunk, AudioDisclosure, MotionHandoff, PrepareStatus, ServicePlan, StreamStatus, V1Failure, V1Reply, V1Request } from './protocol';
+import { MAX_PCM16_BASE64, MOTION_VERSION, STREAM_ID, VIDEO_ID, VIDEO_KEY } from './protocol';
 import type { StoredConsent } from './settings';
 
 interface Deps {
@@ -42,8 +42,29 @@ export function decodeV1(raw:unknown):V1Request|null{
   case 'v1.rehearsal':return keys==='fromMs,kind,toMs,videoKey'&&typeof m['videoKey']==='string'&&VIDEO_KEY.test(m['videoKey'])&&num(m['fromMs'])&&num(m['toMs'])
    ?{kind:'v1.rehearsal',videoKey:m['videoKey'],fromMs:m['fromMs'] as number,toMs:m['toMs'] as number}:null;
   case 'v1.close':return keys==='kind,streamId'&&sid(m['streamId'])?{kind:'v1.close',streamId:m['streamId'] as string}:null;
+  case 'v1.prepare':return keys==='fromMs,keepRehearsal,kind,videoId,videoKey'&&typeof m['videoKey']==='string'&&VIDEO_KEY.test(m['videoKey'])
+   &&typeof m['videoId']==='string'&&VIDEO_ID.test(m['videoId'])&&typeof m['keepRehearsal']==='boolean'&&num(m['fromMs'])
+   ?{kind:'v1.prepare',videoKey:m['videoKey'],videoId:m['videoId'],keepRehearsal:m['keepRehearsal'],fromMs:m['fromMs'] as number}:null;
+  case 'v1.prepareStatus':return keys==='after,jobId,kind,positionMs'&&sid(m['jobId'])&&Number.isInteger(m['after'])&&num(m['after'])&&num(m['positionMs'])
+   ?{kind:'v1.prepareStatus',jobId:m['jobId'] as string,after:m['after'] as number,positionMs:m['positionMs'] as number}:null;
+  case 'v1.prepareClose':return keys==='jobId,kind'&&sid(m['jobId'])?{kind:'v1.prepareClose',jobId:m['jobId'] as string}:null;
   default:return null;
  }
+}
+
+const PHASES=['downloading','finding_speech','signing','complete','failed'] as const;
+/** Checks the service's preparation progress; null when it is not the expected shape. */
+export function preparedStatus(raw:unknown):PrepareStatus|null{
+ const s=raw as Record<string,unknown>|null;
+ if(!s||typeof s!=='object'||!PHASES.includes(s['phase'] as never))return null;
+ const n=(v:unknown)=>typeof v==='number'&&Number.isFinite(v)&&v>=0;
+ if(!n(s['total'])||!n(s['finished']))return null;
+ const ready=s['readyUntilMs'],dur=s['durationMs'],err=s['error'];
+ if(ready!==null&&!n(ready))return null;
+ if(dur!==null&&dur!==undefined&&!n(dur))return null;
+ return {phase:s['phase'] as PrepareStatus['phase'],error:typeof err==='string'?err.slice(0,40):null,
+  total:s['total'] as number,finished:Math.min(s['finished'] as number,s['total'] as number),
+  readyUntilMs:ready as number|null,durationMs:(dur??null) as number|null};
 }
 
 /** Light structural check of plans from the service; anything odd is dropped, never trusted. */
@@ -102,6 +123,7 @@ export function validMotion(m:unknown):m is MotionHandoff{
 
 export function createV1Router(deps:Deps){
  const owners=new Map<string,string>();           // streamId -> tab
+ const jobs=new Map<string,string>();             // whole-video preparation jobId -> tab
  let cached:{at:number;disclosure:AudioDisclosure}|null=null;
  const now=deps.now??(()=>Date.now());
  const call=async(path:string,init:RequestInit={},timeoutMs=8000)=>{
@@ -135,7 +157,29 @@ export function createV1Router(deps:Deps){
     await call('/v1/streams/'+msg.streamId,{method:'DELETE'},3000).catch(()=>{});
     return {ok:true};
    }
+   if(msg.kind==='v1.prepareClose'){
+    if(jobs.get(msg.jobId)!==tab)return {ok:true};
+    jobs.delete(msg.jobId);
+    await call('/v1/prepare/'+msg.jobId,{method:'DELETE'},3000).catch(()=>{});
+    return {ok:true};
+   }
    if(!(await consented()))return fail('consent_blocked');
+   if(msg.kind==='v1.prepare'){
+    const r=await call('/v1/prepare',{method:'POST',body:JSON.stringify({videoKey:msg.videoKey,videoId:msg.videoId,keepRehearsal:msg.keepRehearsal,fromMs:msg.fromMs})});
+    if(r.status!==201)return fail('service_error');
+    const id=(await r.json() as {jobId?:unknown}).jobId;
+    if(typeof id!=='string'||!STREAM_ID.test(id))return fail('malformed');
+    jobs.set(id,tab);
+    return {ok:true,jobId:id};
+   }
+   if(msg.kind==='v1.prepareStatus'){
+    if(jobs.get(msg.jobId)!==tab)return fail('consent_blocked');
+    const r=await call(`/v1/prepare/${msg.jobId}/status`,{method:'POST',body:JSON.stringify({after:msg.after,positionMs:msg.positionMs})});
+    if(r.status!==200)return fail('service_error');
+    const body=await r.json() as {plans?:unknown;status?:unknown};
+    const st=preparedStatus(body.status);
+    return st?{ok:true,plans:validPlans(body.plans),prepare:st}:fail('malformed');
+   }
    if(msg.kind==='v1.open'){
     const r=await call('/v1/streams',{method:'POST',body:JSON.stringify({videoKey:msg.videoKey,keepRehearsal:msg.keepRehearsal})});
     if(r.status!==201)return fail('service_error');
@@ -173,6 +217,8 @@ export function createV1Router(deps:Deps){
  async function closeAll(tab?:string){
   const ids=[...owners].filter(([,t])=>tab===undefined||t===tab).map(([id])=>id);
   for(const id of ids){owners.delete(id);await call('/v1/streams/'+id,{method:'DELETE'},3000).catch(()=>{});}
+  const jids=[...jobs].filter(([,t])=>tab===undefined||t===tab).map(([id])=>id);
+  for(const id of jids){jobs.delete(id);await call('/v1/prepare/'+id,{method:'DELETE'},3000).catch(()=>{});}
  }
  return {route,closeAll,streams:()=>new Map(owners)};
 }
