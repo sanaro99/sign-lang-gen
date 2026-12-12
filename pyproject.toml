@@ -13,3 +13,7 @@ where = ["src"]
 
 [tool.ruff]
 line-length = 100
+
+[tool.pytest.ini_options]
+# gensl/ has its own test setup (gensl/pipeline/README.md); keep `make test` on the research code.
+testpaths = ["tests"]

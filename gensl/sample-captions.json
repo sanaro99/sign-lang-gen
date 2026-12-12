@@ -1,0 +1,15 @@
+{
+  "video": "example (no real video)",
+  "items": [
+    {"start": 0.5, "end": 3.0, "text": "Hello, I am Deaf.", "gloss": "HELLO ME DEAF",
+     "nmm": {"yes_no_question": false, "wh_question": false, "conditional": false, "negation": false}},
+    {"start": 3.5, "end": 6.0, "text": "Are you Deaf?", "gloss": "YOU DEAF YOU",
+     "nmm": {"yes_no_question": true, "wh_question": false, "conditional": false, "negation": false}},
+    {"start": 6.5, "end": 9.0, "text": "I don't understand.", "gloss": "ME NOT UNDERSTAND",
+     "nmm": {"yes_no_question": false, "wh_question": false, "conditional": false, "negation": true}},
+    {"start": 9.5, "end": 12.0, "text": "Thank you, I love you!", "gloss": "THANK-YOU I-LOVE-YOU",
+     "nmm": {"yes_no_question": false, "wh_question": false, "conditional": false, "negation": false}, "face": "Happy"},
+    {"start": 12.5, "end": 14.5, "text": "Do you understand sign language?", "gloss": "YOU UNDERSTAND SIGN LANGUAGE",
+     "nmm": {"yes_no_question": true, "wh_question": false, "conditional": false, "negation": false}}
+  ]
+}

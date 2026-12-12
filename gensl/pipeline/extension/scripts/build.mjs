@@ -1,0 +1,208 @@
+#!/usr/bin/env node
+// Builds the extension for one flavor.
+//
+//   node scripts/build.mjs --flavor demo|dev [--port <1-65535>]
+//
+// Output goes to dist/<flavor>/: content.js (classic script), sw.js (module service worker), and
+// manifest.json rendered from manifest.template.json. The service port (proposed default 8787)
+// can also come from the SLG_SERVICE_PORT environment variable; --port takes precedence.
+// It sets both the manifest's only host permission and the SERVICE_ORIGIN constant.
+
+import { build } from 'esbuild';
+import { mkdir, readFile, rm, writeFile } from 'node:fs/promises';
+import path from 'node:path';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+import { parseArgs as parseCliArgs } from 'node:util';
+import { packageAvatar } from './avatar.mjs';
+
+/** @typedef {'demo' | 'dev'} Flavor */
+/** @typedef {{ name: string, entry: string, format: 'iife' | 'esm' }} EntrySpec */
+
+/** @type {readonly Flavor[]} */
+export const FLAVORS = Object.freeze(['demo', 'dev']);
+export const DEFAULT_SERVICE_PORT = 8788;   // 8787 is kirosign's; the two can run side by side
+const SERVICE_HOST = '127.0.0.1';
+
+export const EXTENSION_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const TEMPLATE_PATH = path.join(EXTENSION_ROOT, 'manifest.template.json');
+
+/**
+ * Content scripts declared in the manifest must be classic scripts, so content.js is an IIFE.
+ * The service worker is declared with "type": "module", so sw.js is ESM.
+ * @type {readonly EntrySpec[]}
+ */
+export const DEFAULT_ENTRIES = Object.freeze([
+  // Audio-driven overlay with the Bruce avatar (spec asl-interpreter-avatar). The caption-driven
+  // November demo (src/content, src/sw) stays in the source tree and its tests, but is no longer built.
+  { name: 'content', entry: 'src/v1/content.ts', format: 'iife' },
+  { name: 'sw', entry: 'src/v1/sw.ts', format: 'esm' },
+]);
+
+/**
+ * @param {unknown} value
+ * @returns {Flavor}
+ */
+export function parseFlavor(value) {
+  if (value === 'demo' || value === 'dev') return value;
+  throw new Error(`Unknown flavor ${JSON.stringify(value)}. Use "demo" or "dev".`);
+}
+
+/**
+ * @param {unknown} value a port as an integer or a string of digits
+ * @returns {number}
+ */
+export function parsePort(value) {
+  const text = typeof value === 'number' ? String(value) : value;
+  if (typeof text !== 'string' || !/^\d{1,5}$/.test(text)) {
+    throw new Error(`Invalid service port ${JSON.stringify(value)}. Use an integer from 1 to 65535.`);
+  }
+  const port = Number(text);
+  if (port < 1 || port > 65535) {
+    throw new Error(`Invalid service port ${JSON.stringify(value)}. Use an integer from 1 to 65535.`);
+  }
+  return port;
+}
+
+/**
+ * The port is pinned because a Chrome match pattern without a port matches every port.
+ * @param {number} port
+ */
+export function serviceOrigin(port) {
+  return `http://${SERVICE_HOST}:${parsePort(port)}`;
+}
+
+/**
+ * Compile-time constants. Vitest uses the same map (vitest.config.ts).
+ * @param {Flavor} flavor
+ * @param {number} port
+ * @returns {Record<string, string>}
+ */
+export function compileTimeDefines(flavor, port) {
+  return {
+    __SLG_FLAVOR__: JSON.stringify(parseFlavor(flavor)),
+    __SLG_DEV__: String(flavor === 'dev'),
+    __SLG_SERVICE_ORIGIN__: JSON.stringify(serviceOrigin(port)),
+  };
+}
+
+/**
+ * Renders manifest.template.json. Every `{{TOKEN}}` must have a value.
+ * @param {string} templateText
+ * @param {Readonly<Record<string, string>>} values
+ * @returns {unknown}
+ */
+export function renderManifest(templateText, values) {
+  /** @param {unknown} node @returns {unknown} */
+  const substitute = (node) => {
+    if (typeof node === 'string') {
+      return node.replace(/\{\{([A-Z_]+)\}\}/g, (token, key) => {
+        const value = Object.hasOwn(values, key) ? values[key] : undefined;
+        if (value === undefined) throw new Error(`No value for manifest template token ${token}.`);
+        return value;
+      });
+    }
+    if (Array.isArray(node)) return node.map(substitute);
+    if (node !== null && typeof node === 'object') {
+      return Object.fromEntries(Object.entries(node).map(([k, v]) => [k, substitute(v)]));
+    }
+    return node;
+  };
+  const rendered = substitute(JSON.parse(templateText));
+  const leftover = JSON.stringify(rendered).match(/\{\{[^}]*\}\}/);
+  if (leftover) throw new Error(`Unrendered manifest template token ${leftover[0]}.`);
+  return rendered;
+}
+
+/**
+ * Builds one flavor into `<outRoot>/<flavor>/`, replacing that directory.
+ * @param {{ flavor: Flavor, port?: number, outRoot?: string, entries?: readonly EntrySpec[], avatar?: boolean }} options
+ * @returns {Promise<{ outDir: string, files: string[] }>}
+ */
+export async function buildExtension({
+  flavor,
+  port = DEFAULT_SERVICE_PORT,
+  outRoot = path.join(EXTENSION_ROOT, 'dist'),
+  entries = DEFAULT_ENTRIES,
+  avatar = true,
+}) {
+  const checkedFlavor = parseFlavor(flavor);
+  const checkedPort = parsePort(port);
+  const outDir = path.join(path.resolve(outRoot), checkedFlavor);
+  const define = compileTimeDefines(checkedFlavor, checkedPort);
+
+  await rm(outDir, { recursive: true, force: true });
+  await mkdir(outDir, { recursive: true });
+
+  for (const { name, entry, format } of entries) {
+    await build({
+      absWorkingDir: EXTENSION_ROOT,
+      entryPoints: [path.resolve(EXTENSION_ROOT, entry)],
+      outfile: path.join(outDir, `${name}.js`),
+      format,
+      bundle: true,
+      platform: 'browser',
+      target: ['chrome120'],
+      define,
+      // Syntax minification folds `if (__SLG_DEV__)` branches so that tree shaking drops
+      // dev-only modules from the demo bundle. Whitespace and names stay readable.
+      minifySyntax: true,
+      minifyWhitespace: false,
+      minifyIdentifiers: false,
+      treeShaking: true,
+      sourcemap: checkedFlavor === 'dev' ? 'linked' : false,
+      logLevel: 'warning',
+    });
+  }
+
+  const pkg = JSON.parse(await readFile(path.join(EXTENSION_ROOT, 'package.json'), 'utf8'));
+  const manifest = renderManifest(await readFile(TEMPLATE_PATH, 'utf8'), {
+    FLAVOR: checkedFlavor,
+    VERSION: String(pkg.version),
+    SERVICE_ORIGIN: serviceOrigin(checkedPort),
+  });
+  await writeFile(path.join(outDir, 'manifest.json'), `${JSON.stringify(manifest, null, 2)}\n`);
+
+  if (avatar) await packageAvatar(outDir, { extensionRoot: EXTENSION_ROOT, dev: checkedFlavor === 'dev' });
+  const files = [
+    ...(avatar ? ['avatar'] : []),
+    'manifest.json',
+    ...entries.flatMap(({ name }) =>
+      checkedFlavor === 'dev' ? [`${name}.js`, `${name}.js.map`] : [`${name}.js`],
+    ),
+  ].sort();
+  return { outDir, files };
+}
+
+/**
+ * @param {readonly string[]} argv arguments after the script path
+ * @param {Readonly<Record<string, string | undefined>>} [env]
+ * @returns {{ flavor: Flavor, port: number }}
+ */
+export function parseArgs(argv, env = process.env) {
+  const { values } = parseCliArgs({
+    args: [...argv],
+    options: { flavor: { type: 'string' }, port: { type: 'string' } },
+    strict: true,
+    allowPositionals: false,
+  });
+  if (values.flavor === undefined) throw new Error('Missing --flavor. Use --flavor demo or --flavor dev.');
+  return {
+    flavor: parseFlavor(values.flavor),
+    port: parsePort(values.port ?? env['SLG_SERVICE_PORT'] ?? DEFAULT_SERVICE_PORT),
+  };
+}
+
+const invokedPath = process.argv[1];
+if (invokedPath !== undefined && import.meta.url === pathToFileURL(path.resolve(invokedPath)).href) {
+  try {
+    const options = parseArgs(process.argv.slice(2));
+    const { outDir, files } = await buildExtension(options);
+    console.log(
+      `Built ${options.flavor} flavor (service origin ${serviceOrigin(options.port)}) into ` +
+        `${path.relative(process.cwd(), outDir) || '.'}: ${files.join(', ')}`,
+    );
+  } catch (error) {
+    console.error(`Build failed: ${error instanceof Error ? error.message : String(error)}`);
+    process.exitCode = 1;
+  }
+}

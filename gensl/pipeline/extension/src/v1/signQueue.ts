@@ -1,0 +1,74 @@
+/**
+ * Consecutive-interpreter scheduling (decision D3, 2026-12-06): each sentence is signed as soon as
+ * its plan is ready, one at a time. The avatar is only given a new item when it is idle, so queued
+ * items can always be dropped. Pure and time-free, so it is unit tested directly.
+ *
+ * Rehearsal plans (from a previous playback) are instead released by video time, aligned to speech.
+ */
+import type { ServicePlan } from './protocol';
+
+export const MAX_WAITING=2;          // more than this and the oldest waiting plan is dropped (catching up)
+
+export interface QueueCounters {received:number; played:number; droppedBehind:number; droppedStale:number; empty:number}
+
+export class SignQueue {
+ private waiting:ServicePlan[]=[];
+ private busy=false;
+ private seen=new Set<string>();
+ counters:QueueCounters={received:0,played:0,droppedBehind:0,droppedStale:0,empty:0};
+
+ /** Live plan arrived. Returns true when it was accepted into the queue. */
+ offer(plan:ServicePlan):boolean{
+  const key=plan.utteranceId+'@'+plan.videoStartMs;
+  if(this.seen.has(key))return false;
+  this.seen.add(key);
+  this.counters.received++;
+  if(plan.outcome!=='ok'&&plan.outcome!=='truncated'||!plan.plan?.signs.length){this.counters.empty++;return false;}
+  this.waiting.push(plan);
+  while(this.waiting.length>MAX_WAITING){this.waiting.shift();this.counters.droppedBehind++;}
+  return true;
+ }
+
+ /** Next plan for the avatar, if it is idle. Marks the avatar busy. */
+ next():{plan:ServicePlan;moreQueued:boolean}|null{
+  if(this.busy||this.waiting.length===0)return null;
+  const plan=this.waiting.shift()!;
+  this.busy=true;this.counters.played++;
+  return {plan,moreQueued:this.waiting.length>0};
+ }
+
+ /** The avatar finished (or was stopped). */
+ done(){this.busy=false;}
+
+ get isBusy(){return this.busy;}
+ get waitingCount(){return this.waiting.length;}
+
+ /** Seek or new video: forget everything queued. Plans already seen stay ignored. */
+ clear(){this.waiting=[];this.busy=false;}
+
+ /** Plans are keyed by utterance per stream epoch; a new stream starts a new key space. */
+ resetSeen(){this.seen.clear();}
+}
+
+/**
+ * Rehearsal timeline: cached plans released when the video reaches their start. Plans whose speech
+ * already ended more than `graceMs` ago are skipped, so a seek never replays old sentences.
+ */
+export class RehearsalTimeline {
+ private plans:ServicePlan[];
+ private next=0;
+ constructor(plans:readonly ServicePlan[],private readonly graceMs=1500){
+  this.plans=[...plans].filter(p=>p.plan?.signs.length).sort((a,b)=>a.videoStartMs-b.videoStartMs);
+ }
+ get size(){return this.plans.length;}
+ /** Plans due at video time `t`; skipped plans are counted in `stale`. */
+ due(t:number):{due:ServicePlan[];stale:number}{
+  const due:ServicePlan[]=[];let stale=0;
+  while(this.next<this.plans.length&&this.plans[this.next]!.videoStartMs<=t){
+   const p=this.plans[this.next++]!;
+   if(p.videoEndMs+this.graceMs<t)stale++;else due.push(p);
+  }
+  return {due,stale};
+ }
+ seek(t:number){this.next=this.plans.findIndex(p=>p.videoEndMs>t);if(this.next<0)this.next=this.plans.length;}
+}

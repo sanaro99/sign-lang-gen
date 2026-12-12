@@ -1,0 +1,13 @@
+node_modules/
+.DS_Store
+Thumbs.db
+.env
+
+# pipeline: local settings, models, motion data and caches stay off git
+pipeline/config.json
+pipeline/motion-assets/
+pipeline/service/models/
+pipeline/service/rehearsal/
+pipeline/**/.venv/
+__pycache__/
+pipeline/extension/dist/

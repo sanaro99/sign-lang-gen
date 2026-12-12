@@ -1,0 +1,149 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Bruce avatar: minimal example</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #1d3557; font: 14px system-ui, sans-serif; color: #fff; }
+  canvas { display: block; width: 100%; height: 100%; }
+  .ui { position: fixed; left: 12px; top: 12px; background: #0008; padding: 10px 12px; border-radius: 8px; }
+  .ui label { display: block; margin: 4px 0; }
+</style>
+<script type="importmap">
+{ "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.module.js",
+               "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.187.0/examples/jsm/" } }
+</script>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div class="ui">
+  <div id="status">Loading…</div>
+  <label>Brows up (browInnerUp) <input id="brow" type="range" min="0" max="1" step="0.01" value="0"></label>
+  <label>Jaw open (jawOpen) <input id="jaw" type="range" min="0" max="1" step="0.01" value="0"></label>
+  <label>Head turn <input id="head" type="range" min="-0.6" max="0.6" step="0.01" value="0"></label>
+</div>
+<script type="module">
+// Minimal use of bruce.glb: load it, put it in its bind pose, keep its three skeletons in step,
+// set up the hair cards, and drive two face shapes and the head. The full avatar
+// (avatar.html in this folder) adds handshapes, signs, collision and the mouth layer.
+import * as THREE from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+
+const renderer = new THREE.WebGLRenderer({ canvas: document.getElementById('c'), antialias: true });
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2)); renderer.toneMapping = THREE.AgXToneMapping;
+const scene = new THREE.Scene(); scene.background = new THREE.Color(0x1d3557);
+scene.environment = new THREE.PMREMGenerator(renderer).fromScene(new RoomEnvironment(), 0.04).texture;
+const camera = new THREE.PerspectiveCamera(30, 1, 0.05, 50); camera.position.set(0, 1.45, 1.9);
+const controls = new OrbitControls(camera, renderer.domElement); controls.target.set(0, 1.4, 0);
+function resize(){ const w = innerWidth, h = innerHeight; renderer.setSize(w, h, false); camera.aspect = w / h; camera.updateProjectionMatrix(); }
+addEventListener('resize', resize); resize();
+
+// Hair, brows, mustache and lashes are "cards": flat strips that need their alpha (cut-out) texture.
+const CARDS = [
+  { re: /^hair_/,     tex: 'Hair_S_Casual_CardsAtlas_Attribute',        color: [0.0060, 0.0036, 0.0021], clip: 0.5 },
+  { re: /^mustache_/, tex: 'Mustache_S_Horseshoe_CardsAtlas_Attribute', color: [0.0354, 0.0216, 0.0124], clip: 0.45 },
+  { re: /^eyebrows_/, tex: 'Eyebrows_M_FlatThick_CardsAtlas_Attribute', color: [0.0490, 0.0317, 0.0188], clip: 0.3 },
+  { re: /lashmat/,    tex: 'T_Eyelashes_S_Sparse_Coverage',             color: [0.0490, 0.0317, 0.0188], clip: 0.2 }
+];
+const texLoader = new THREE.TextureLoader();
+const loader = new GLTFLoader(); loader.setMeshoptDecoder(MeshoptDecoder);   // the file is meshopt-compressed
+
+const bones = {}, syncPairs = [], faceMeshes = [], cardMeshes = [];
+loader.load('./bruce.glb', gltf => {
+  const root = gltf.scene; scene.add(root);
+  const allBones = [];
+  root.traverse(o => {
+    if (o.isBone) allBones.push(o);
+    if (!o.isMesh) return;
+    o.frustumCulled = false;
+    if (/^m_hide$/i.test(o.material.name || '')) o.visible = false;   // placeholder parts meant to stay hidden
+    const card = CARDS.find(c => c.re.test((o.material.name || '').toLowerCase()));
+    if (card) {
+      const a = texLoader.load(`./textures/${card.tex}_a.png`); a.flipY = false; a.colorSpace = THREE.NoColorSpace;
+      const m = o.material; m.map = null; m.color.setRGB(...card.color);
+      m.roughness = 0.55; m.metalness = 0; if ('transmission' in m) m.transmission = 0;
+      m.alphaMap = a; m.transparent = false; m.alphaTest = card.clip; m.alphaToCoverage = true; m.side = THREE.DoubleSide;
+      m.depthWrite = true;   // the file's card materials have depth writing off, which hides them behind the skin
+      m.needsUpdate = true; cardMeshes.push(o);
+      // The brow and mustache cards carry face shapes from the export that don't line up after compression.
+      // Drop them here (the full demo rebuilds them with followFace so the brows move with the skin).
+      if (o.geometry.morphAttributes.position) { o.geometry.morphAttributes = {}; o.morphTargetInfluences = undefined; o.morphTargetDictionary = undefined; }
+      return;
+    }
+    // Face shapes use Apple ARKit names after removing the "AK_NN_" prefix (e.g. AK_17_JawOpen -> jawOpen).
+    if (o.morphTargetDictionary) {
+      o.userData.ark = {};
+      for (const [n, i] of Object.entries(o.morphTargetDictionary)) {
+        const s = n.replace(/^AK_\d+_/, ''); o.userData.ark[s[0].toLowerCase() + s.slice(1)] = i;
+      }
+      faceMeshes.push(o);
+    }
+  });
+
+  // 1) Three skeletons (face, body, outfit). The body skeleton drives; the others copy it each frame.
+  let driverMesh = null; root.traverse(o => { if (o.isSkinnedMesh && /bodymesh/i.test(o.name)) driverMesh = o; });
+  const sk = driverMesh.skeleton, inv = new THREE.Matrix4();
+
+  // 2) Bind pose. The compressed file stores a position scale inside the bind matrices, so rebuild each
+  //    bone's pose from them, corrected by Q = restWorld(pelvis) x bindInverse(pelvis).
+  root.updateMatrixWorld(true);
+  let pi = sk.bones.findIndex(b => /^pelvis/.test(b.name)); if (pi < 0) pi = 0;
+  const Q = sk.bones[pi].matrixWorld.clone().multiply(sk.boneInverses[pi]);
+  sk.bones.forEach((b, i) => b.matrixWorld.copy(Q).multiply(inv.copy(sk.boneInverses[i]).invert()));
+  for (const b of sk.bones) {
+    b.matrix.copy(inv.copy(b.parent.matrixWorld).invert()).multiply(b.matrixWorld);
+    b.matrix.decompose(b.position, b.quaternion, b.scale);
+  }
+  root.updateMatrixWorld(true);
+
+  // 3) Name lookup (copies end in _1 / _2) and the copy list.
+  const strip = n => n.replace(/_[12]$/, '');
+  for (const b of sk.bones) bones[strip(b.name)] = b;
+  const drv = new Set(sk.bones);
+  for (const b of allBones) { if (!drv.has(b) && bones[strip(b.name)]) syncPairs.push([bones[strip(b.name)], b]); }
+  for (const b of Object.values(bones)) b.userData.rest = b.quaternion.clone();
+  for (const [d, c] of syncPairs) { c.quaternion.copy(d.quaternion); c.position.copy(d.position); }
+  root.updateMatrixWorld(true);   // copies must match before the hair is attached, or it lands in the wrong place
+
+  // 4) Hair cards are not skinned: parent them to the head joint so they follow it.
+  for (const o of cardMeshes) if (!o.isSkinnedMesh) bones.head.attach(o);
+  // The cut-out pass alone looks thin and stringy: add a soft see-through pass over it so hair reads as dense.
+  for (const o of cardMeshes) {
+    if (o.isSkinnedMesh) continue;   // lashes are fine as they are
+    const m2 = o.material.clone(); m2.alphaTest = 0; m2.alphaToCoverage = false; m2.transparent = true; m2.depthWrite = false;
+    const o2 = new THREE.Mesh(o.geometry, m2); o2.position.copy(o.position); o2.quaternion.copy(o.quaternion); o2.scale.copy(o.scale);
+    o2.renderOrder = 2; o2.frustumCulled = false; o.parent.add(o2);
+  }
+
+  // 5) Joint axes differ per joint. To turn about a world axis, express that axis in the joint's parent frame.
+  headTurnAxis = new THREE.Vector3(0, 1, 0).applyQuaternion(bones.head.parent.getWorldQuaternion(new THREE.Quaternion()).invert());
+  const hp = bones.head.getWorldPosition(new THREE.Vector3());
+  controls.target.copy(hp).add(new THREE.Vector3(0, -0.2, 0)); camera.position.copy(controls.target).add(new THREE.Vector3(0, 0.05, 1.8));
+  // The file is a T-pose (arms straight out). Moving the arms well needs the twist/helper joints handled too:
+  // see armPose / helpers / twisters in the full demo, or the jacket tears at the shoulders.
+  document.getElementById('status').textContent = 'Bruce loaded: ' + Object.keys(bones).length + ' body joints, ' +
+    Object.keys(faceMeshes[0]?.userData.ark || {}).length + ' face shapes';
+}, e => { if (e.total) document.getElementById('status').textContent = 'Loading… ' + (e.loaded / 1e6).toFixed(0) + ' MB'; });
+
+let headTurnAxis = null;
+const val = id => +document.getElementById(id).value;
+const q = new THREE.Quaternion();
+renderer.setAnimationLoop(() => {
+  if (bones.head) {
+    for (const b of Object.values(bones)) b.quaternion.copy(b.userData.rest);
+    bones.head.quaternion.premultiply(q.setFromAxisAngle(headTurnAxis, val('head')));
+    for (const m of faceMeshes) {
+      const inf = m.morphTargetInfluences, ark = m.userData.ark;
+      if (ark.browInnerUp !== undefined) inf[ark.browInnerUp] = val('brow');
+      if (ark.jawOpen !== undefined) inf[ark.jawOpen] = val('jaw');
+    }
+    for (const [d, c] of syncPairs) { c.quaternion.copy(d.quaternion); c.position.copy(d.position); c.scale.copy(d.scale); }
+  }
+  controls.update(); renderer.render(scene, camera);
+});
+</script>
+</body>
+</html>
