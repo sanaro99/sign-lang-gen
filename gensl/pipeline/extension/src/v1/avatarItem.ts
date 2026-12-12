@@ -1,5 +1,5 @@
 /**
- * A service SigningPlan to one item for the Bruce avatar (D:\gitgit\sign-lang-gen-avatar\DRIVING.md).
+ * A service SigningPlan to one item for the Bruce avatar (gensl/DRIVING.md).
  *
  * What the avatar can show from the plan today:
  * - the signs it knows (8 hand-made signs; others are skipped and listed),

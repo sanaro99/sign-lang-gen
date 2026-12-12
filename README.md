@@ -20,6 +20,14 @@ IMT 600 Independent Study — MSIM, University of Washington Information School 
 It covers the standalone runner, Ollama setup, required local data, synthetic GPU
 test, development/main experiments, evaluation, resume and result collection.
 
+## The GenSL pipeline (`gensl/`)
+
+**[Start here: gensl/pipeline/README.md](gensl/pipeline/README.md).** The `gensl/` folder holds the full built
+pipeline that uses this repository's translator: speech to text, English to ASL gloss, the SignIR meaning check,
+the timing and voice-style planner, the sign-motion library, the Bruce avatar player, a live demo page and the
+Chrome extension. It came from the private `sign-lang-gen-avatar` repo with its full history. The motion data and the
+speech models are not published here; they stay on your own computer (see [gensl/README.md](gensl/README.md)).
+
 ---
 
 ## What this repository is

@@ -1,4 +1,19 @@
-# Bruce avatar model (GenSL test character)
+# GenSL: speech to signing avatar (the full pipeline)
+
+This folder is the whole built GenSL pipeline: the local service (speech to text, English to ASL gloss with
+this repository's `aslgloss` translator, the SignIR check, the timing and voice-style planner, the sign-source
+adapters and motion library), the Bruce avatar player, the live demo page and the Chrome extension. Start with
+`pipeline/README.md`.
+
+It was developed in the private repo `sign-lang-gen-avatar` and moved here on 2026-12-12 with its full commit
+history (`git log -- gensl/` shows it). That repo now keeps only the demo website.
+
+Large motion data (`pipeline/motion-assets/`), speech models and `pipeline/config.json` stay on your own
+computer, as before (git ignores them).
+
+---
+
+## Bruce avatar model (GenSL test character)
 
 ## What this is
 

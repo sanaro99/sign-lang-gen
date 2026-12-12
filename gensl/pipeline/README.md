@@ -25,8 +25,8 @@ Most of this code comes from the kirosign project (MIT-0). See "Where it came fr
 
 ## Set up
 
-1. **Settings.** Copy `config.example.json` to `config.json`. Point `glossRepo` at your sign_language_gen
-   checkout and `signirRepo` at SignIR (leave it empty to skip the check). Set `llm.model` to any model your
+1. **Settings.** Copy `config.example.json` to `config.json`. `glossRepo` already points at this
+   repository (the translator lives in `src/aslgloss/`); point `signirRepo` at SignIR (leave it empty to skip the check). Set `llm.model` to any model your
    server has. Each setting can also be an environment variable; `service/config.py` lists them.
 2. **Python.** In `service/`, create a virtual environment and run `pip install -r requirements.txt`. Then run
    `python tools/fetch_models.py` once to download the speech and speaker models.
@@ -79,7 +79,7 @@ file through the whole pipeline and prints timings.
 
 **Demo page (live or replay).** Copy `tools/demo.html` to `motion-assets/demo/index.html` and put a clip next to it
 as `clip.wav`. Serve the repository root (`python -m http.server 8000`), add `"pageOrigins": ["http://127.0.0.1:8000"]`
-to `config.json`, start the service, and open http://127.0.0.1:8000/pipeline/motion-assets/demo/.
+to `config.json`, start the service, and open http://127.0.0.1:8000/gensl/pipeline/motion-assets/demo/.
 - **Live** streams the clip's audio to the service as it plays, exactly as the extension does: speech to text, gloss,
   check and plan all run then, and Bruce signs each sentence the moment its plan arrives. Each sentence shows how long
   after the speaker finished it was ready, so the lag is visible. Any local audio or video file can be picked instead.

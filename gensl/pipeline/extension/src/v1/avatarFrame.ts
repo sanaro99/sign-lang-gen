@@ -1,6 +1,6 @@
 /**
  * The Bruce avatar in an extension-page iframe, driven through its postMessage interface
- * (D:\gitgit\sign-lang-gen-avatar\DRIVING.md). Replies are accepted only from that frame and origin.
+ * (gensl/DRIVING.md). Replies are accepted only from that frame and origin.
  */
 import type { AvatarItem } from './avatarItem';
 import { MOTION_VERSION, type MotionHandoff } from './protocol';

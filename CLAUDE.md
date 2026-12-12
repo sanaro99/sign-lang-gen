@@ -47,6 +47,14 @@ Plus one **exploratory** Indian Sign Language (ISL) extension (Week 7) — archi
 because **no large, public, Deaf-produced ISL gloss corpus exists** (cannot be scored; label
 everything exploratory).
 
+### `gensl/`: the full GenSL product pipeline
+Since 2026-12-12 this repo also hosts the whole built pipeline in `gensl/` (service, avatar player, extension;
+moved from the private `sign-lang-gen-avatar` repo with its history). It goes beyond the research scope above on
+purpose; the research code in `src/aslgloss/` keeps its own rules. `gensl/` has its own tests
+(`gensl/pipeline/README.md`, "Checks"); `make test` runs only `tests/`. Bruce (`gensl/bruce.glb`, `gensl/textures/`) is a MetaHuman
+character: check Epic's MetaHuman licence before changing how it is shared. Never commit motion data
+(`gensl/pipeline/motion-assets/`) or speech models: they are gitignored and stay local.
+
 ---
 
 ## Architecture at a glance

@@ -7,8 +7,8 @@
     "maxTokens": 256,
     "reasoningEffort": "none"
   },
-  "glossRepo": "../../sign_language_gen",
-  "signirRepo": "../../signir",
+  "glossRepo": "../..",
+  "signirRepo": "../../../signir",
   "motionLibrary": "motion-assets/library",
   "modelsDir": "service/models",
   "extensionOrigin": "chrome-extension://cpcohlbhfkfccielappglkngmmlojjnh",
