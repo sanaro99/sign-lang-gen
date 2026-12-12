@@ -198,7 +198,9 @@ class MotionLibrary:
         q16 = np.clip(np.round(q * 32767), -32767, 32767).astype("<i2")
         out = {"key": key, "id": meta["id"], "frames": int(q.shape[0]), "fps": self.index["fps"],
                "bones": len(self.index["bones"]), "q16": base64.b64encode(q16.tobytes()).decode("ascii"),
-               "handsUsed": meta["handsUsed"]}
+               "handsUsed": meta["handsUsed"],
+               # mocap or video: the avatar cleans video-derived joints (estimated fingers) more strongly
+               "sourceKind": meta.get("sourceKind", "mocap")}
         if "rest" in data:               # the source rest pose: unit bone directions, bones x 3 (canonical frame)
             out["rest"] = [round(float(v), 4) for v in data["rest"].reshape(-1)]
         self._cache[key] = out

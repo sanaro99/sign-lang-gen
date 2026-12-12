@@ -127,12 +127,12 @@ extension can call the service.
   and a few takes put the hand in an odd place (YES is held far to the side). Studio Galt plays when both
   have a sign. 3D-LEX mixes left- and right-handed takes, so the left-handed ones are mirrored to the right
   hand.
-- **Fast letter changes.** When Bruce fingerspells, the wrist can turn up to about 55 degrees in a single
-  frame between letters. The fix belongs in `avatar.html`, in the joins between letters.
-- **Finger flicker in some recordings.** About 190 clips have finger joints that flick back and forth from
-  frame to frame (for example ASSIGN, ANOTHER and AUTO MECHANIC). Some of this is glove noise. Some is real
-  wiggling (APPLAUSE). A filter was tried and removed, because it cannot tell the two apart; these need a
-  look on Bruce.
+- **Fingerspelling and finger noise (improved 2026-12-11, see `NATURAL-MOTION.md`).** Bruce now spells each word
+  in one place (the arm no longer swings from letter to letter, because each letter was recorded at its own arm
+  position), holds the last letter a little longer, and plays video-made signs through a clean-up that removes
+  finger and wrist glitches. Mocap clips get only a light 5-frame smoothing of the fingers, so real wiggles
+  (APPLAUSE) stay. Still true: letters whose palm faces a different way (H, G) turn the wrist fast, as a signer's
+  does, and glove noise slower than a few frames is kept.
 - **SignIR's limits.** It cannot see a dropped negation without face markers. "I don't like coffee" glossed
   without NOT still passes. It also reads a number after its noun (DOG 3), which is normal in ASL, as a wrong
   count. That raises a false alarm and a retry.
