@@ -109,11 +109,16 @@ class LocalGenerator:
             "prompts": [{"name": self.prompt.name, "sha256": hashlib.sha256(self.prompt.read_bytes()).hexdigest(),
                          "resolvedFrom": "tracked_prompts"}]}
 
-    async def _complete(self, system, user):
+    async def _complete(self, system, user, overrides: dict | None = None):
+        """One chat request. `overrides`: per-request temperature, seed or maxTokens (best-of-several sampling)."""
         started = time.perf_counter()
+        o = overrides or {}
         headers = {"Authorization": f"Bearer {self.llm['apiKey']}"} if self.llm.get("apiKey") else {}
         body = {"model": self.model, "messages": [{"role": "system", "content": system}, {"role": "user", "content": user}],
-                "stream": False, "temperature": self.llm.get("temperature", 0), "max_tokens": self.llm.get("maxTokens", 256)}
+                "stream": False, "temperature": o.get("temperature", self.llm.get("temperature", 0)),
+                "max_tokens": o.get("maxTokens", self.llm.get("maxTokens", 256))}
+        if o.get("seed") is not None:
+            body["seed"] = int(o["seed"])
         if self.llm.get("reasoningEffort"):
             # Thinking models (Gemma 4, Qwen 3) otherwise spend the whole token budget reasoning and return no gloss.
             body["reasoning_effort"] = self.llm["reasoningEffort"]
@@ -127,6 +132,11 @@ class LocalGenerator:
                                completion_tokens=usage.get("completion_tokens", 0),
                                latency_s=time.perf_counter() - started, cost_usd=0.0)
 
+    async def rewrite(self, system: str, text: str) -> SimpleNamespace:
+        """A plain-English rewrite of one sentence (voice/plain.py): a short request with its own system prompt."""
+        async with self.limit:
+            return await self._complete(system, text, {"temperature": 0, "maxTokens": 160})
+
     async def generate(self, doc_id, sentences, index):
         # The synchronous research library calls an async HTTP bridge. Cancelling a request cancels
         # the HTTP call as well as any wait for the single model slot.
@@ -135,10 +145,13 @@ class LocalGenerator:
         cancelled = threading.Event()
         pending = {}
 
+        sentence = sentences[index]
+        overrides = {k: sentence[k] for k in ("temperature", "seed") if sentence.get(k) is not None}
+
         def complete(system, user):
             if cancelled.is_set():
                 raise RuntimeError("Session closed")
-            future = asyncio.run_coroutine_threadsafe(self._complete(system, user), loop)
+            future = asyncio.run_coroutine_threadsafe(self._complete(system, user, overrides), loop)
             pending["request"] = future
             if cancelled.is_set():
                 future.cancel()

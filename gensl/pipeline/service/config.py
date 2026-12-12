@@ -17,6 +17,12 @@ the pipeline/ folder.
   gloss.signLibrary       Hints of signs Bruce can play in the prompt, and swaps of unplayable words (aslgloss sign_library).
   gloss.discourseMemory   Names, their loci and the ongoing topic carried across a stream (aslgloss DiscourseMemory).
   gloss.retrieval.k       Retrieved ASLLRP examples per sentence; 0 = none. Needs faiss-cpu and sentence-transformers.
+  gloss.plainRules        Spell out contractions and informal words before translating ("don't" -> "do not"; voice/plain.py).
+  gloss.choose.mode       Best of several glosses (voice/choose.py): "off", "problems" (more candidates only when the first
+                          gloss shows a problem) or "always". Replaces the gloss check's one retry when on.
+  gloss.choose.candidates How many glosses at most, the first included (each extra one is a model call).
+  gloss.choose.order      Kinds of extra candidates, in order: "plain" (gloss of a plain-English rewrite; hard sentences
+                          only; one extra short model call), "fix" (asked again with the problems named), "sample".
 """
 from __future__ import annotations
 
@@ -43,7 +49,10 @@ DEFAULTS = {
               "retrieval": {"k": 0, "embeddingModel": "sentence-transformers/all-MiniLM-L6-v2", "anonymize": True,
                             "indexPath": "data/processed/asllrp_strat/example_pool.anon.faiss",
                             "poolPath": "data/processed/asllrp_strat/example_pool.jsonl",
-                            "order": "similarity_desc"}},
+                            "order": "similarity_desc"},
+              "plainRules": False,
+              "choose": {"mode": "off", "candidates": 3, "order": ["plain", "fix", "sample"], "temperature": 0.7,
+                         "plainRewrite": True, "plainMinWords": 14, "unplayableTrigger": 2}},
 }
 ENV = {"glossRepo": "SLG_GLOSS_REPO", "signirRepo": "SLG_SIGNIR_REPO", "motionLibrary": "SLG_MOTION_LIBRARY",
        "modelsDir": "SLG_MODELS_DIR",
@@ -59,8 +68,9 @@ def load() -> dict:
         cfg.update({k: v for k, v in user.items() if k not in ("llm", "gloss")})
         cfg["llm"].update(user.get("llm", {}))
         gloss = user.get("gloss", {})
-        cfg["gloss"].update({k: v for k, v in gloss.items() if k != "retrieval"})
+        cfg["gloss"].update({k: v for k, v in gloss.items() if k not in ("retrieval", "choose")})
         cfg["gloss"]["retrieval"].update(gloss.get("retrieval", {}))
+        cfg["gloss"]["choose"].update(gloss.get("choose", {}))
     for key, var in ENV.items():
         if os.getenv(var):
             cfg[key] = os.environ[var]

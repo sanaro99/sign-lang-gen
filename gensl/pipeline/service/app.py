@@ -63,20 +63,25 @@ def create_app(generator=None, allowed_origin=None, timeout=120, recogniser=None
                 # Plan timing comes from the recorded motion the avatar will play.
                 duration = library.duration_ms
                 available = lambda g: library.resolve(g).kind != "missing"
+                # For the best-of-several pick: a recorded or hand-made sign, not a fingerspelled word.
+                playable = lambda g: library.resolve(g).kind in ("clip", "procedural")
             else:
                 duration = lambda g: None
                 available = lambda g: False   # no motion library: every sign is reported missing
+                playable = None
             from voice.plan import PlanParameters
+            gloss_cfg = config.load().get("gloss", {})
             # Consecutive interpreting (D3): signs follow each other at a steady pace instead of waiting
             # for their English words, and recorded signs are not dropped or squeezed to fit.
             params = PlanParameters(anchor_to_words=False, drop_to_fit=False)
             voice_deps["d"] = Dependencies(
                 recogniser=recogniser or ParakeetRecogniser(),
-                translator=translator or Translator(generator),
+                translator=translator or Translator(generator, plain_rules=bool(gloss_cfg.get("plainRules"))),
                 duration=duration, available=available, params=params,
                 compute_lock=asyncio.Lock(), embedder=embedder,
                 motion=library if library.available else None,
-                signir=signir if signir is not None else SignIRClient())
+                signir=signir if signir is not None else SignIRClient(),
+                choose=gloss_cfg.get("choose"), playable=playable)
         return voice_deps["d"]
     async def reap():
         while True:
@@ -157,7 +162,8 @@ def create_app(generator=None, allowed_origin=None, timeout=120, recogniser=None
                 "recogniser": getattr(d.recogniser, "name", "unknown"),
                 "motion": d.motion.info() if d.motion is not None else {"available": False},
                 "signir": {"available": bool(d.signir and d.signir.available)},
-                "translation": {**base.get("generation", {}), **(d.translator.info() if hasattr(d.translator, "info") else {})},
+                "translation": {**base.get("generation", {}), **(d.translator.info() if hasattr(d.translator, "info") else {}),
+                                "choose": d.choose if (d.choose or {}).get("mode", "off") != "off" else None},
                 "prompts": base.get("prompts", [])}
 
     async def body_json(request):
