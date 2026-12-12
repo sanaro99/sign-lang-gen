@@ -18,7 +18,10 @@ import { parseArgs } from 'node:util';
 
 const root = path.resolve(import.meta.dirname, '../..');
 const ext = path.join(root, 'dist/dev');
-const { values } = parseArgs({ options: { shots: { type: 'string' }, headed: { type: 'boolean' } } });
+const { values } = parseArgs({ options: { shots: { type: 'string' }, headed: { type: 'boolean' }, fallback: { type: 'boolean' } } });
+// Normal run: the service prepares the whole video (download, then sign in the background).
+// --fallback: the download fails, so the extension listens to the audio as it plays instead.
+const FALLBACK = !!values.fallback;
 const shots = values.shots ? path.resolve(values.shots) : null;
 if (shots) await mkdir(shots, { recursive: true });
 const fixture = JSON.parse(await readFile(path.join(root, 'test/fixtures/service-v1.json'), 'utf8'));
@@ -67,11 +70,26 @@ video{position:absolute;inset:0;width:100%;height:100%;opacity:0}
 // The plan arrives after this many polls (about 0.4 s each), like a slow laptop translating a sentence.
 const PLAN_AT = 30;
 let polls = 0, audioChunks = 0;
+// Whole-video preparation, driven by the test: a plan is sent and the job finishes when the test says so.
+let prepPolls = 0, sendPlan = false, finishPrep = false, planSent = false;
 async function service(route) {
   const req = route.request(), url = new URL(req.url()), p = url.pathname;
   const json = (status, body) => route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(body) });
   if (req.method() === 'OPTIONS') return route.fulfill({ status: 204 });
-  if (p === '/v1/info') return json(200, { ...fixture.info, recipients: fixture.info.recipients.map(r => r.role === 'generation_service' ? { ...r, origin: 'http://127.0.0.1:8788' } : r) });
+  if (p === '/v1/prepare' && req.method() === 'POST') return json(201, { jobId: STREAM });
+  if (p.startsWith('/v1/prepare/') && p.endsWith('/status')) {
+    prepPolls++;
+    const b = JSON.parse(req.postData() || '{}'), at = b.positionMs ?? 0;
+    if (FALLBACK) return json(200, { plans: [], status: { phase: prepPolls < 3 ? 'downloading' : 'failed', error: prepPolls < 3 ? null : 'download_failed', total: 0, finished: 0, readyUntilMs: at, durationMs: null } });
+    const phase = prepPolls < 4 ? 'downloading' : finishPrep ? 'complete' : 'signing';
+    const plans = sendPlan && !planSent ? [{ ...fixture.plan, seq: 1, videoStartMs: at + 2500, videoEndMs: at + 4000 }] : [];
+    if (plans.length) planSent = true;
+    return json(200, { plans, status: { phase, error: null, total: phase === 'downloading' ? 0 : 4, finished: phase === 'complete' ? 4 : phase === 'signing' ? 3 : 0,
+      readyUntilMs: phase === 'complete' ? null : at + (phase === 'signing' ? 75000 : 0), durationMs: phase === 'downloading' ? null : 600000 } });
+  }
+  if (p.startsWith('/v1/prepare/') && req.method() === 'DELETE') return route.fulfill({ status: 204 });
+  if (p === '/v1/rehearsal') return json(200, { plans: [] });
+  if (p === '/v1/info') return json(200, { ...fixture.info, prepare: { available: true }, recipients: fixture.info.recipients.map(r => r.role === 'generation_service' ? { ...r, origin: 'http://127.0.0.1:8788' } : r) });
   if (p === '/v1/streams' && req.method() === 'POST') return json(201, { streamId: STREAM });
   if (p.endsWith('/audio')) { audioChunks++; return route.fulfill({ status: 204 }); }
   if (p.endsWith('/reset')) return route.fulfill({ status: 204 });
@@ -129,6 +147,11 @@ try {
   }
   async function visible(node) { try { const b = await box(node); return b.width > 0 && b.height > 0; } catch { return false; } }
   const byLabel = (label) => find((tag, a) => tag === 'button' && a['aria-label'] === label);
+  const textOf = async (node) => {
+    const { object } = await cdp.send('DOM.resolveNode', { backendNodeId: node.backendNodeId });
+    return (await cdp.send('Runtime.callFunctionOn', { objectId: object.objectId, returnByValue: true, functionDeclaration: 'function(){return this.textContent}' })).result.value;
+  };
+  const pillText = async () => { const n = await find((tag, a) => tag === 'div' && a.class?.startsWith('pill')); return n && await visible(n) ? (await textOf(n)).replace(/Retry$/, '') : null; };
   const click = async (node) => { const b = await box(node); await page.mouse.click(b.x + b.width / 2, b.y + b.height / 2); };
   async function until(fn, what, ms = 60000) {
     const t0 = Date.now();
@@ -147,7 +170,7 @@ try {
 
   // 2. Turn on -> consent -> allow.
   await asl.click();
-  const allow = await until(() => byLabel('Allow audio processing'), 'the consent dialog');
+  const allow = await until(async () => { const n = await byLabel('Allow audio processing'); return n && await visible(n) ? n : null; }, 'the consent dialog');
   await shot('2-consent');
   await click(allow);
   assert.equal(await asl.getAttribute('aria-pressed'), 'true');
@@ -170,12 +193,18 @@ try {
   step('starts as the signer only, see-through, at the bottom-right of the video');
 
   // 4. Wait for the avatar to report where the character is, and to sign the plan.
-  await until(async () => (await page.evaluate(() => 1)) && audioChunks > 0, 'audio to reach the service', 30000);
-  step(`audio is streamed to the service (${audioChunks} chunks so far)`);
-  await until(async () => {
-    const pill = await find((tag, a) => tag === 'div' && a.class === 'pill');
-    return pill && await visible(pill);
-  }, 'the "translating" note under the signer', 20000);
+  if (FALLBACK) {
+    await until(async () => audioChunks > 0, 'audio to reach the service after the download failed', 40000);
+    step(`download failed, so it listens as the video plays (${audioChunks} audio chunks so far)`);
+    await until(async () => (await pillText()) !== null, 'the "translating" note under the signer', 20000);
+  } else {
+    await until(async () => /Getting the video|Ready up to/.test(await pillText() ?? ''), 'the preparing note', 20000);
+    await until(async () => /Ready up to .* 75% prepared/.test(await pillText() ?? ''), 'the progress note', 20000);
+    assert.equal(await asl.getAttribute('data-progress'), '', 'the ASL button shows progress');
+    assert.match(await asl.evaluate(n => n.style.getPropertyValue('--slg-progress')), /^0\.75$/);
+    assert.equal(audioChunks, 0, 'no live audio is sent while the whole video is prepared');
+    step('the whole video is prepared in the background: progress on the button and under the signer, no live audio');
+  }
   await until(async () => {             // the avatar has loaded and faded in
     const f = await find((tag, a) => tag === 'iframe' && a.title === 'ASL signing avatar');
     if (!f) return false;
@@ -184,9 +213,9 @@ try {
     return r.result.value === '1';
   }, 'the avatar to load', 120000);
   await page.waitForTimeout(800);
-  assert(await visible(await find((tag, a) => tag === 'div' && a.class === 'pill')), 'the "translating" note is still showing after the avatar loaded');
-  await shot('3-compact-translating');
-  step('"translating" note shows under the signer');
+  assert((await pillText()) !== null, 'the note under the signer is still showing after the avatar loaded');
+  await shot(FALLBACK ? '3-fallback-translating' : '3-compact-preparing');
+  step('note shows under the signer: ' + await pillText());
 
   const hb0 = await box(hit);
   // 5. Drag the signer by his body to the left side of the video.
@@ -202,8 +231,17 @@ try {
 
   // 6. Click the signer: the full window opens in place; Hide closes it.
   const hb = await box(hit);
-  await page.mouse.click(hb.x + hb.width / 2, hb.y + hb.height / 2);
-  const off = await until(async () => { const n = await byLabel('Turn ASL signing off'); return n && await visible(n) ? n : null; }, 'the open window');
+  const at = { x: Math.round(hb.x + hb.width / 2), y: Math.round(hb.y + hb.height * 0.4) };   // his chest
+  await page.mouse.click(at.x, at.y);
+  const off = await until(async () => { const n = await byLabel('Turn ASL signing off'); return n && await visible(n) ? n : null; }, 'the open window', 15000)
+    .catch(async (e) => {
+      // Say what was under the pointer, so a failure on CI can be read from the log alone.
+      const { backendNodeId } = await cdp.send('DOM.getNodeForLocation', { x: at.x, y: at.y, includeUserAgentShadowDOM: true, ignorePointerEventsNone: false }).catch(() => ({}));
+      const under = backendNodeId ? (await cdp.send('DOM.describeNode', { backendNodeId })).node : null;
+      console.error('DEBUG click at', at, 'hit box', hb, 'hit now', await box(hit).catch(() => null), 'under pointer', under && `${under.localName}.${(under.attributes ?? []).join(' ')}`, 'note', await pillText());
+      await shot('fail-open');
+      throw e;
+    });
   const openBox = await hostBox();
   assert.deepEqual(openBox, await hostBox());
   assert.equal(Math.round(openBox.x), Math.round(moved.x), 'opening does not move the window');
@@ -224,10 +262,23 @@ try {
   step('"Hide" goes back to the signer only');
 
   // 7. A plan arrives and is signed.
-  await until(async () => polls > PLAN_AT, 'the plan to be delivered', 40000);
-  await page.waitForTimeout(1500);
-  await shot('6-signing');
-  step(`plan delivered after ${polls} polls`);
+  if (FALLBACK) {
+    await until(async () => polls > PLAN_AT, 'the plan to be delivered', 40000);
+    await page.waitForTimeout(1500);
+    await shot('6-signing');
+    step(`plan delivered after ${polls} polls`);
+  } else {
+    sendPlan = true;            // a finished sentence just ahead of the viewer: it is signed when the video gets there
+    await until(async () => (await find((tag) => tag === 'dd', { all: true }).then(async ns => {
+      for (const n of ns) if ((await textOf(n)) === fixture.plan.english) return true; return false; })), 'the prepared sentence to be signed at its time', 30000);
+    step('a prepared sentence is signed when the video reaches it');
+    await page.waitForTimeout(600);
+    await shot('6-signing');
+    finishPrep = true;
+    await until(async () => (await asl.getAttribute('data-progress')) === null, 'the progress to finish', 15000);
+    assert.equal(await pillText(), null, 'no note once the whole video is ready');
+    step('when the whole video is ready the progress line and the note go away');
+  }
 
   // 8. The spot is kept relative to the player: make the player smaller, the window follows.
   await page.$eval('#movie_player', n => { n.style.width = '800px'; n.style.height = '450px'; });
