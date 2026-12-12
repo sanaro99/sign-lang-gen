@@ -2,12 +2,13 @@
 
     python tools/build_sign_library.py                          # every source whose data is on this machine
     python tools/build_sign_library.py --only wlasl             # rebuild one source, keep the others' clips
-    python tools/build_sign_library.py --order 3d-lex,studio-galt,wlasl   # which source plays first
+    python tools/build_sign_library.py --order 3d-lex,studio-galt,studio-galt-raw,wlasl   # which source plays first
     python tools/build_sign_library.py --list                   # show sources, kinds and licences
 
 Source data stays in pipeline/motion-assets/ (gitignored):
   studio-galt  motion-assets/studio-galt/SLMA-2026-12-01-json.zip   (+ --studio-galt-extra folder of FBX-converted takes)
   3d-lex       motion-assets/3d-lex/ASL_ANIM_GLB.zip
+  studio-galt-raw  motion-assets/studio-galt-raw/json/*.json (+ picks.json), made by tools/fetch_studio_galt_raw.py
   wlasl        motion-assets/wlasl/words/*.mp4 (+ word_manifest.json); landmarks cached in motion-assets/wlasl/landmarks/
                needs mediapipe + opencv-python and motion-assets/models/holistic_landmarker.task
 """
@@ -22,6 +23,7 @@ from signsources import (
     DEFAULT_ORDER,
     REGISTRY,
     StudioGalt,
+    StudioGaltRaw,
     ThreeDLex,
     Wlasl,
 )
@@ -39,6 +41,7 @@ def main():
     ap.add_argument("--studio-galt-pack", type=Path, default=None)
     ap.add_argument("--studio-galt-extra", type=Path, default=None)
     ap.add_argument("--3d-lex-glb", dest="lex_glb", type=Path, default=None)
+    ap.add_argument("--raw-json", type=Path, default=None, help="folder of converted Studio Galt raw takes")
     ap.add_argument("--wlasl-words", type=Path, default=None)
     ap.add_argument("--model", type=Path, default=None, help="MediaPipe holistic_landmarker.task for video sources")
     ap.add_argument("--jobs", type=int, default=4, help="parallel video readers")
@@ -49,6 +52,8 @@ def main():
         "studio-galt": lambda: StudioGalt(**({"pack": args.studio_galt_pack} if args.studio_galt_pack else {}),
                                           extra=args.studio_galt_extra, limit=args.limit),
         "3d-lex": lambda: ThreeDLex(**({"glb": args.lex_glb} if args.lex_glb else {}), limit=args.limit),
+        "studio-galt-raw": lambda: StudioGaltRaw(**({"folder": args.raw_json} if args.raw_json else {}),
+                                                 limit=args.limit),
         "wlasl": lambda: Wlasl(**({"words": args.wlasl_words} if args.wlasl_words else {}),
                                **({"model": args.model} if args.model else {}), jobs=args.jobs,
                                limit=args.limit),

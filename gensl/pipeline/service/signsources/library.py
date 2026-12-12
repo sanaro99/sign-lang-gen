@@ -24,10 +24,17 @@ def finish(take: Take, policy: Finish):
     if take.error or take.pose is None:
         return take.error or "no motion"
     q, hands, rel, dropped = bml.convert(take.pose)
+    turned = 0.0
+    if policy.face_front:
+        q, hands, rel, turned = face_front(q, hands, rel)
+    if policy.arm_fix:
+        q = fix_arms(q, policy.arm_fix, rel)
     snapped = (0, 0)
     if policy.trim_snaps:
         q, hands, rel, snapped = trim_snaps(q, hands, rel)
     repaired = despike_fingers(q, bml.BONES) if policy.despike_fingers else 0
+    if policy.hand_sigma:
+        smooth_hands(q, bml.BONES, policy.hand_sigma)
     a, b = bml.active_span(rel)
     if b - a < 4:
         return "no raised-hand span"
@@ -52,7 +59,59 @@ def finish(take: Take, policy: Finish):
             "mirrored": bool(mirrored)}
     if rescued:
         meta["handsSmoothedFromDeg"] = round(float(rescued), 1)
+    if policy.hand_sigma:
+        meta["handsSmoothedSigma"] = policy.hand_sigma
+    if policy.arm_fix:
+        meta["armFix"] = True
+    if policy.face_front:
+        meta["turnedToFrontDeg"] = round(turned, 1)
     return (q, hands, rel, rest), meta
+
+
+def face_front(q: np.ndarray, hands: np.ndarray, rel: np.ndarray, bone: str = "spine_01"):
+    """Undo the take's average torso turn and lean (`bone`'s mean world rotation over the raised-hand frames).
+
+    Raw recordings keep the signer's heading and lean in the capture room; cleaned signs face front. Every
+    stored rotation is a world-space delta, so turning the whole take is m^-1 * delta for every bone; the
+    torso's own movement around its average stays. Returns (q, hands, rel, degrees turned)."""
+    a, b = bml.active_span(rel)
+    t = q[a:b, bml.BONES.index(bone)].astype(np.float64)
+    if not len(t):
+        return q, hands, rel, 0.0
+    t = t * np.where((t @ t[0])[:, None] < 0, -1.0, 1.0)
+    m = t.mean(0)
+    m /= np.linalg.norm(m)
+    inv = m * np.array([-1.0, -1.0, -1.0, 1.0])
+    q = bml.qmul(np.broadcast_to(inv, q.shape), q.astype(np.float64)).astype(q.dtype)
+    turned_h = bml.qrot(np.broadcast_to(inv, hands.shape[:-1] + (4,)), hands.astype(np.float64)).astype(hands.dtype)
+    rel = (rel + (turned_h[..., 1] - hands[..., 1])).astype(rel.dtype)
+    return q, turned_h, rel, float(np.degrees(2 * np.arccos(min(1.0, abs(m[3])))))
+
+
+def fix_arms(q: np.ndarray, fix: dict, rel: np.ndarray | None = None, full_below: float = 0.5,
+             none_above: float = 0.85) -> np.ndarray:
+    """Turn the listed bones by a fixed rotation in their rest frame: delta(t) * fix. Child bones keep their own
+    world rotation, so a turned forearm moves the hand without changing the hand's orientation.
+
+    With `rel` (frames x [left, right] hand height, hips-to-neck = 1), the turn fades with that side's hand
+    height: whole below `full_below`, none above `none_above` (shoulder height). Signs made at the face or head
+    keep their recorded contact; only hands that sag below the chest are lifted."""
+    q = q.copy()
+    for bone, f in fix.items():
+        j = bml.BONES.index(bone)
+        f = np.asarray(f, np.float64)
+        if rel is None:
+            w = np.ones(len(q))
+        else:
+            h = rel[:, 0 if bone.endswith("_l") else 1].astype(np.float64)
+            w = np.clip((none_above - h) / (none_above - full_below), 0.0, 1.0)
+        # nlerp from no turn to the whole turn
+        g = np.zeros((len(q), 4))
+        g[:, :3] = w[:, None] * f[None, :3] * np.sign(f[3] or 1.0)
+        g[:, 3] = 1 - w + w * abs(f[3])
+        g /= np.linalg.norm(g, axis=1, keepdims=True)
+        q[:, j] = bml.qmul(q[:, j].astype(np.float64), g).astype(q.dtype)
+    return q
 
 
 def _empty_index() -> dict:
@@ -73,14 +132,20 @@ def _sort(clip: dict) -> tuple:
 
 
 def order_glosses(index: dict) -> None:
-    """Rebuild index['glosses']: every clip under its gloss, best first."""
+    """Rebuild index['glosses']: every clip under its gloss, best first.
+
+    A clip can also be listed under the glosses in its `alsoFor` (a sense picked by hand, e.g. the take named
+    "Thank You" for THANK). Within a source, clips named for the gloss come before such picks."""
     rank = {s: i for i, s in enumerate(index.get("sourceOrder", []))}
     glosses: dict[str, list] = {}
     for k, c in index["clips"].items():
         glosses.setdefault(c["gloss"], []).append(k)
-    for keys in glosses.values():
+        for g in c.get("alsoFor", []):
+            if g != c["gloss"] and k not in glosses.get(g, []):
+                glosses.setdefault(g, []).append(k)
+    for g, keys in glosses.items():
         keys.sort(key=lambda k: (rank.get(source_of(k, index["clips"][k]), len(rank)),
-                                 _sort(index["clips"][k]), k))
+                                 index["clips"][k]["gloss"] != g, _sort(index["clips"][k]), k))
     index["glosses"] = dict(sorted(glosses.items()))
 
 
@@ -121,7 +186,7 @@ def build(sources: Iterable[SignSource], out: Path, order: list[str], keep_other
             index["clips"][key] = {"id": take.clip_id, "display": take.display or take.gloss, "gloss": take.gloss,
                                    "aliases": take.aliases, "variant": take.variant, "section": take.section,
                                    **meta, "sort": list(take.sort), "source": src.id, "sourceKind": src.kind,
-                                   **take.meta}
+                                   **({"alsoFor": list(take.also_for)} if take.also_for else {}), **take.meta}
             added += 1
             if n % 250 == 0:
                 log(f"{src.id}: {n} takes read, {added} kept")

@@ -34,7 +34,7 @@ Most of this code comes from the kirosign project (MIT-0). See "Where it came fr
    `service/signsources/` and built into one library by `python tools/build_sign_library.py`. Every source
    turns its signs into the same skeleton format; the shared steps after that (conversion, trimming, finger
    repair, mirroring to the right hand, quality checks) are the same for all. When two sources have a sign, the
-   one listed first plays (default order: Studio Galt, 3D-LEX, WLASL; change it with `--order`).
+   one listed first plays (default order: Studio Galt, 3D-LEX, Studio Galt raw takes, WLASL; change it with `--order`).
    `--list` shows which sources are on this machine, `--only <id>` rebuilds one source and keeps the rest.
    Or point `motionLibrary` at a library that is already built. Source data goes in `motion-assets/`:
 
@@ -42,6 +42,7 @@ Most of this code comes from the kirosign project (MIT-0). See "Where it came fr
    |---|---|---|---|
    | `studio-galt` | motion capture | `studio-galt/SLMA-2026-12-01-json.zip` (the archive's JSON pack) | CC0 |
    | `3d-lex` | motion capture | `3d-lex/ASL_ANIM_GLB.zip` (OSF, https://doi.org/10.17605/OSF.IO/G7U9C: ASL, Animation Data) | CC BY 4.0, credit required |
+   | `studio-galt-raw` | motion capture (uncleaned) | `studio-galt-raw/json/*.json`, made by `python tools/fetch_studio_galt_raw.py` (downloads only the wanted takes); optional `studio-galt-raw/picks.json` | CC0 |
    | `wlasl` | video | `wlasl/words/W001_ALMOST.mp4 ...` plus `word_manifest.json` (the asl-gen project's word videos) | research and non-commercial only |
 
    Video sources need `pip install mediapipe opencv-python` and the MediaPipe Holistic model at
@@ -119,12 +120,19 @@ extension can call the service.
 
 ## Known limits
 
-- **About 3,500 signs, from three sources.** Studio Galt (motion capture) covers mostly words starting A to D:
-  2,137 of their 2,175 distinct signs (as of 2026-12-10). 3D-LEX (motion capture) adds about 570 everyday signs
-  across the alphabet. WLASL videos add about 1,000 more, turned into motion with MediaPipe (1,931 of the 2,000
-  videos passed the checks). Of the 1,000 most common English words, 543 now have a sign (280 from motion
-  capture alone); most of the rest are words ASL does not sign (the, of, is, ...). Still missing among common
-  signs: DEAF, DO, LOOK, FINE, BEAUTIFUL, KIND, among others.
+- **About 4,200 signs, from four sources (2026-12-12).** Studio Galt (motion capture) covers mostly words
+  starting A to E: 2,137 of their signs. Their uncleaned raw takes (same signer, same suit and gloves, CC0) cover
+  the rest of the alphabet; about 1,560 words play from them, including 885 that used to play from WLASL video
+  and DEAF, LOOK, FINE, KIND, THANK. 3D-LEX (motion capture) adds about 570 everyday signs. WLASL video now
+  fills only about 145 words no mocap source has (TO, FROM, DURING, EACH, ...). Of the 1,000 most common
+  English words (wordfreq list), about 720 have a sign (590 before), 697 of them from sources that allow
+  commercial use (308 before).
+  Still missing: DO (Studio Galt has no glove take of it), and words ASL does not sign (the, of, is, ...).
+- **Raw takes are uncleaned (see `RAW-MOCAP.md`).** Glove tremor is smoothed lightly and sagging arms are lifted
+  a little, and each take is turned to face front, but a take can still be a false start or a less common form,
+  hands can sit low (TIME), and about 4% of takes are signed with the left hand (as in the cleaned archive, they
+  are kept as recorded). Nobody has
+  checked them against the meaning yet: Deaf review is the next step.
 - **Video signs are stand-ins.** They come from one ordinary video per word, so finger shapes are rougher than
   mocap, depth is estimated, and a few hands land too far to the side (FATHER). Body and head do not move. They
   play only when no motion-capture source has the word, and the index marks each clip with its source. WLASL
@@ -152,6 +160,9 @@ were copied from its `generation-service/` and `extension/` and adapted as descr
 ## Motion data credits
 
 - Studio Galt Sign Language Mocap Archive, CC0 1.0. https://github.com/StudioGalt/Sign-Language-Mocap-Archive
+- Studio Galt Sign Language Mocap Archive, Raw Mocap folder (uncleaned takes), CC0 1.0. Changes made here:
+  converted to this library's format, end snaps trimmed, finger glitches repaired, light hand smoothing, and a
+  turned to face front, and a fixed arm lift for hands below the chest (`RAW-MOCAP.md`).
 - 3D-LEX v1.0 (ASL), CC BY 4.0. O. Ranum, G. Otterspeer, J. I. Andersen, R. G. Belleman, F. Roelofsen,
   "3D-LEX v1.0: 3D Lexicons for American Sign Language and Sign Language of the Netherlands", LREC-COLING 2024
   Sign Language Workshop. https://doi.org/10.17605/OSF.IO/G7U9C. Changes made here: converted to this
