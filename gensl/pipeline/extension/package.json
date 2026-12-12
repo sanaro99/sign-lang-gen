@@ -1,0 +1,31 @@
+{
+  "name": "sign-lang-gen-avatar-extension",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Chromium MV3 extension: signs a YouTube video's speech with the Bruce avatar, using the local pipeline service.",
+  "type": "module",
+  "engines": {
+    "node": "^22.12.0 || >=24.0.0"
+  },
+  "scripts": {
+    "build": "npm run build:demo && npm run build:dev",
+    "build:demo": "node scripts/build.mjs --flavor demo",
+    "build:dev": "node scripts/build.mjs --flavor dev",
+    "typecheck": "tsc -p tsconfig.json --noEmit && tsc -p tsconfig.node.json --noEmit",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "check:build": "node scripts/check-build.mjs",
+    "check": "npm run typecheck && npm test && npm run build && npm run check:build"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.65.0",
+    "@types/chrome": "0.3.7",
+    "@types/node": "24.19.2",
+    "esbuild": "0.28.2",
+    "fast-check": "4.10.2",
+    "three": "0.187.0",
+    "typescript": "7.0.2",
+    "vite": "8.3.8",
+    "vitest": "5.1.0"
+  }
+}

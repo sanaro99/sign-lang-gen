@@ -1,0 +1,16 @@
+{
+  "llm": {
+    "baseUrl": "http://127.0.0.1:11434/v1",
+    "model": "gemma4:e4b",
+    "apiKey": "",
+    "temperature": 0,
+    "maxTokens": 256,
+    "reasoningEffort": "none"
+  },
+  "glossRepo": "../../sign_language_gen",
+  "signirRepo": "../../signir",
+  "motionLibrary": "motion-assets/library",
+  "modelsDir": "service/models",
+  "extensionOrigin": "chrome-extension://cpcohlbhfkfccielappglkngmmlojjnh",
+  "gloss": {"signLibrary": false, "discourseMemory": false, "retrieval": {"k": 0}}
+}
