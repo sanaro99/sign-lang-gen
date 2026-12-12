@@ -12,15 +12,16 @@ import { focusPlayer, player, video as findVideo } from '../content/youtubeDom';
 import { AudioCapture } from './audioCapture';
 import { AvatarFrame } from './avatarFrame';
 import { motionGaps, toAvatarItem, unknownSigns } from './avatarItem';
-import { Overlay } from './overlay';
+import { Overlay, type StatusTone } from './overlay';
+import { PlayerButton, type Tone } from './playerButton';
 import type { AudioChunk, ServicePlan, V1Reply, V1Request } from './protocol';
 import { RehearsalTimeline, SignQueue } from './signQueue';
-import { load, save, type V1Settings } from './settings';
+import { DEFAULTS, load, save, type V1Settings } from './settings';
 
 const POLL_MS=400;
 type Mode='off'|'consent'|'connecting'|'live'|'rehearsal'|'offline'|'no_audio'|'declined';
 
-let settings:V1Settings={enabled:false,showWhy:false,keepRehearsal:false};
+let settings:V1Settings={...DEFAULTS};
 let videoId:string|null=null;
 let mode:Mode='off';
 let streamId:string|null=null;
@@ -34,14 +35,15 @@ let generation=0;            // bumps on every teardown; late async results from
 const queue=new SignQueue();
 let audioChain:Promise<unknown>=Promise.resolve();
 let audioPending=0;
+let pending=0;                // sentences the service is still translating (from the last poll)
 
 const send=(m:V1Request):Promise<V1Reply>=>chrome.runtime.sendMessage(m).catch(()=>({ok:false,failure:'service_unreachable'} as V1Reply));
 
 const capture=new AudioCapture({
  chunk:c=>sendAudio(c),
- silent:()=>{if(mode==='live')setStatus('No audio heard. If this video is protected, its audio cannot be read.',true);},
- heard:()=>{if(mode==='live')setStatus('Listening');},
- error:reason=>{mode='no_audio';setStatus(reason==='capture_unsupported'?'This browser cannot read video audio.':'Signing unavailable for this video: audio cannot be read',true);},
+ silent:()=>{if(mode==='live')setStatus('No audio heard. If this video is protected, its audio cannot be read.','warn');},
+ heard:()=>idleStatus(),
+ error:reason=>{mode='no_audio';setStatus(reason==='capture_unsupported'?'This browser cannot read video audio.':'Signing unavailable for this video: audio cannot be read','warn');},
 });
 capture.gate=()=>{
  const v=attachedVideo;
@@ -58,16 +60,36 @@ const overlay=new Overlay({
  retry:()=>void begin(),
  keepRehearsal:on=>{void save({keepRehearsal:on}).then(s=>{settings=s;});},
  showWhy:on=>{void save({showWhy:on}).then(s=>{settings=s;});},
- geometry:r=>{overlay.place(r,layout());if(overlay.rect)void save({geometry:overlay.rect}).then(s=>{settings=s;});},
+ moved:(anchor,rect)=>{void save(anchor?{anchor}:{anchor:undefined,geometry:rect}).then(s=>{settings=s;});},
+ size:size=>{void save({size}).then(s=>{settings=s;});},
+ backdrop:backdrop=>{void save({backdrop}).then(s=>{settings=s;});},
+ showGloss:on=>{void save({showGloss:on}).then(s=>{settings=s;});},
  focusPlayer:()=>focusPlayer(),
 });
 
 function adPlaying(){return player()?.classList.contains('ad-showing')??false;}
+const button=new PlayerButton(()=>void setEnabled(!settings.enabled));
 function layout(){
  const p=player(),rect=(e:Element|null|undefined)=>{if(!e)return null;const r=e.getBoundingClientRect();return r.width>0&&r.height>0?{x:r.x,y:r.y,width:r.width,height:r.height}:null;};
- return {player:rect(p),controls:rect(p?.querySelector('.ytp-chrome-bottom')),captions:rect(p?.querySelector('.caption-window-container'))};
+ return {player:rect(p),controls:rect(p?.querySelector('.ytp-chrome-bottom'))};
 }
-function setStatus(text:string,warn=false,retry=false){overlay.status(text,{warn,retry});}
+const TONE:Record<StatusTone,Tone>={live:'live',busy:'busy',warn:'warn',note:'idle'};
+/** Status in the window, the note under the signer, and the dot on the player-bar button. */
+function setStatus(text:string,tone:StatusTone='live',retry=false){
+ overlay.status(text,{tone,retry});
+ button.set(settings.enabled,TONE[tone],text);
+}
+/** Status while nothing is being signed: translating (the slow part, about 6 s a sentence on a laptop), listening, or waiting. */
+function idleStatus(){
+ if(mode!=='live'||queue.isBusy||queue.waitingCount>0)return;
+ if(pending>0){setStatus('Translating what was just said…','busy');return;}
+ setStatus(attachedVideo&&!attachedVideo.paused?'Listening':'Waiting for the video to play');
+}
+/** The player-bar button when YouTube's bar is there, otherwise the floating fallback button. */
+function showToggle(){
+ if(button.ensure()){overlay.unmountToggle();button.set(settings.enabled);}
+ else overlay.mountToggle(settings.enabled);
+}
 
 // ---------------------------------------------------------------- audio out
 function sendAudio(c:AudioChunk){
@@ -82,8 +104,8 @@ function sendAudio(c:AudioChunk){
  }).finally(()=>{audioPending--;});
 }
 function onServiceFailure(failure:string){
- if(failure==='consent_blocked'){void stopAll();mode='consent';setStatus('Audio consent is needed again.',true);void askConsent();return;}
- if(failure==='service_unreachable'){mode='offline';setStatus('Local service not running. Start it with Start-Local.cmd, then retry.',true,true);void closeStream();}
+ if(failure==='consent_blocked'){void stopAll();mode='consent';setStatus('Audio consent is needed again.','warn');void askConsent();return;}
+ if(failure==='service_unreachable'){mode='offline';setStatus('The signing service on this computer is not running. Start it, then retry.','warn',true);void closeStream();}
 }
 
 // ---------------------------------------------------------------- plans in
@@ -96,9 +118,9 @@ async function poll(){
  if(!('plans' in r))return;
  for(const p of r.plans){lastSeq=Math.max(lastSeq,p.seq);queue.offer(p);}
  pump();
+ if(r.status)pending=r.status.pending;
  if(r.status&&!queue.isBusy&&queue.waitingCount===0&&mode==='live'){
-  const playing=attachedVideo&&!attachedVideo.paused;
-  setStatus(r.status.pending>0?'Listening · translating…':playing?'Listening':'Waiting for the video to play');
+  idleStatus();
  }
 }
 function pump(){
@@ -107,21 +129,36 @@ function pump(){
  if(!next)return;
  void sign(next.plan,next.moreQueued||queue.waitingCount>0).finally(()=>{queue.done();pump();});
 }
+/** How long after the speaker finished this sentence it starts being signed (null when unknown). */
+function lagMs(plan:ServicePlan):number|null{
+ const v=attachedVideo;
+ if(!v||!Number.isFinite(plan.videoEndMs))return null;
+ const lag=v.currentTime*1000-plan.videoEndMs;
+ return lag>=0&&lag<120_000?lag:null;
+}
+function signingStatus(lag:number|null){
+ const behind=lag!==null&&lag>=1500?` · ${Math.round(lag/1000)} s behind the speaker`:'';
+ setStatus((queue.waitingCount>0?'Signing · catching up':'Signing')+behind);
+}
 async function sign(plan:ServicePlan,moreQueued:boolean){
  if(!avatar)return;
- if(plan.motion&&avatar.motion){            // recorded motion with per-sign timing and the face track (Phase 4)
-  overlay.explain(plan,motionGaps(plan.motion));
-  setStatus(queue.waitingCount>0?'Signing · catching up':'Signing');
-  // rest:false: between sentences the hands wait in signing space; the avatar goes to rest by itself after a pause
-  try{await avatar.playMotion(plan.motion,{rest:false});}catch{}
-  return;
- }
- const item=toAvatarItem(plan,{moreQueued});
- if(!item)return;
- const unknown=unknownSigns(item,avatar.signs);
- overlay.explain(plan,unknown);
- setStatus(queue.waitingCount>0?'Signing · catching up':'Signing');
- try{await avatar.play(item);}catch{}
+ const lag=lagMs(plan);
+ overlay.gloss(plan.gloss??null);
+ try{
+  if(plan.motion&&avatar.motion){            // recorded motion with per-sign timing and the face track (Phase 4)
+   overlay.explain(plan,motionGaps(plan.motion),lag);
+   signingStatus(lag);
+   // rest:false: between sentences the hands wait in signing space; the avatar goes to rest by itself after a pause
+   try{await avatar.playMotion(plan.motion,{rest:false});}catch{}
+   return;
+  }
+  const item=toAvatarItem(plan,{moreQueued});
+  if(!item)return;
+  const unknown=unknownSigns(item,avatar.signs);
+  overlay.explain(plan,unknown,lag);
+  signingStatus(lag);
+  try{await avatar.play(item);}catch{}
+ }finally{overlay.gloss(null);}
 }
 
 // ---------------------------------------------------------------- rehearsal
@@ -132,6 +169,7 @@ function rehearsalTick(){
   if(p.motion&&avatar.motion){
    overlay.explain(p,motionGaps(p.motion));
    setStatus('Rehearsal: signing aligned with speech');
+   overlay.gloss(p.gloss??null);
    void avatar.playMotion(p.motion,{rest:false}).catch(()=>{});
    continue;
   }
@@ -149,10 +187,10 @@ async function videoKey(id:string){return (await sha256Hex('slg-video:'+id)).sli
 
 async function begin(){
  const v=findVideo();
- if(!videoId||!v){setStatus('Waiting for the video player…');return;}
+ if(!videoId||!v){setStatus('Waiting for the video player…','busy');return;}
  const gen=++generation;
  attach(v);
- mode='connecting';setStatus('Connecting to the local service…');
+ mode='connecting';setStatus('Connecting to the signing service…','busy');
  const key=await videoKey(videoId);
  if(settings.keepRehearsal){
   const r=await send({kind:'v1.rehearsal',videoKey:key,fromMs:0,toMs:24*3600_000});
@@ -166,13 +204,13 @@ async function begin(){
  }
  const r=await send({kind:'v1.open',videoKey:key,keepRehearsal:settings.keepRehearsal});
  if(gen!==generation){if(r.ok&&'streamId' in r)void send({kind:'v1.close',streamId:r.streamId});return;}
- if(!r.ok||!('streamId' in r)){onServiceFailure(r.ok?'malformed':r.failure);if(mode==='connecting'){mode='offline';setStatus('Could not start signing. Retry?',true,true);}return;}
- streamId=r.streamId;lastSeq=0;queue.clear();queue.resetSeen();
+ if(!r.ok||!('streamId' in r)){onServiceFailure(r.ok?'malformed':r.failure);if(mode==='connecting'){mode='offline';setStatus('Could not start signing. Retry?','warn',true);}return;}
+ streamId=r.streamId;lastSeq=0;pending=0;queue.clear();queue.resetSeen();
  mode='live';
  await capture.start(v);
  if(gen!==generation)return;
  pollTimer=setInterval(()=>void poll(),POLL_MS);
- setStatus(v.paused?'Waiting for the video to play':'Listening');
+ idleStatus();
 }
 
 async function closeStream(){
@@ -199,13 +237,13 @@ function detach(){
  attachedVideo=null;
 }
 const handlers:[string,()=>void][]=[
- ['play',()=>{void capture.resume();void avatar?.speed(1);if(mode==='live')setStatus('Listening');}],
+ ['play',()=>{void capture.resume();void avatar?.speed(1);overlay.setPlaying(true);idleStatus();}],
  // The end of the video also fires 'pause'; the last sentences are still signed (consecutive interpreting).
- ['pause',()=>{if(attachedVideo?.ended)return;void avatar?.speed(0);if(mode==='live')setStatus('Paused');}],
+ ['pause',()=>{overlay.setPlaying(false);if(attachedVideo?.ended)return;void avatar?.speed(0);if(mode==='live')setStatus('Paused');}],
  ['seeking',()=>{
   capture.flush();
   const t=(attachedVideo?.currentTime??0)*1000;
-  queue.clear();void avatar?.stop();
+  queue.clear();void avatar?.stop();overlay.gloss(null);
   if(mode==='live'&&streamId)void send({kind:'v1.reset',streamId,videoTimeMs:t});
   if(mode==='rehearsal')timeline?.seek(t);
  }],
@@ -214,10 +252,13 @@ const handlers:[string,()=>void][]=[
 async function mountOverlay(){
  if(overlay.host)return;
  avatar=new AvatarFrame();
- avatar.onReady=()=>{pump();rehearsalTick();};
- overlay.mount(avatar.iframe,{showWhy:settings.showWhy,keepRehearsal:settings.keepRehearsal});
- overlay.place(settings.geometry??null,layout());
- setStatus('Loading the signing avatar…');
+ avatar.onReady=()=>{idleStatus();pump();rehearsalTick();};
+ avatar.onBounds=b=>overlay.bounds(b);
+ overlay.mount(avatar.iframe,{showWhy:settings.showWhy,keepRehearsal:settings.keepRehearsal,size:settings.size,backdrop:settings.backdrop,
+  showGloss:settings.showGloss,anchor:settings.anchor??null,geometry:settings.geometry??null});
+ overlay.setPlaying(!!findVideo()&&!findVideo()!.paused);
+ overlay.place(layout());
+ setStatus('Loading the signing avatar…','busy');
 }
 function unmountOverlay(){
  avatar?.dispose();avatar=null;
@@ -226,27 +267,27 @@ function unmountOverlay(){
 
 async function askConsent(){
  const r=await send({kind:'v1.disclosure'});
- if(!r.ok||!('disclosure' in r)){mode='offline';setStatus('Local service not running. Start it with Start-Local.cmd, then retry.',true,true);return;}
+ if(!r.ok||!('disclosure' in r)){mode='offline';setStatus('The signing service on this computer is not running. Start it, then retry.','warn',true);return;}
  if(settings.consent?.decision==='accepted'&&settings.consent.fingerprint===r.disclosure.fingerprint&&mode!=='consent'){overlay.hideConsent();return;}
- mode='consent';setStatus('Waiting for your consent to process this video’s audio');
+ mode='consent';setStatus('Waiting for your consent to process this video’s audio','note');
  overlay.showConsent(r.disclosure);
 }
 
 async function decide(fingerprint:string,decision:'accepted'|'declined'){
  settings=await save({consent:{fingerprint,decision}});
  overlay.hideConsent();
- if(decision==='declined'){mode='declined';await stopAll();setStatus('Audio processing declined. Choose Settings to review.');return;}
+ if(decision==='declined'){mode='declined';await stopAll();setStatus('Audio processing declined. Click the signer, then Settings, to review.','note');return;}
  await begin();          // still inside the trusted click, so the AudioContext may start
 }
 async function withdraw(){
  await stopAll();
  settings=await save({consent:{fingerprint:settings.consent?.fingerprint??'0'.repeat(64),decision:'declined'}});
- mode='declined';setStatus('Audio consent withdrawn. Nothing is being processed.');
+ mode='declined';setStatus('Audio consent withdrawn. Nothing is being processed.','note');
 }
 
 async function setEnabled(on:boolean){
  settings=await save({enabled:on});
- overlay.mountToggle(on);
+ showToggle();
  if(on)await activate();else{await stopAll();unmountOverlay();mode='off';}
 }
 
@@ -254,11 +295,11 @@ async function activate(){
  if(!settings.enabled||!videoId)return;
  await mountOverlay();
  const r=await send({kind:'v1.disclosure'});
- if(!r.ok||!('disclosure' in r)){mode='offline';setStatus('Local service not running. Start it with Start-Local.cmd, then retry.',true,true);return;}
+ if(!r.ok||!('disclosure' in r)){mode='offline';setStatus('The signing service on this computer is not running. Start it, then retry.','warn',true);return;}
  const c=settings.consent;
  if(c?.decision==='accepted'&&c.fingerprint===r.disclosure.fingerprint)await begin();
- else if(c?.decision==='declined'&&c.fingerprint===r.disclosure.fingerprint){mode='declined';setStatus('Audio processing declined. Choose Settings to review.');}
- else{mode='consent';setStatus('Waiting for your consent to process this video’s audio');overlay.showConsent(r.disclosure);}
+ else if(c?.decision==='declined'&&c.fingerprint===r.disclosure.fingerprint){mode='declined';setStatus('Audio processing declined. Click the signer, then Settings, to review.','note');}
+ else{mode='consent';setStatus('Waiting for your consent to process this video’s audio','note');overlay.showConsent(r.disclosure);}
 }
 
 async function onPage(){
@@ -267,8 +308,8 @@ async function onPage(){
  if(id===videoId)return;
  await stopAll();detach();
  videoId=id;
- if(!id){unmountOverlay();overlay.unmountToggle();mode='off';return;}
- overlay.mountToggle(settings.enabled);
+ if(!id){unmountOverlay();overlay.unmountToggle();button.remove();mode='off';return;}
+ showToggle();
  if(settings.enabled)await activate();
 }
 
@@ -277,7 +318,7 @@ function watchAds(){
  if(ad!==wasAd){
   wasAd=ad;capture.flush();
   if(!ad&&mode==='live'&&streamId&&attachedVideo)void send({kind:'v1.reset',streamId,videoTimeMs:attachedVideo.currentTime*1000});
-  if(mode==='live')setStatus(ad?'Paused during the advertisement':'Listening');
+  if(mode==='live'){if(ad)setStatus('Paused during the advertisement','note');else idleStatus();}
  }
  // YouTube may replace the <video> element; follow it.
  const v=findVideo();
@@ -289,14 +330,14 @@ async function boot(){
  settings=await load();
  await onPage();
  for(const name of ['yt-navigate-finish','popstate'])window.addEventListener(name,()=>void onPage());
- setInterval(()=>{void onPage();watchAds();if(overlay.host)overlay.place(overlay.rect??settings.geometry??null,layout());},250);
- document.addEventListener('fullscreenchange',()=>{overlay.fullscreen();overlay.place(overlay.rect,layout());});
+ setInterval(()=>{void onPage();watchAds();if(videoId)showToggle();if(overlay.host)overlay.place(layout());},250);
+ document.addEventListener('fullscreenchange',()=>{overlay.fullscreen();overlay.place(layout());});
  chrome.storage.onChanged.addListener((changes,area)=>{
   if(area!=='local'||!changes['slgV1'])return;
   void load().then(s=>{
    const was=settings.consent;settings=s;
    if(was?.decision==='accepted'&&(s.consent?.decision!=='accepted'||s.consent.fingerprint!==was.fingerprint)&&(mode==='live'||mode==='rehearsal')){
-    void stopAll().then(()=>{mode='declined';setStatus('Audio consent changed in another tab. Nothing is being processed.');});
+    void stopAll().then(()=>{mode='declined';setStatus('Audio consent changed in another tab. Nothing is being processed.','note');});
    }
   });
  });

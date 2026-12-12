@@ -55,6 +55,7 @@ const result = await signAvatar.play({ gloss: 'HELLO ME DEAF', nmm: {}, duration
 ### 2. In an iframe (the extension case): `postMessage`
 
 Embed `avatar.html?embed=1` (the character only, filling the frame; add `&caption=0` to hide the gloss caption).
+Add `&bg=none` to draw only the character, with everything around him see-through (the YouTube extension uses this).
 Messages are plain objects with a `type`. Add an `id`, and the reply comes back with the same `id`.
 
 | Send | Reply |
@@ -65,6 +66,7 @@ Messages are plain objects with a `type`. Add an `id`, and the reply comes back 
 | `{type:'gensl.speed', value}` | `{type:'gensl.ok'}` |
 | `{type:'gensl.info'}` | `{type:'gensl.info', ready, signs, faces, mouths}` |
 | (when loaded, sent by the avatar) | `{type:'gensl.ready', signs, faces, mouths}` |
+| (as he moves, sent by the avatar) | `{type:'gensl.bounds', x, y, w, h}`: a box around his head, arms and hands, as fractions of the frame, sent when it changes |
 
 The avatar only listens to the page that embeds it.
 

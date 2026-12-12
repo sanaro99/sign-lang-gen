@@ -49,6 +49,8 @@ input[type=range]{flex:1;accent-color:var(--pink);min-height:44px}
 body.embed>header,body.embed>footer,body.embed .desk,body.embed .facts,body.embed .notes{display:none}
 body.embed .main{display:block;padding:0}
 body.embed .stage{position:fixed;inset:0;min-height:0;border-radius:0}
+/* ?embed&bg=none: only the character is drawn, everything around it is see-through (extension overlay) */
+html.clear,body.clear,body.clear .stage{background:transparent}body.clear .status{display:none}
 footer{font-size:13px;color:var(--soft)}
 @media(max-width:860px){.main{grid-template-columns:minmax(0,1fr)}.stage{min-height:min(78vh,560px)}}
 @media(prefers-reduced-motion:reduce){.status{transition:none}}
@@ -961,6 +963,28 @@ $('amt').addEventListener('input', e=>{amount = +e.target.value});
 const DEV = (root, tag) => { const r=[]; root.traverse(o=>{ if(o.isSkinnedMesh && /BodyMesh|Outfits_1/.test(o.name)){ o.updateMatrixWorld(true); const sk=o.skeleton; let mx=0,w=''; sk.bones.forEach((bn,i)=>{ bn.updateWorldMatrix(true,false); const m=bn.matrixWorld.clone().multiply(sk.boneInverses[i]); const d=m.elements.reduce((a,v,k)=>a+Math.abs(v-[1,0,0,0,0,1,0,0,0,0,1,0,0,0,0,1][k]),0); if(d>mx){mx=d;w=bn.name;} }); r.push(o.name+'='+mx.toFixed(3)+'@'+w); } }); (window._dev ||= []).push(tag+': '+r.join(' ')); };
 const QS = new URLSearchParams(location.search), RAW = QS.has('raw');
 if(QS.has('embed')) document.body.classList.add('embed');   // avatar only, fills the window (for an iframe / picture-in-picture)
+const EMBED = QS.has('embed') && window.parent !== window;
+if(QS.has('embed') && QS.get('bg') === 'none'){ document.documentElement.classList.add('clear'); document.body.classList.add('clear'); }
+// In an iframe, tell the page where the character is (a box around head, arms and hands, as fractions of the
+// frame), so the page can make only the character clickable and leave the see-through rest alone.
+const BOUND_BONES = ['head', 'neck_01', 'spine_03', 'spine_05', 'clavicle_l', 'clavicle_r', 'upperarm_l', 'upperarm_r', 'lowerarm_l', 'lowerarm_r',
+  'hand_l', 'hand_r', 'index_03_l', 'index_03_r', 'middle_03_l', 'middle_03_r', 'thumb_03_l', 'thumb_03_r', 'pinky_03_l', 'pinky_03_r'];
+let boundsAt = 0, boundsLast = '';
+function postBounds(now){
+  if(!EMBED || now - boundsAt < 120) return; boundsAt = now;
+  const p = new THREE.Vector3(); let x0 = 1, y0 = 1, x1 = 0, y1 = 0, n = 0;
+  for(const name of BOUND_BONES){ const bn = bones[name]; if(!bn) continue;
+    bn.getWorldPosition(p);
+    if(name === 'head') p.y += 0.13;   // the head bone sits low in the skull; include the hair
+    p.project(camera); const x = (p.x + 1) / 2, y = (1 - p.y) / 2;
+    x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); n++; }
+  if(!n) return;
+  const pad = 0.04, box = {x: Math.max(0, x0 - pad), y: Math.max(0, y0 - pad)};
+  box.w = Math.min(1, x1 + pad) - box.x; box.h = 1 - box.y;   // the body runs to the bottom edge of the frame
+  const key = [box.x, box.y, box.w, box.h].map(v => v.toFixed(2)).join();
+  if(key === boundsLast) return; boundsLast = key;
+  window.parent.postMessage({type: 'gensl.bounds', ...box}, '*');
+}
 if(QS.get('caption') === '0') document.getElementById('gloss').style.display = 'none';
 const texLoader = new THREE.TextureLoader();
 // Skin: matte the baked oily highlights (approach from the MIT metahuman-to-glb viewer: roughness floor 0.42)
@@ -1683,6 +1707,7 @@ function tick(){
   }
   controls.update();
   renderer.render(scene, camera);
+  if(ready) postBounds(performance.now());
   requestAnimationFrame(tick);
 }
 resize(); tick();
