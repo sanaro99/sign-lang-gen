@@ -231,8 +231,17 @@ try {
 
   // 6. Click the signer: the full window opens in place; Hide closes it.
   const hb = await box(hit);
-  await page.mouse.click(hb.x + hb.width / 2, hb.y + hb.height / 2);
-  const off = await until(async () => { const n = await byLabel('Turn ASL signing off'); return n && await visible(n) ? n : null; }, 'the open window');
+  const at = { x: Math.round(hb.x + hb.width / 2), y: Math.round(hb.y + hb.height * 0.4) };   // his chest
+  await page.mouse.click(at.x, at.y);
+  const off = await until(async () => { const n = await byLabel('Turn ASL signing off'); return n && await visible(n) ? n : null; }, 'the open window', 15000)
+    .catch(async (e) => {
+      // Say what was under the pointer, so a failure on CI can be read from the log alone.
+      const { backendNodeId } = await cdp.send('DOM.getNodeForLocation', { x: at.x, y: at.y, includeUserAgentShadowDOM: true, ignorePointerEventsNone: false }).catch(() => ({}));
+      const under = backendNodeId ? (await cdp.send('DOM.describeNode', { backendNodeId })).node : null;
+      console.error('DEBUG click at', at, 'hit box', hb, 'hit now', await box(hit).catch(() => null), 'under pointer', under && `${under.localName}.${(under.attributes ?? []).join(' ')}`, 'note', await pillText());
+      await shot('fail-open');
+      throw e;
+    });
   const openBox = await hostBox();
   assert.deepEqual(openBox, await hostBox());
   assert.equal(Math.round(openBox.x), Math.round(moved.x), 'opening does not move the window');
