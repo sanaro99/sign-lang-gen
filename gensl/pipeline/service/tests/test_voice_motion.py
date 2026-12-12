@@ -193,3 +193,40 @@ def test_clips_say_whether_they_come_from_motion_capture_or_video(tmp_path):
     assert lib.clip("c0000")["sourceKind"] == "mocap"          # older libraries (Studio Galt) carry no kind
     lib.index["clips"]["c0001"]["sourceKind"] = "video"
     assert lib.clip("c0001")["sourceKind"] == "video"
+
+
+# ---- missing common signs (word forms and same-sign words) ----
+
+
+def test_english_word_forms_play_the_base_sign_marked_not_spelled(tmp_path):
+    lib = make_library(tmp_path, ("QUICK", "BOOK", "WALK", "RUN", "STORY", "MAKE", "EASY", "STOP", "FS:T", "FS:I", "FS:M"))
+    for raw, base in (("QUICKLY", "QUICK"), ("BOOKS", "BOOK"), ("WALKING", "WALK"), ("RUNNING", "RUN"),
+                      ("STORIES", "STORY"), ("MAKING", "MAKE"), ("EASILY", "EASY"), ("STOPPED", "STOP")):
+        s = lib.resolve(raw)
+        assert s.kind == "clip" and s.gloss == base and base in s.approximation, raw
+    assert lib.resolve("BOOK").approximation == ""                # a word with its own clip is not marked
+
+
+def test_same_sign_words_play_that_sign(tmp_path):
+    lib = make_library(tmp_path, ("PRETTY", "MAYBE", "NOT", "LOOK-AT", "DID"))
+    assert lib.resolve("DO").gloss == "DID" and lib.resolve("DOING").gloss == "DID"
+    assert lib.resolve("BEAUTIFUL").gloss == "PRETTY"
+    assert lib.resolve("PROBABLY").gloss == "MAYBE"
+    assert lib.resolve("DON'T").gloss == "NOT"
+    assert lib.resolve("LOOK").gloss == "LOOK-AT"
+    assert "same sign" in lib.resolve("BEAUTIFUL").approximation
+
+
+def test_words_that_only_look_inflected_are_not_cut_down(tmp_path):
+    lib = make_library(tmp_path, ("NEW", "EVEN", "NEE", "TIRE", "THIS", "FS:N", "FS:E", "FS:W", "FS:S", "FS:V", "FS:I",
+                                  "FS:G", "FS:D", "FS:R", "FS:T"))
+    assert lib.resolve("NEWS").kind == "fingerspell"            # not NEW
+    assert lib.resolve("EVENING").kind == "fingerspell"         # not EVEN
+    assert lib.resolve("NEED").kind == "fingerspell"            # not NEE
+    assert lib.resolve("TIRED").kind == "fingerspell"           # not TIRE
+    assert lib.resolve("THIS").gloss == "THIS"
+
+
+def test_a_recorded_sign_wins_over_a_related_one(tmp_path):
+    lib = make_library(tmp_path, ("BEAUTIFUL", "PRETTY", "QUICKLY", "QUICK"))
+    assert lib.resolve("BEAUTIFUL").gloss == "BEAUTIFUL" and lib.resolve("QUICKLY").gloss == "QUICKLY"
