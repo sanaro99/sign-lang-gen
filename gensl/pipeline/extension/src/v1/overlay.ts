@@ -432,8 +432,9 @@ export class Overlay {
   handle.addEventListener('pointerdown',e=>{
    if(e.button!==0||!this.rect)return;
    e.preventDefault();e.stopPropagation();handle.setPointerCapture(e.pointerId);
+   this.dragging=false;   // a new press: an earlier drag cannot still be running
    const start={...this.rect},x=e.clientX,y=e.clientY;
-   let moved=false;
+   let moved=false,ended=false;
    const move=(ev:PointerEvent)=>{
     const dx=ev.clientX-x,dy=ev.clientY-y;
     if(!moved&&Math.hypot(dx,dy)<DRAG_START_PX)return;
@@ -441,13 +442,17 @@ export class Overlay {
     this.show(this.constrain({...start,x:start.x+dx,y:start.y+dy}));
    };
    const done=()=>{
-    handle.removeEventListener('pointermove',move);handle.classList.remove('dragging');
+    if(ended)return;ended=true;
+    handle.removeEventListener('pointermove',move);handle.removeEventListener('lostpointercapture',done);
+    handle.removeEventListener('pointerup',done);handle.removeEventListener('pointercancel',done);
+    handle.classList.remove('dragging');
     if(moved&&this.rect)this.commit(this.rect,true);
     // the click event that follows a drag must not open or close the window
     setTimeout(()=>{this.dragging=false;},0);
    };
    handle.addEventListener('pointermove',move);
-   handle.addEventListener('pointerup',done,{once:true});handle.addEventListener('pointercancel',done,{once:true});
+   // Losing the pointer (the page moved the window, a tab switch) also ends the drag, so it never sticks.
+   handle.addEventListener('pointerup',done);handle.addEventListener('pointercancel',done);handle.addEventListener('lostpointercapture',done);
   });
  }
  private dragResize(handle:HTMLButtonElement,corner:Corner){
