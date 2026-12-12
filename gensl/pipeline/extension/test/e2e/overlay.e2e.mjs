@@ -170,7 +170,7 @@ try {
 
   // 2. Turn on -> consent -> allow.
   await asl.click();
-  const allow = await until(() => byLabel('Allow audio processing'), 'the consent dialog');
+  const allow = await until(async () => { const n = await byLabel('Allow audio processing'); return n && await visible(n) ? n : null; }, 'the consent dialog');
   await shot('2-consent');
   await click(allow);
   assert.equal(await asl.getAttribute('aria-pressed'), 'true');
