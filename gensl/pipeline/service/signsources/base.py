@@ -41,6 +41,7 @@ class Take:
     section: str = ""
     sort: tuple = ()                   # order among this source's takes of the same gloss (lower plays first)
     meta: dict = field(default_factory=dict)       # extra per-clip fields kept in the index
+    also_for: list[str] = field(default_factory=list)  # other glosses this take may play (a sense picked by hand)
     error: str = ""                    # why the take is unusable (then it is listed under problems)
 
 
@@ -52,6 +53,9 @@ class Finish:
     despike_fingers: bool = True       # repair finger joints that jump and come straight back
     max_finger_step: float | None = 90.0   # leave out takes whose fingers still jump this far in one frame (deg)
     rescue_sigma: float | None = None      # before leaving a take out, smooth its hands this much (frames) and retry
+    hand_sigma: float | None = None        # always smooth hands and fingers this much (frames at 30 fps): glove tremor
+    arm_fix: dict | None = None            # bone -> [x, y, z, w] turn applied in the bone's rest frame (delta * fix),
+                                           # before mirroring: a fixed correction learned for one source's arms
 
 
 class SignSource:
