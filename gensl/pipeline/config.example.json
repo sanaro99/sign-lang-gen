@@ -12,5 +12,7 @@
   "motionLibrary": "motion-assets/library",
   "modelsDir": "service/models",
   "extensionOrigin": "chrome-extension://cpcohlbhfkfccielappglkngmmlojjnh",
-  "gloss": {"signLibrary": false, "discourseMemory": false, "retrieval": {"k": 0}}
+  "gloss": {"signLibrary": false, "discourseMemory": false, "retrieval": {"k": 0},
+            "plainRules": true,
+            "choose": {"mode": "problems", "candidates": 3, "order": ["sample"]}}
 }

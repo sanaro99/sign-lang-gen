@@ -67,7 +67,10 @@ Most of this code comes from the kirosign project (MIT-0). See "Where it came fr
    gloss of a plain-English rewrite (long or tricky sentences only, and only when the rewrite keeps every
    number, name, negation and question), the translator asked again with the problem named, and the same prompt
    with some randomness. Each extra gloss is one more model call, so `choose.candidates` caps them. When `choose`
-   is on it replaces the gloss check's one retry. `tools/eval_translation.py` measures these settings on your own
+   is on it replaces the gloss check's one retry. Both are on by default (`plainRules`, and `choose` in
+   "problems" mode with up to 3 glosses, extra ones sampled), because they measured better on gemma4:e4b
+   (`eval/README.md`); the rewrite and "fix" candidates are there to try (`choose.order`), but did not beat
+   plain sampling. Set `choose.mode` to "off" for the old single gloss with one retry. `tools/eval_translation.py` measures these settings on your own
    model (see "Measuring translation" below).
 5. **Model.** Start Ollama with your model, for example `ollama pull gemma4:e4b`. A vLLM or llama.cpp server
    works too: set `llm.baseUrl`.
@@ -107,7 +110,8 @@ extension can call the service.
 making every candidate the pick could use and timing each one; `report` then replays each setting offline and
 prints time per sentence, how many glosses changed, SignIR alarms, words Bruce cannot sign and, where a reference
 gloss exists, chrF and BLEU. `eval/captions-dev.jsonl` has 48 caption-style sentences written for this. Keep runs
-on restricted data (ASLLRP) in a gitignored folder such as `motion-assets/`.
+on restricted data (ASLLRP) in a gitignored folder such as `motion-assets/`. If huggingface.co is unreachable
+and the embedding model is already cached, set `HF_HUB_OFFLINE=1`.
 
 ```
 python tools/eval_translation.py generate --input ../eval/captions-dev.jsonl --out ../motion-assets/eval/run-01
