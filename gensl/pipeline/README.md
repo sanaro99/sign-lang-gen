@@ -109,7 +109,10 @@ extension can call the service.
   and makes nothing worse. Every plan carries the verdict: `match`, `unknown`, `alarm` or `unchecked`.
   "Unknown" is never shown as verified.
 - **Words with no recorded sign are fingerspelled** instead of left blank. Each one is marked as
-  fingerspelled.
+  fingerspelled. Before that, English forms play their base sign (QUICKLY plays QUICK, plurals and
+  -ING/-ED forms their root) and words ASL signs with another word's sign play that sign (BEAUTIFUL plays PRETTY,
+  PROBABLY plays MAYBE, DO plays DID, which is the same sign). Both are marked as approximations in the handoff.
+  The lists are in `service/voice/wordforms.py`; keep `SAME_SIGN` to clear one-sign pairs.
 - **Pointing glosses with extra marks** (`IX-2P-PL`, `IX-LOC-A`) are pointed, not spelled. Numbers use the
   number clips.
 - **Third-person points with extra marks aim to the side**, not at the viewer.
