@@ -24,6 +24,9 @@ def finish(take: Take, policy: Finish):
     if take.error or take.pose is None:
         return take.error or "no motion"
     q, hands, rel, dropped = bml.convert(take.pose)
+    turned = 0.0
+    if policy.face_front:
+        q, hands, rel, turned = face_front(q, hands, rel)
     if policy.arm_fix:
         q = fix_arms(q, policy.arm_fix, rel)
     snapped = (0, 0)
@@ -60,7 +63,29 @@ def finish(take: Take, policy: Finish):
         meta["handsSmoothedSigma"] = policy.hand_sigma
     if policy.arm_fix:
         meta["armFix"] = True
+    if policy.face_front:
+        meta["turnedToFrontDeg"] = round(turned, 1)
     return (q, hands, rel, rest), meta
+
+
+def face_front(q: np.ndarray, hands: np.ndarray, rel: np.ndarray, bone: str = "spine_01"):
+    """Undo the take's average torso turn and lean (`bone`'s mean world rotation over the raised-hand frames).
+
+    Raw recordings keep the signer's heading and lean in the capture room; cleaned signs face front. Every
+    stored rotation is a world-space delta, so turning the whole take is m^-1 * delta for every bone; the
+    torso's own movement around its average stays. Returns (q, hands, rel, degrees turned)."""
+    a, b = bml.active_span(rel)
+    t = q[a:b, bml.BONES.index(bone)].astype(np.float64)
+    if not len(t):
+        return q, hands, rel, 0.0
+    t = t * np.where((t @ t[0])[:, None] < 0, -1.0, 1.0)
+    m = t.mean(0)
+    m /= np.linalg.norm(m)
+    inv = m * np.array([-1.0, -1.0, -1.0, 1.0])
+    q = bml.qmul(np.broadcast_to(inv, q.shape), q.astype(np.float64)).astype(q.dtype)
+    turned_h = bml.qrot(np.broadcast_to(inv, hands.shape[:-1] + (4,)), hands.astype(np.float64)).astype(hands.dtype)
+    rel = (rel + (turned_h[..., 1] - hands[..., 1])).astype(rel.dtype)
+    return q, turned_h, rel, float(np.degrees(2 * np.arccos(min(1.0, abs(m[3])))))
 
 
 def fix_arms(q: np.ndarray, fix: dict, rel: np.ndarray | None = None, full_below: float = 0.5,

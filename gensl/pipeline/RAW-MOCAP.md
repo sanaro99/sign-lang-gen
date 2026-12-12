@@ -41,12 +41,16 @@ Bruce's skeleton (time-aligned with dynamic time warping):
   A light Gaussian smoothing (sigma 1 frame at 30 fps) brings it to 1.25, about the same as the WLASL clips
   after their heavier video clean-up (1.22), while keeping real finger shapes. No take failed the 90-degree
   finger-jump gate.
-- **Arms.** While signing, raw hands sit lower than in the cleaned version (dominant hand 0.15 of the
-  hips-to-neck height lower, median; the forearm is less bent). A fixed swing of the upper arm and forearm (no
-  twist; right 11 and 5 degrees, left 19 and 6), fitted on 279 pairs, cut the hand-position error on the other
-  120 pairs by 12% (right) and 23% (left). Applied everywhere it pushed face signs into the face (THANK covered
-  the eyes), so it now fades out between chest and shoulder height: only hands below the chest are lifted.
-- **Handedness.** Kept as recorded, as for the cleaned archive. About 4% of takes in both are left-handed.
+- **Body turn.** Raw takes keep the signer's heading and lean in the capture room: the torso is turned about 10
+  degrees on average (cleaned signs: 0.5), so two-hand chest signs (HAVE, LIKE) landed on one shoulder. Each take
+  is now turned so the torso faces front on average (`face_front`); its movement around that stays. This alone cut
+  the hand-position error against the cleaned versions by 16% (right hand) and 19% (left).
+- **Arms.** After that, raw hands still sit a little lower (the forearm is less bent). A fixed swing of the upper
+  arm and forearm (no twist; right 7 and 3 degrees, left 12 and 3), fitted on 279 pairs and checked on the other
+  120, brings the total to -20% (right) and -27% (left). Applied everywhere, a lift pushed face signs into the
+  face (THANK covered the eyes), so it fades out between chest and shoulder height.
+- **Handedness.** Kept as recorded, as for the cleaned archive: about 4% of takes in both are left-handed.
+  Mirroring them to the right hand was tried and broke face contacts (DEAF no longer touched the ear).
 
 What the comparison also showed: most of the gap between raw and cleaned is per-sign hand editing, not a fixed
 offset, so no automatic step will reach the cleaned quality.
@@ -60,8 +64,8 @@ offset, so no automatic step will reach the cleaned quality.
 
 ## Known problems
 
-- Raw takes are not checked for meaning. Some are false starts or a less common form (HAVE touches the
-  shoulder; one LOOK take is a hand at the forehead). Several plain takes per word are kept, so a bad one can
+- Raw takes are not checked for meaning. Some are false starts or a less common form (HAVE uses one hand;
+  one LOOK take is a hand at the forehead). Several plain takes per word are kept, so a bad one can
   be dropped from `picks.json` and the next plays. Deaf review should go through the most used words first.
 - Some hands still sit low (TIME, NEED) and can fall below a tight picture-in-picture frame.
 - DO has no glove take. TO, FROM, DURING, EACH and ~140 other words still play from WLASL.

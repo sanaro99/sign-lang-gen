@@ -45,13 +45,14 @@ def gloss_of(name: str) -> tuple[str, list[str], str]:
     return bml.gloss_of(name, "Raw Mocap")
 
 
-# Raw takes hold the hands lower than the cleaned versions of the same takes (dominant hand about 0.15 of the
-# hips-to-neck height lower while signing, median over 60 pairs). A fixed swing of the upper arm and forearm (no
-# twist), fitted on 279 raw/cleaned pairs from the archive's catalog, cut the hand-position error on 120 other
-# pairs by 12% (right hand) and 23% (left). Hand and finger rotations are not touched. Applied whole, it pushed
-# face-contact signs (THANK) into the face, so it fades out as the hand rises to the shoulder. See RAW-MOCAP.md.
-ARM_FIX = {"upperarm_r": [0.0, 0.06574, -0.07048, 0.99534], "lowerarm_r": [0.0, 0.04683, -0.0001, 0.9989],
-           "upperarm_l": [0.0, -0.10297, 0.12534, 0.98676], "lowerarm_l": [0.0, -0.05214, -0.01722, 0.99849]}
+# After turning each take to face front (see face_front below), raw hands still sit lower than in the cleaned
+# versions of the same takes (the forearm is less bent). A fixed swing of the upper arm and forearm (no twist),
+# fitted on 279 raw/cleaned pairs from the archive's catalog, cut the hand-position error on 120 other pairs a
+# little further. Facing front plus this swing: -20% (right hand) and -27% (left) against the raw takes as
+# recorded. Hand and finger rotations are not touched. Applied whole, the lift pushed face-contact signs (THANK)
+# into the face, so it fades out as the hand rises to the shoulder. See RAW-MOCAP.md.
+ARM_FIX = {"upperarm_r": [0.0, 0.03394, -0.05537, 0.99789], "lowerarm_r": [0.0, 0.02416, 0.00223, 0.99971],
+           "upperarm_l": [0.0, -0.05822, 0.08531, 0.99465], "lowerarm_l": [0.0, -0.02372, -0.00596, 0.9997]}
 
 
 class StudioGaltRaw(SignSource):
@@ -64,11 +65,14 @@ class StudioGaltRaw(SignSource):
     provenance = ("Xsens Link suit and StretchSense gloves; one hearing signer; isolated dictionary signs; "
                   "uncleaned takes (glove noise, occasional false starts); no Deaf audit; no face data")
     key_prefix = "g"
-    # Raw gloves: lift sagging arms (ARM_FIX, fading out at chest height), keep the signer's hands as recorded
-    # (same signer as the cleaned archive, which is also kept as recorded), cut the end snaps, repair finger joints that jump and come back, smooth glove tremor lightly, and leave out takes whose
-    # fingers still jump after a stronger smoothing pass.
+    # Raw takes keep the signer's heading and lean in the capture room (torso turned 10 degrees on average;
+    # cleaned signs 0.5), so face_front turns each take to face front. Then: lift sagging arms (ARM_FIX), keep
+    # the hands as recorded (as for the cleaned archive: ~4% of takes are left-handed, and mirroring them lost
+    # face contacts, e.g. DEAF no longer touched the ear), cut the end snaps, repair
+    # finger joints that jump and come back, smooth glove tremor lightly, and leave out takes whose fingers still
+    # jump after a stronger smoothing pass.
     finish = Finish(dominant=None, trim_snaps=True, despike_fingers=True, max_finger_step=90.0,
-                    rescue_sigma=1.5, hand_sigma=1.0, arm_fix=ARM_FIX)
+                    rescue_sigma=1.5, hand_sigma=1.0, face_front=True, arm_fix=ARM_FIX)
 
     def __init__(self, folder: Path = ROOT / "json", picks: Path | None = ROOT / "picks.json", limit: int = 0):
         self.folder, self.limit = Path(folder), limit

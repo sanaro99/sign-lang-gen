@@ -239,3 +239,18 @@ def test_merge_pack_replaces_only_the_packs_source(tmp_path):
     assert (lib / "index.before-studio-galt-raw.json").exists()
     idx = merge(pack, lib)                                              # merging again changes nothing
     assert len(idx["clips"]) == 4
+
+
+def test_face_front_removes_the_average_body_turn():
+    from signsources.library import face_front
+    n = 10
+    q = np.zeros((n, len(bml.BONES), 4), np.float32)
+    s, c = np.sin(np.radians(20) / 2), np.cos(np.radians(20) / 2)
+    q[...] = [0, s, 0, c]                                              # whole body turned 20 degrees
+    hands = np.zeros((n, 2, 3), np.float32)
+    hands[:, 1] = [0.0, 0.5, 0.3]
+    rel = np.full((n, 2), 0.5, np.float32)
+    out, _, rel2, turned = face_front(q, hands, rel)
+    assert abs(turned - 20) < 0.1
+    assert np.allclose(np.abs(out[..., 3]), 1, atol=1e-5)               # every bone back to no turn
+    assert np.allclose(rel2, rel, atol=1e-5)                            # a turn about the vertical keeps heights

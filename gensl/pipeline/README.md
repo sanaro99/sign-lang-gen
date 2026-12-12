@@ -129,8 +129,9 @@ extension can call the service.
   commercial use (308 before).
   Still missing: DO (Studio Galt has no glove take of it), and words ASL does not sign (the, of, is, ...).
 - **Raw takes are uncleaned (see `RAW-MOCAP.md`).** Glove tremor is smoothed lightly and sagging arms are lifted
-  a little, but a take can still be a false start or a less common form, hands can sit low (TIME), and about
-  4% of takes are signed with the left hand (as in the cleaned archive, they are kept as recorded). Nobody has
+  a little, and each take is turned to face front, but a take can still be a false start or a less common form,
+  hands can sit low (TIME), and about 4% of takes are signed with the left hand (as in the cleaned archive, they
+  are kept as recorded). Nobody has
   checked them against the meaning yet: Deaf review is the next step.
 - **Video signs are stand-ins.** They come from one ordinary video per word, so finger shapes are rougher than
   mocap, depth is estimated, and a few hands land too far to the side (FATHER). Body and head do not move. They
@@ -161,7 +162,7 @@ were copied from its `generation-service/` and `extension/` and adapted as descr
 - Studio Galt Sign Language Mocap Archive, CC0 1.0. https://github.com/StudioGalt/Sign-Language-Mocap-Archive
 - Studio Galt Sign Language Mocap Archive, Raw Mocap folder (uncleaned takes), CC0 1.0. Changes made here:
   converted to this library's format, end snaps trimmed, finger glitches repaired, light hand smoothing, and a
-  fixed arm lift for hands below the chest (`RAW-MOCAP.md`).
+  turned to face front, and a fixed arm lift for hands below the chest (`RAW-MOCAP.md`).
 - 3D-LEX v1.0 (ASL), CC BY 4.0. O. Ranum, G. Otterspeer, J. I. Andersen, R. G. Belleman, F. Roelofsen,
   "3D-LEX v1.0: 3D Lexicons for American Sign Language and Sign Language of the Netherlands", LREC-COLING 2024
   Sign Language Workshop. https://doi.org/10.17605/OSF.IO/G7U9C. Changes made here: converted to this
