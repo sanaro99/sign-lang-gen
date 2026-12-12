@@ -66,7 +66,7 @@ Most of this code comes from the kirosign project (MIT-0). See "Where it came fr
    (open chrome://extensions, turn on Developer mode, choose Load unpacked). Its ID is
    `cpcohlbhfkfccielappglkngmmlojjnh`, which matches `extensionOrigin` in the example settings. Turn off the
    kirosign extension while you use this one, because both put an overlay on YouTube. Instead of building it,
-   you can download a ready zip from the repository's Actions page (each "GenSL" run keeps one) or from a
+   you can download it from the repository's Actions page (each "GenSL" run keeps a `gensl-extension-<version>` download, one zip that unzips straight to the folder to load) or from a
    `gensl-extension-v*` release, unzip it and load that folder.
 
 ## Run
