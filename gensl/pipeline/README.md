@@ -68,9 +68,9 @@ Most of this code comes from the kirosign project (MIT-0). See "Where it came fr
    number, name, negation and question), the translator asked again with the problem named, and the same prompt
    with some randomness. Each extra gloss is one more model call, so `choose.candidates` caps them. When `choose`
    is on it replaces the gloss check's one retry. Both are on by default (`plainRules`, and `choose` in
-   "problems" mode with up to 3 glosses, extra ones sampled), because they measured better on gemma4:e4b
-   (`eval/README.md`); the rewrite and "fix" candidates are there to try (`choose.order`), but did not beat
-   plain sampling. Set `choose.mode` to "off" for the old single gloss with one retry. `tools/eval_translation.py` measures these settings on your own
+   "problems" mode with up to 3 glosses: a NOT removed when SignIR says it was added, the "fix" ask, then a
+   sample), because they measured better on gemma4:e4b (`eval/README.md`); the plain-English rewrite is there
+   to try (`choose.order`), but did not beat the others. Set `choose.mode` to "off" for the old single gloss with one retry. `tools/eval_translation.py` measures these settings on your own
    model (see "Measuring translation" below).
 5. **Model.** Start Ollama with your model, for example `ollama pull gemma4:e4b`. A vLLM or llama.cpp server
    works too: set `llm.baseUrl`.

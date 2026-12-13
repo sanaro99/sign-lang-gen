@@ -51,8 +51,8 @@ DEFAULTS = {
                             "indexPath": "data/processed/asllrp_strat/example_pool.anon.faiss",
                             "poolPath": "data/processed/asllrp_strat/example_pool.jsonl",
                             "order": "similarity_desc"},
-              # On by default since 2026-12-12: measured on gemma4:e4b (eval/README.md), +1.7 chrF on ASLLRP,
-              # half the SignIR-flagged caption sentences, about 1.5 model calls per sentence instead of 1.
+              # On by default since 2026-12-13: measured on gemma4:e4b (eval/README.md), +1.1 sentence chrF on
+              # ASLLRP, SignIR-flagged caption sentences 6 -> 2, about 1.5 model calls per sentence instead of 1.
               "plainRules": True,
               "choose": {"mode": "problems", "candidates": 3, "order": ["drop-not", "fix", "sample"], "temperature": 0.7,
                          "plainRewrite": True, "plainMinWords": 14, "unplayableTrigger": 2}},
