@@ -12,6 +12,8 @@
 # Secrets never pass through this script's arguments: the service reads the Bedrock API key and the
 # extension's access token from SSM Parameter Store (/gensl/bedrock-api-key, /gensl/access-token) at start.
 set -euo pipefail
+# A later run (GitHub deploy, or by hand) reuses the first run's settings.
+[ -f /etc/gensl/setup.env ] && . /etc/gensl/setup.env
 : "${GENSL_BUCKET:?set GENSL_BUCKET}" "${GENSL_HOST:?set GENSL_HOST}"
 BRANCH="${GENSL_BRANCH:-main}"; REGION="${GENSL_REGION:-us-west-2}"; IDLE_MIN="${GENSL_IDLE_MIN:-30}"
 ROOT=/opt/gensl; SLG="$ROOT/sign-lang-gen"; PIPE="$SLG/gensl/pipeline"
@@ -79,6 +81,13 @@ cat > "$PIPE/config.json" <<JSON
 }
 JSON
 mkdir -p /etc/gensl
+cat > /etc/gensl/setup.env <<ENV
+GENSL_BUCKET=$GENSL_BUCKET
+GENSL_HOST=$GENSL_HOST
+GENSL_BRANCH=$BRANCH
+GENSL_REGION=$REGION
+GENSL_IDLE_MIN=$IDLE_MIN
+ENV
 cat > /etc/gensl/start.sh <<SH
 #!/usr/bin/env bash
 # Reads the secrets from SSM Parameter Store into this process only, then runs the service on 127.0.0.1:8788.

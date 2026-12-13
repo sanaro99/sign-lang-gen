@@ -83,6 +83,9 @@ ID=$(aws ec2 run-instances --image-id "$AMI" --instance-type "$TYPE" --security-
   --tag-specifications "ResourceType=instance,Tags=[{Key=Name,Value=$NAME}]" --query 'Instances[0].InstanceId' --output text)
 aws ec2 wait instance-running --instance-ids "$ID"
 aws ec2 associate-address --instance-id "$ID" --allocation-id "$ALLOC" >/dev/null
+# Not secret; read by the GitHub build (setup-github.sh) so the address and bucket live in one place.
+aws ssm put-parameter --overwrite --name /gensl/public-url --type String --value "https://$HOST" >/dev/null
+aws ssm put-parameter --overwrite --name /gensl/bucket --type String --value "$BUCKET" >/dev/null
 
 cat <<MSG
 
@@ -91,7 +94,8 @@ Next:
  1. Upload Bruce's motion library as motion-library.zip to s3://$BUCKET (S3 console, Upload).
     Optional: synonyms.json next to it.
  2. In about 20 minutes, open https://$HOST/health ; it should say "ok".
- 3. Build the extension for this server (README, "Extension for the hosted server"):
+ 3. Optional, recommended: bash setup-github.sh  (GitHub then builds the extension and updates the server for you)
+ 4. Or build the extension for this server by hand (README, "Extension for the hosted server"):
       service URL  https://$HOST
       token        aws ssm get-parameter --name /gensl/access-token --with-decryption --query Parameter.Value --output text
 The server switches itself off after 30 minutes with nobody watching. Start it with: bash server.sh start
