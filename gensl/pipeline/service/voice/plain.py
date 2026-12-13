@@ -28,11 +28,16 @@ from .align import NUMBER_WORDS
 
 # --------------------------------------------------------------------------- rules
 _A = r"\*?"   # emphasis asterisks may wrap a word ("*don't*")
+# A negative contraction before its subject ("Why didn't you", "Can't we") stays as it is: spelled out it reads
+# "Why did you not", and measured on gemma4 the translator then dropped the NOT (2026-12-12).
+_NOT_BEFORE_SUBJECT = r"(?!\s+\*?(?:I|you|he|she|it|we|they|there)\b)"
 CONTRACTIONS = [
     # negation first: can't / won't / shan't are irregular
-    (r"\b([Cc])an't\b", r"\1annot"), (r"\b([Ww])on't\b", r"\1ill not"), (r"\b([Ss])han't\b", r"\1hall not"),
-    (r"\b([Aa])in't\b", r"\1m not"),
-    (r"\b(\w+)n't\b", r"\1 not"),
+    (r"\b([Cc])an't\b" + _NOT_BEFORE_SUBJECT, r"\1annot"),
+    (r"\b([Ww])on't\b" + _NOT_BEFORE_SUBJECT, r"\1ill not"),
+    (r"\b([Ss])han't\b" + _NOT_BEFORE_SUBJECT, r"\1hall not"),
+    (r"\b([Aa])in't\b" + _NOT_BEFORE_SUBJECT, r"\1m not"),
+    (r"\b(\w+)n't\b" + _NOT_BEFORE_SUBJECT, r"\1 not"),
     (r"\b([Ii])'m\b", r"\1 am"),
     (r"\b(\w+)'re\b", r"\1 are"),
     (r"\b(\w+)'ve\b", r"\1 have"),
@@ -50,13 +55,20 @@ INFORMAL = [
     (r"\b([Kk])inda\b", r"\1ind of"), (r"\b([Ss])orta\b", r"\1ort of"), (r"\b([Dd])unno\b", r"\1o not know"),
     (r"\b([Yy])eah\b", r"\1es"), (r"\b([Yy])a\b(?=\s+know\b)", r"\1ou"),
 ]
-RULES_VERSION = "plain-rules-v1"
+# "am/is/are going to <verb>" is the future: "will <verb>". Left as "going to", the translator and the sign
+# library's synonym hints turned it into GO or DEPARTURE (measured 2026-12-12). Not after "was/were" (a past
+# plan), and not before a place or a noun phrase ("going to the store", "going to school").
+FUTURE = [
+    (r"\b(?:am|is|are)\s+going\s+to\s+(?!(?:the|a|an|my|your|his|her|its|our|their|this|that|these|those|"
+     r"school|work|bed|church|class|college|town|court|jail|prison|sleep\s+over)\b)(?=\*?[a-z])", "will "),
+]
+RULES_VERSION = "plain-rules-v2"
 
 
 def rule_rewrite(text: str) -> tuple[str, list[str]]:
     """Spell out contractions and informal forms. Returns (text, list of changes)."""
     out, changes = text.replace("’", "'"), []
-    for pattern, repl in CONTRACTIONS + INFORMAL:
+    for pattern, repl in CONTRACTIONS + INFORMAL + FUTURE:
         new = re.sub(pattern, repl, out)
         if new != out:
             changes.extend(m.group(0) for m in re.finditer(pattern, out))

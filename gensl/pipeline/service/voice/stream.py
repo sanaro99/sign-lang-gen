@@ -351,7 +351,7 @@ class AudioStream:
 
     async def _choose(self, doc_id: str, d, tr: Translation, cc: dict):
         """Make up to `cc["candidates"]` glosses for this utterance and pick the best (voice/choose.py)."""
-        from .choose import Candidate, choose, plan_sources, strip_marks
+        from .choose import Candidate, choose, drop_negation, plan_sources, strip_marks
         from .gloss_check import _alarms, describe
         from .plain import is_hard
         translator, heavy = self.deps.translator, self.deps.heavy
@@ -366,6 +366,8 @@ class AudioStream:
         notes: dict = {}
 
         async def make(source: str):
+            if source == "drop-not":
+                return drop_negation(english, first)
             if source == "plain":
                 rw = await heavy(lambda: translator.rewrite(tr.english))
                 rw.why = hard

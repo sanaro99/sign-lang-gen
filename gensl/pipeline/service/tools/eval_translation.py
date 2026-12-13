@@ -7,6 +7,7 @@ Two steps, so the slow part runs once and the comparison can be redone offline:
               base      today's translator (no rules)
               rules     the same with contractions spelled out (only when the rules change something)
               plain     the gloss of a model rewrite (hard sentences only; the rewrite call is timed too)
+              drop-not  the first gloss without an added NOT (no model call; only on a negation alarm)
               fix       asked again with the first gloss's problems named (only when it has some)
               sample-N  the same prompt with temperature, seeds 1..N
             Writes candidates.jsonl in a NEW folder (it refuses to overwrite).
@@ -41,13 +42,14 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
-from voice.choose import Candidate, pick, plan_sources, problems_of, unplayable
+from voice.choose import FREE, Candidate, drop_negation, pick, plan_sources, problems_of, unplayable
 from voice.gloss_check import _alarms, describe, sanity
 from voice.plain import is_hard, rule_rewrite
 
 POLICIES = {
     # name: (use rules, mode, candidates, order, use SignIR when picking)
     "today": (False, "off", 1, [], True),
+    "default": (True, "problems", 3, ["drop-not", "fix", "sample"], True),
     "rules": (True, "off", 1, [], True),
     "pick3-problems": (True, "problems", 3, ["plain", "fix", "sample"], True),
     "pick2-problems": (True, "problems", 2, ["plain", "fix", "sample"], True),
@@ -121,6 +123,9 @@ async def generate(args) -> None:
                 rec["rewrite"] = rw.to_dict()
                 if rw.kept:
                     cands["plain"] = checked(await gloss(doc, rw.text), english)
+            dn = drop_negation(english, Candidate(first["gloss"], first["outcome"], signir=first["signir"]))
+            if dn is not None:
+                cands["drop-not"] = checked({"gloss": dn.gloss, "outcome": dn.outcome, "latencyS": 0.0}, english)
             high = _alarms(first["signir"]["checks"], "high") if first["signir"].get("status") == "ok" else {}
             if high or first["sanity"]:
                 cands["fix"] = checked(await gloss(doc, ruled, note=describe(first["sanity"], high)), english)
@@ -167,12 +172,14 @@ def replay(rec: dict, policy: tuple, unplayable_trigger: int = 2) -> tuple[str, 
                 calls += 1
             if key is None:
                 continue
+            if key not in cands and s in FREE:
+                continue
             if key not in cands:          # plain rejected or nothing to fix: a sample takes the slot
                 queue.append("sample")
                 continue
             c = _cand(key, cands[key], english, use_signir)
             seconds += c.latency_s
-            calls += 1
+            calls += 0 if s in FREE else 1
             pool.append(c)
     best = pick(pool)
     return best.gloss, best.source, seconds, calls
@@ -292,11 +299,11 @@ def report(args) -> None:
                        "rewriteSecondsMean": round(statistics.mean(w.get("latencyS", 0) for w in rewrites), 2) if rewrites else None}
     out["_rules"] = {"sentencesChanged": sum(1 for r in recs if r.get("rules"))}
     (run / "report.json").write_text(json.dumps(out, indent=2), encoding="utf-8")
-    lines = ["| policy | s/sentence (mean, p90) | calls | changed | alarmed sentences | high alarms | sanity | unplayable/sent | chrF | BLEU | d chrF/sent | P(better) |",
+    lines = ["| policy | s/sentence (median, p90) | calls | changed | alarmed sentences | high alarms | sanity | unplayable/sent | chrF | BLEU | d chrF/sent | P(better) |",
              "|---|---|---|---|---|---|---|---|---|---|---|---|"]
     for name in POLICIES:
         o = out[name]
-        lines.append(f"| {name} | {o['secondsMean']}, {o['secondsP90']} | {o['callsMean']} | {o['changedFromToday']} | "
+        lines.append(f"| {name} | {o['secondsMedian']}, {o['secondsP90']} | {o['callsMean']} | {o['changedFromToday']} | "
                      f"{o['sentencesWithAlarm']} | {o['highAlarms']} | {o['sanityProblems']} | {o['unplayablePerSentence']} | "
                      f"{o.get('chrF', '')} | {o.get('BLEU', '')} | {o.get('sentenceChrFDelta', '')} | {o.get('bootstrapBetterThanToday', '')} |")
     (run / "report.md").write_text("\n".join(lines) + "\n\n```\n" + json.dumps({k: v for k, v in out.items() if k.startswith("_")}, indent=2) + "\n```\n", encoding="utf-8")

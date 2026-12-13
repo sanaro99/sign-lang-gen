@@ -80,6 +80,7 @@ def test_plan_sources_uses_plain_only_for_hard_sentences_and_fills_with_samples(
     assert plan_sources(3, ["plain", "fix", "sample"], []) == ["fix", "sample-1"]
     assert plan_sources(4, ["sample"], []) == ["sample-1", "sample-2", "sample-3"]
     assert plan_sources(1, ["plain", "fix"], ["x"]) == []
+    assert plan_sources(2, ["drop-not", "fix"], []) == ["drop-not", "fix"]
 
 
 def test_unplayable_ignores_points_spelling_and_numbers():
@@ -155,3 +156,36 @@ def test_agreement_votes_for_the_gloss_the_samples_agree_on():
         c.signir = {"status": "unavailable"}
     assert pick(cands).source == "sample-1"
     assert overlap("A B C", "A B C") == 1.0 and overlap("A", "B") == 0.0
+
+
+def test_future_going_to_becomes_will_but_places_and_past_plans_stay():
+    assert rule_rewrite("Today we're gonna make a cake.")[0] == "Today we will make a cake."
+    assert rule_rewrite("Who is going to pick up the kids?")[0] == "Who will pick up the kids?"
+    assert rule_rewrite("I am going to the store.")[0] == "I am going to the store."
+    assert rule_rewrite("I was going to call.")[0] == "I was going to call."
+
+
+def test_a_negative_contraction_before_its_subject_is_left_alone():
+    assert rule_rewrite("Why didn't you tell me?")[0] == "Why didn't you tell me?"
+    assert rule_rewrite("Can't you hear me? I don't know.")[0] == "Can't you hear me? I do not know."
+
+
+def test_drop_not_removes_an_added_negation_without_a_model_call():
+    from voice.choose import drop_negation
+    english = "Pepper is very shy, but he loves children."
+    calls = []
+
+    async def make(source):
+        calls.append(source)
+        if source == "drop-not":
+            return drop_negation(english, first)
+        return Candidate("PEPPER SHY NOT LOVE CHILDREN", source=source)
+
+    first = Candidate("PEPPER SHY NOT LOVE CHILDREN", english=english)
+    c = run(choose(english, first, make, plan_sources(2, ["drop-not", "sample"], []), RuleSignIR(), to_thread=direct))
+    assert c.picked.source == "drop-not" and c.gloss == "PEPPER SHY LOVE CHILDREN"
+    assert calls == ["drop-not", "sample-1"]          # it did not take the sample's slot
+    # an English word that can carry negation keeps the NOT
+    refused = Candidate("IX-3p NOT WANT GO", english="She refused to go.")
+    refused.signir = {"status": "ok", "checks": {"negation": {"status": "MISMATCH", "confidence": "high"}}}
+    assert drop_negation("She refused to go.", refused) is None

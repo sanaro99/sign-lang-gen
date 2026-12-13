@@ -10,6 +10,8 @@ best one is signed:
   * **fix**: the translator asked again with the first gloss's problems named (the same note the
     gloss check's one retry sends), only when the first gloss has a high-confidence alarm or fails
     the sanity check;
+  * **drop-not**: the first gloss with its NOT removed, only when SignIR says the gloss added a negation
+    and no English word implies one (no model call);
   * **sample**: the same prompt again with some randomness (temperature), different seeds. With
     Ollama the repeated prompt is cached, so a sample costs only the writing of the gloss.
 
@@ -43,6 +45,7 @@ from .align import norm_token
 from .gloss_check import sanity
 
 ALARMS = ("MISMATCH", "MISSING")
+FREE = frozenset({"drop-not"})       # candidate kinds made without a model call
 
 
 @dataclass
@@ -184,7 +187,7 @@ async def choose(english: str, first: Candidate, make: Callable[[str], Awaitable
         while queue:
             source = queue.pop(0)
             c = await make(source)
-            if c is None and not source.startswith("sample"):
+            if c is None and not source.startswith("sample") and source not in FREE:
                 # Nothing to do for this source (a rewrite that was not safe, no alarm to fix):
                 # spend the slot on a sample instead.
                 queue.append(f"sample-{1 + sum(s.startswith('sample') for s in sources)}")
@@ -220,11 +223,37 @@ def pick(candidates: list[Candidate]) -> Candidate:
 def plan_sources(n_candidates: int, order: list[str], hard: list[str]) -> list[str]:
     """Which extra candidates to make, in order. `order` names the kinds: "plain" (the gloss of a plain
     rewrite; hard sentences only), "fix" (asked again with the first gloss's problems named, as the
-    gloss check's retry does) and "sample". Slots left over are filled with samples."""
+    gloss check's retry does) and "sample". Slots left over are filled with samples. "drop-not" needs no
+    model call, so it never takes a slot."""
     extra = max(0, n_candidates - 1)
+    free = [s for s in order if s in FREE]
     out = [s for s in order if s in ("plain", "fix") and (s != "plain" or hard)][:extra]
     out += [f"sample-{i}" for i in range(1, extra - len(out) + 1)]
-    return out
+    return free + out
+
+
+# Words that carry negation without NOT, so a NOT in the gloss may be right (refuse -> NOT WANT).
+IMPLIED_NEGATION = re.compile(
+    r"\b(?:not|no|never|nothing|nobody|none|neither|nor|without|cannot|can't|won't|n't|refuse[sd]?|fail(?:s|ed)?|"
+    r"lack(?:s|ed)?|miss(?:es|ed)?|den(?:y|ies|ied)|forb[ia]d|unable|hardly|barely|rarely|seldom|stop(?:s|ped)?|"
+    r"quit|lose|lost|absent|instead|rather|except|only)\b|n't\b", re.IGNORECASE)
+NOT_TOKENS = frozenset({"NOT", "#NOT", "NOT-YET", "NONE", "NEVER", "NO", "#NO"})
+
+
+def drop_negation(english: str, first: Candidate) -> Candidate | None:
+    """The first gloss without its negation signs, when SignIR says the gloss added a negation the English
+    does not have and the English has no word that could imply one. Measured on gemma4: "Pepper is very shy,
+    but he loves children" came back as PEPPER SHY NOT LOVE CHILDREN in all four candidates. No model call;
+    the result is only a candidate and is scored like the others."""
+    checks = (first.signir or {}).get("checks") or {}
+    neg = checks.get("negation") or {}
+    if neg.get("status") not in ALARMS or IMPLIED_NEGATION.search(english.replace("*", "")):
+        return None
+    kept = [t for t in first.gloss.split() if t.upper().strip("?!.,") not in NOT_TOKENS]
+    if not kept or len(kept) == len(first.gloss.split()):
+        return None
+    return Candidate(" ".join(kept), first.outcome, "drop-not", first.english, 0.0,
+                     extras=first.extras, usage=first.usage)
 
 
 def strip_marks(text: str) -> str:

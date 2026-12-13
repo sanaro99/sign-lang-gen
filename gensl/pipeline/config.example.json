@@ -14,5 +14,5 @@
   "extensionOrigin": "chrome-extension://cpcohlbhfkfccielappglkngmmlojjnh",
   "gloss": {"signLibrary": false, "discourseMemory": false, "retrieval": {"k": 0},
             "plainRules": true,
-            "choose": {"mode": "problems", "candidates": 3, "order": ["sample"]}}
+            "choose": {"mode": "problems", "candidates": 3, "order": ["drop-not", "fix", "sample"]}}
 }

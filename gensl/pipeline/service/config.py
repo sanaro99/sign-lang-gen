@@ -21,7 +21,8 @@ the pipeline/ folder.
   gloss.choose.mode       Best of several glosses (voice/choose.py): "off", "problems" (more candidates only when the first
                           gloss shows a problem) or "always". Replaces the gloss check's one retry when on.
   gloss.choose.candidates How many glosses at most, the first included (each extra one is a model call).
-  gloss.choose.order      Kinds of extra candidates, in order: "plain" (gloss of a plain-English rewrite; hard sentences
+  gloss.choose.order      Kinds of extra candidates, in order: "drop-not" (the first gloss without a NOT the English
+                          does not have; no model call), "plain" (gloss of a plain-English rewrite; hard sentences
                           only; one extra short model call), "fix" (asked again with the problems named), "sample".
 """
 from __future__ import annotations
@@ -53,7 +54,7 @@ DEFAULTS = {
               # On by default since 2026-12-12: measured on gemma4:e4b (eval/README.md), +1.7 chrF on ASLLRP,
               # half the SignIR-flagged caption sentences, about 1.5 model calls per sentence instead of 1.
               "plainRules": True,
-              "choose": {"mode": "problems", "candidates": 3, "order": ["sample"], "temperature": 0.7,
+              "choose": {"mode": "problems", "candidates": 3, "order": ["drop-not", "fix", "sample"], "temperature": 0.7,
                          "plainRewrite": True, "plainMinWords": 14, "unplayableTrigger": 2}},
 }
 ENV = {"glossRepo": "SLG_GLOSS_REPO", "signirRepo": "SLG_SIGNIR_REPO", "motionLibrary": "SLG_MOTION_LIBRARY",
