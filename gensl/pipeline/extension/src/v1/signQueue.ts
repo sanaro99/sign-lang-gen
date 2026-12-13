@@ -71,4 +71,20 @@ export class RehearsalTimeline {
   return {due,stale};
  }
  seek(t:number){this.next=this.plans.findIndex(p=>p.videoEndMs>t);if(this.next<0)this.next=this.plans.length;}
+ /**
+  * More plans, as whole-video preparation finishes them (any order). A plan whose start the video has
+  * already passed (`t`) waits for the next seek; one still ahead plays when the video reaches it.
+  * A plan for the same sentence (same start) replaces the older one.
+  */
+ add(more:readonly ServicePlan[],t:number){
+  const fresh=more.filter(p=>p.plan?.signs.length);
+  if(!fresh.length)return;
+  const byStart=new Map(this.plans.map(p=>[p.videoStartMs,p]));
+  for(const p of fresh)byStart.set(p.videoStartMs,p);
+  this.plans=[...byStart.values()].sort((a,b)=>a.videoStartMs-b.videoStartMs);
+  this.next=this.plans.findIndex(p=>p.videoStartMs>t);
+  if(this.next<0)this.next=this.plans.length;
+ }
+ /** True when a plan covers video time `t` (the speech there will be signed). */
+ has(t:number){return this.plans.some(p=>p.videoStartMs<=t&&t<p.videoEndMs);}
 }

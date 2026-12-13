@@ -1,10 +1,14 @@
 /**
  * Content script for the audio-driven ASL avatar (spec asl-interpreter-avatar, Phase 3).
  *
- * Flow: Enable -> consent (trusted click) -> capture the video's audio -> service worker ->
- * Local_Service -> plans polled back -> each sentence signed by the Bruce avatar as soon as it is
- * ready, one at a time (consecutive interpreting, decision D3). With "Keep rehearsal results" on and
- * cached plans for this video, plans are instead played at their speech times.
+ * Flow: ASL button -> consent (trusted click) -> then one of:
+ * - **Prepared** (normal): the local service downloads the video's whole audio once and signs every
+ *   sentence in the background, starting at the viewer's position, even while paused. Finished
+ *   sentences are played at their speech times, in sync with the video. Playback is never blocked: a
+ *   part that is not ready yet is simply not signed, and the button and window show the progress.
+ * - **Live** (fallback, when the audio cannot be downloaded): capture the video's audio as it plays,
+ *   and sign each sentence as soon as it is ready, one at a time (consecutive interpreting, D3).
+ * - **Rehearsal**: with "Keep rehearsal results" on and saved plans for this video, play those.
  */
 import { classifyPage } from '../core/page';
 import { sha256Hex } from '../core/consent';
@@ -14,12 +18,13 @@ import { AvatarFrame } from './avatarFrame';
 import { motionGaps, toAvatarItem, unknownSigns } from './avatarItem';
 import { Overlay, type StatusTone } from './overlay';
 import { PlayerButton, type Tone } from './playerButton';
-import type { AudioChunk, ServicePlan, V1Reply, V1Request } from './protocol';
+import type { AudioChunk, PrepareStatus, ServicePlan, V1Reply, V1Request } from './protocol';
 import { RehearsalTimeline, SignQueue } from './signQueue';
 import { DEFAULTS, load, save, type V1Settings } from './settings';
 
 const POLL_MS=400;
-type Mode='off'|'consent'|'connecting'|'live'|'rehearsal'|'offline'|'no_audio'|'declined';
+const PREPARE_POLL_MS=1000;
+type Mode='off'|'consent'|'connecting'|'prepared'|'live'|'rehearsal'|'offline'|'no_audio'|'declined';
 
 let settings:V1Settings={...DEFAULTS};
 let videoId:string|null=null;
@@ -36,6 +41,10 @@ const queue=new SignQueue();
 let audioChain:Promise<unknown>=Promise.resolve();
 let audioPending=0;
 let pending=0;                // sentences the service is still translating (from the last poll)
+let jobId:string|null=null;   // whole-video preparation job
+let jobSeq=0;
+let jobTimer:ReturnType<typeof setInterval>|null=null;
+let prep:PrepareStatus|null=null;
 
 const send=(m:V1Request):Promise<V1Reply>=>chrome.runtime.sendMessage(m).catch(()=>({ok:false,failure:'service_unreachable'} as V1Reply));
 
@@ -115,11 +124,12 @@ async function poll(){
  const r=await send({kind:'v1.plans',streamId:id,after:lastSeq});
  if(gen!==generation||id!==streamId)return;
  if(!r.ok){onServiceFailure(r.failure);return;}
- if(!('plans' in r))return;
+ if(!('plans' in r)||!('status' in r)&&'prepare' in r)return;
  for(const p of r.plans){lastSeq=Math.max(lastSeq,p.seq);queue.offer(p);}
  pump();
- if(r.status)pending=r.status.pending;
- if(r.status&&!queue.isBusy&&queue.waitingCount===0&&mode==='live'){
+ const st='status' in r?r.status:undefined;
+ if(st)pending=st.pending;
+ if(st&&!queue.isBusy&&queue.waitingCount===0&&mode==='live'){
   idleStatus();
  }
 }
@@ -163,12 +173,13 @@ async function sign(plan:ServicePlan,moreQueued:boolean){
 
 // ---------------------------------------------------------------- rehearsal
 function rehearsalTick(){
- if(mode!=='rehearsal'||!timeline||!attachedVideo||!avatar?.ready)return;
+ if(mode!=='rehearsal'&&mode!=='prepared'||!timeline||!attachedVideo||!avatar?.ready)return;
  const {due}=timeline.due(attachedVideo.currentTime*1000);
+ const say=()=>mode==='prepared'?preparedStatus():setStatus('Rehearsal: signing aligned with speech');
  for(const p of due){
   if(p.motion&&avatar.motion){
    overlay.explain(p,motionGaps(p.motion));
-   setStatus('Rehearsal: signing aligned with speech');
+   say();
    overlay.gloss(p.gloss??null);
    void avatar.playMotion(p.motion,{rest:false}).catch(()=>{});
    continue;
@@ -177,7 +188,7 @@ function rehearsalTick(){
   if(!item)continue;
   item.duration=Math.max(0.8,(p.videoEndMs-p.videoStartMs)/1000);
   overlay.explain(p,unknownSigns(item,avatar.signs));
-  setStatus('Rehearsal: signing aligned with speech');
+  say();
   void avatar.play(item).catch(()=>{});      // a newer item interrupts an older one, keeping step with the video
  }
 }
@@ -192,6 +203,88 @@ async function begin(){
  attach(v);
  mode='connecting';setStatus('Connecting to the signing service…','busy');
  const key=await videoKey(videoId);
+ if(await startPrepared(key,v,gen))return;
+ if(gen!==generation)return;
+ await startLive(key,v,gen);
+}
+
+// ---------------------------------------------------------------- whole-video preparation
+const mmss=(ms:number)=>{const s=Math.max(0,Math.floor(ms/1000));const h=Math.floor(s/3600),m=Math.floor(s/60)%60,x=String(s%60).padStart(2,'0');return h?`${h}:${String(m).padStart(2,'0')}:${x}`:`${m}:${x}`;};
+/** How much of the video is prepared, 0..1 (sentences finished out of all found). */
+function prepFraction(){return prep&&prep.total>0?prep.finished/prep.total:0;}
+
+/** Asks the service to download and sign the whole video. False when that is not possible here. */
+async function startPrepared(key:string,v:HTMLVideoElement,gen:number):Promise<boolean>{
+ const r=await send({kind:'v1.prepare',videoKey:key,videoId:videoId!,keepRehearsal:settings.keepRehearsal,fromMs:v.currentTime*1000});
+ if(gen!==generation){if(r.ok&&'jobId' in r)void send({kind:'v1.prepareClose',jobId:r.jobId});return true;}
+ if(!r.ok||!('jobId' in r)){
+  if(!r.ok&&r.failure!=='service_error'){onServiceFailure(r.failure);return true;}
+  return false;                        // preparation turned off or unavailable: listen as it plays
+ }
+ jobId=r.jobId;jobSeq=0;prep=null;
+ timeline=new RehearsalTimeline([]);
+ mode='prepared';
+ // Sentences already done for this video (earlier visit, other tab) play straight away.
+ const saved=await send({kind:'v1.rehearsal',videoKey:key,fromMs:0,toMs:48*3600_000});
+ if(gen!==generation)return true;
+ if(saved.ok&&'plans' in saved)timeline.add(saved.plans,v.currentTime*1000);
+ jobTimer=setInterval(()=>void pollPrepared(),PREPARE_POLL_MS);
+ setStatus('Getting the video’s audio…','busy');
+ void pollPrepared();
+ return true;
+}
+
+async function pollPrepared(){
+ if(mode!=='prepared'||!jobId||!attachedVideo)return;
+ const id=jobId,gen=generation,t=attachedVideo.currentTime*1000;
+ const r=await send({kind:'v1.prepareStatus',jobId:id,after:jobSeq,positionMs:t});
+ if(gen!==generation||id!==jobId)return;
+ if(!r.ok){onServiceFailure(r.failure);return;}
+ if(!('prepare' in r))return;
+ for(const p of r.plans)jobSeq=Math.max(jobSeq,p.seq);
+ timeline?.add(r.plans,(attachedVideo?.currentTime??0)*1000);
+ prep=r.prepare;
+ if(prep.phase==='failed'){void fallBackToLive(prep.error);return;}
+ preparedStatus();
+}
+
+/** Status while prepared: progress, how far ahead it is ready, and whether this part is signed. */
+function preparedStatus(){
+ if(mode!=='prepared')return;
+ const t=(attachedVideo?.currentTime??0)*1000;
+ const p=prep;
+ const progress=p&&p.phase!=='complete'?prepFraction():null;
+ const set=(text:string,tone:StatusTone)=>{overlay.status(text,{tone});overlay.progress(progress);button.set(settings.enabled,TONE[tone],text,progress);};
+ if(!p||p.phase==='downloading'){set('Getting the video’s audio…','busy');return;}
+ if(p.phase==='finding_speech'){set('Finding the sentences…','busy');return;}
+ if(p.phase==='complete'){set('Signing is ready for the whole video','live');return;}
+ const pct=Math.round(prepFraction()*100);
+ const ready=p.readyUntilMs;
+ if(ready===null){set(`Ready from here to the end · ${pct}% of the video prepared`,'busy');return;}
+ if(ready>t+1000){set(`Ready up to ${mmss(ready)} · ${pct}% prepared`,'busy');return;}
+ set(`Preparing this part… ${pct}% of the video done`,'busy');
+}
+
+/** The audio could not be downloaded: say why, then listen as the video plays instead (slower). */
+async function fallBackToLive(error:string|null){
+ const why:Record<string,string>={downloader_missing:'The downloader (yt-dlp) is not installed on this computer',
+  live_video:'This is a live video',too_long:'This video is over 3 hours long',no_speech:'No speech was found in this video'};
+ const v=attachedVideo;
+ if(!videoId||!v)return;
+ await closeJob();
+ const gen=generation;
+ const key=await videoKey(videoId);
+ await startLive(key,v,gen);
+ if(gen===generation&&mode==='live')setStatus(`${why[error??'']??'The video’s audio could not be downloaded'}, so signing follows as it plays (a few seconds behind).`,'note');
+}
+async function closeJob(){
+ if(jobTimer)clearInterval(jobTimer);jobTimer=null;
+ const id=jobId;jobId=null;prep=null;overlay.progress(null);button.set(settings.enabled,undefined,undefined,null);
+ if(id)await send({kind:'v1.prepareClose',jobId:id});
+}
+
+// ---------------------------------------------------------------- live (fallback)
+async function startLive(key:string,v:HTMLVideoElement,gen:number){
  if(settings.keepRehearsal){
   const r=await send({kind:'v1.rehearsal',videoKey:key,fromMs:0,toMs:24*3600_000});
   if(gen!==generation)return;
@@ -214,6 +307,7 @@ async function begin(){
 }
 
 async function closeStream(){
+ await closeJob();
  if(pollTimer)clearInterval(pollTimer);pollTimer=null;
  const id=streamId;streamId=null;
  if(id)await send({kind:'v1.close',streamId:id});
@@ -245,7 +339,8 @@ const handlers:[string,()=>void][]=[
   const t=(attachedVideo?.currentTime??0)*1000;
   queue.clear();void avatar?.stop();overlay.gloss(null);
   if(mode==='live'&&streamId)void send({kind:'v1.reset',streamId,videoTimeMs:t});
-  if(mode==='rehearsal')timeline?.seek(t);
+  if(mode==='rehearsal'||mode==='prepared')timeline?.seek(t);
+  if(mode==='prepared')void pollPrepared();      // work from the new spot first
  }],
 ];
 
@@ -336,7 +431,7 @@ async function boot(){
   if(area!=='local'||!changes['slgV1'])return;
   void load().then(s=>{
    const was=settings.consent;settings=s;
-   if(was?.decision==='accepted'&&(s.consent?.decision!=='accepted'||s.consent.fingerprint!==was.fingerprint)&&(mode==='live'||mode==='rehearsal')){
+   if(was?.decision==='accepted'&&(s.consent?.decision!=='accepted'||s.consent.fingerprint!==was.fingerprint)&&(mode==='live'||mode==='rehearsal'||mode==='prepared')){
     void stopAll().then(()=>{mode='declined';setStatus('Audio consent changed in another tab. Nothing is being processed.','note');});
    }
   });
