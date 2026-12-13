@@ -109,8 +109,7 @@ class AudioStream:
         self.touched = time.monotonic()
         self.baselines = Baselines()
         self.speakers = SpeakerTracker()
-        self.discourse = Discourse()                  # referent IDs and loci across utterances
-        self.affect_state: dict[str, float] = {}
+        self.ctx = SignContext(f"live:{stream_id}")   # translator memory, referents and loci, face mood
         self.plans: list[dict] = []
         self.counters = {"chunks": 0, "utterances": 0, "plans": 0, "empty": 0, "failed": 0,
                          "skippedBacklog": 0, "resets": 0}
@@ -272,125 +271,23 @@ class AudioStream:
         span: Span = job["span"]
         d, who, timings = job["delivery"], job["who"], job["timings"]
         timings["waitMs"] = (time.monotonic() - job["listenedAt"]) * 1000
-        t = time.perf_counter()
-        tr = await self.deps.heavy(self.deps.translator.translate, f"live:{self.id}", d)
-        timings["translateMs"] = (time.perf_counter() - t) * 1000
-        if job["epoch"] != self.epoch or self.closed:
+        alive = lambda: job["epoch"] == self.epoch and not self.closed
+        slot = who.slot if len(self.speakers.centroids) > 1 else None
+        body = await sign_utterance(self.deps, self.ctx, d, job["id"], who.speaker, who.confidence, slot, alive, timings)
+        if body is None:
+            if alive():
+                self.counters["empty"] += 1
             return
-        if not tr.english.strip():             # only fillers were heard
-            self.counters["empty"] += 1
-            return
-        if tr.outcome != "ok" and not tr.gloss:
+        if body["outcome"] not in ("ok", "truncated"):
             self.counters["failed"] += 1
-            self._emit(job, {"outcome": tr.outcome, "english": tr.english, "delivery": _summary(d)})
+            self._emit(job, body)
             return
-        # Best of several glosses when the first one shows a problem (voice/choose.py). It replaces the gloss
-        # check's one retry: its "fix" candidate is that retry, judged together with the other candidates.
-        choice = None
-        cc = self.deps.choose or {}
-        if cc.get("mode", "off") != "off" and tr.gloss:
-            t = time.perf_counter()
-            choice = await self._choose(f"live:{self.id}", d, tr, cc)
-            timings["chooseMs"] = (time.perf_counter() - t) * 1000
-            if job["epoch"] != self.epoch or self.closed:
-                return
-            if choice.picked.source != "first":
-                extras = {**(choice.picked.extras or {}), "picked": choice.picked.source}
-                tr = Translation(tr.english, choice.gloss, choice.picked.outcome, tr.usage, extras)
-        # Check the gloss before the avatar signs it: sanity, SignIR, at most one retry (voice/gloss_check.py).
-        t = time.perf_counter()
-
-        async def retranslate(note: str):
-            again = await self.deps.heavy(self.deps.translator.translate, f"live:{self.id}", d, note)
-            return again.gloss, again.outcome
-
-        retry = self.deps.check_retry and choice is None
-        checked = await review(tr.english, tr.gloss, tr.outcome, self.deps.signir, retranslate if retry else None)
-        timings["checkMs"] = (time.perf_counter() - t) * 1000
-        if job["epoch"] != self.epoch or self.closed:
-            return
-        if checked.gloss != tr.gloss:
-            tr = Translation(tr.english, checked.gloss, "ok", tr.usage, tr.extras)
-        if hasattr(self.deps.translator, "remember"):
-            self.deps.translator.remember(f"live:{self.id}", tr.english, tr.gloss)
-        t = time.perf_counter()
-        duration = self.deps.duration
-        if self.deps.motion is not None and self.deps.motion.available:
-            duration = self.deps.motion.lookup_for(tr.gloss, [w.text for w in d.words])   # names are spelled
-        plan = await asyncio.to_thread(build_plan, d, tr.gloss, duration, self.deps.params,
-                                       None, self.affect_state, who.slot if len(self.speakers.centroids) > 1 else None)
-        timings["planMs"] = (time.perf_counter() - t) * 1000
-        self.affect_state = plan.affect_state
-        motion = None
-        if self.deps.motion is not None and self.deps.motion.available:
-            t = time.perf_counter()
-            facts = await asyncio.to_thread(self.deps.signir.facts, tr.english.replace("*", "")) \
-                if self.deps.signir is not None else {"status": "unavailable", "reason": "SignIR client not configured"}
-            timings["signirMs"] = (time.perf_counter() - t) * 1000
-            t = time.perf_counter()
-            resolution = self.discourse.resolve(job["id"], [w.text for w in d.words], who.speaker, who.confidence, facts)
-            from .motion import build_motion
-            motion = await asyncio.to_thread(build_motion, plan, tr.gloss, d, facts, resolution, self.deps.motion,
-                                             tr.english.replace("*", ""))
-            timings["motionMs"] = (time.perf_counter() - t) * 1000
         v0, v1 = self.video_ms(span.start_ms), self.video_ms(span.end_ms)
         audio_len = max(span.end_ms - span.start_ms, 1.0)
-        missing = sorted({s.gloss for s in plan.signs if not self.deps.available(s.gloss)})
-        if motion is not None:
-            missing = sorted({u["gloss"] for u in motion["unsupported"] if u["kind"] == "missing"})
         timings["speechEndToReadyMs"] = (time.monotonic() - job["speechEndWall"]) * 1000
-        self._emit(job, {"outcome": tr.outcome, "english": tr.english, "gloss": tr.gloss,
-                         "videoStartMs": round(v0, 1), "videoEndMs": round(v1, 1),
-                         "timeScale": round((v1 - v0) / audio_len, 4),
-                         "plan": plan.to_dict(), "delivery": _summary(d), "missingSigns": missing,
-                         "check": checked.to_dict(),
-                         **({"choice": choice.to_dict()} if choice else {}),
-                         **({"translation": tr.extras} if tr.extras else {}),
-                         **({"motion": motion} if motion else {}),
-                         "timings": {k: round(v, 1) for k, v in timings.items()}})
-
-    async def _choose(self, doc_id: str, d, tr: Translation, cc: dict):
-        """Make up to `cc["candidates"]` glosses for this utterance and pick the best (voice/choose.py)."""
-        from .choose import Candidate, choose, drop_negation, plan_sources, strip_marks
-        from .gloss_check import _alarms, describe
-        from .plain import is_hard
-        translator, heavy = self.deps.translator, self.deps.heavy
-        english = strip_marks(tr.english)
-        hard = is_hard(english, int(cc.get("plainMinWords", 14)))
-        can_plain = bool(cc.get("plainRewrite", True)) and getattr(translator, "can_rewrite", False)
-        sources = plan_sources(int(cc.get("candidates", 3)), list(cc.get("order", ["plain", "fix", "sample"])),
-                               hard if can_plain else [])
-        first = Candidate(tr.gloss, tr.outcome, "first", tr.english, (tr.usage or {}).get("latencyS", 0.0),
-                          extras=tr.extras, usage=tr.usage)
-        temperature = float(cc.get("temperature", 0.7))
-        notes: dict = {}
-
-        async def make(source: str):
-            if source == "drop-not":
-                return drop_negation(english, first)
-            if source == "plain":
-                rw = await heavy(lambda: translator.rewrite(tr.english))
-                rw.why = hard
-                notes["rewrite"] = rw.to_dict()
-                if not rw.kept:
-                    return None
-                again = await heavy(lambda: translator.translate(doc_id, d, english=rw.text))
-            elif source == "fix":
-                ok = (first.signir or {}).get("status") == "ok"
-                high = _alarms(first.signir["checks"], "high") if ok else {}
-                if not (high or first.sanity):
-                    return None
-                again = await heavy(lambda: translator.translate(doc_id, d, describe(first.sanity, high)))
-            else:
-                seed = int(source.rsplit("-", 1)[1])
-                again = await heavy(lambda: translator.translate(doc_id, d, temperature=temperature, seed=seed))
-            return Candidate(again.gloss, again.outcome, source, again.english,
-                             (again.usage or {}).get("latencyS", 0.0), extras=again.extras, usage=again.usage)
-
-        choice = await choose(english, first, make, sources, self.deps.signir, self.deps.playable,
-                              cc.get("mode", "problems"), int(cc.get("unplayableTrigger", 2)))
-        choice.rewrite = notes.get("rewrite")
-        return choice
+        body["timings"] = {k: round(v, 1) for k, v in timings.items()}
+        self._emit(job, {"videoStartMs": round(v0, 1), "videoEndMs": round(v1, 1),
+                         "timeScale": round((v1 - v0) / audio_len, 4), **body})
 
     def _emit(self, job: dict, body: dict) -> None:
         span: Span = job["span"]
@@ -427,6 +324,133 @@ class AudioStream:
         self.buf = np.zeros(0, dtype=np.int16)
         if hasattr(self.deps.translator, "forget"):
             self.deps.translator.forget(f"live:{self.id}")
+
+
+
+@dataclass
+class SignContext:
+    """What carries from one sentence to the next in one conversation: the translator's memory key,
+    referents and their places in signing space, and the face's mood."""
+    conv: str
+    discourse: Discourse = field(default_factory=Discourse)
+    affect_state: dict = field(default_factory=dict)
+
+
+async def sign_utterance(deps: Dependencies, ctx: SignContext, d, utt_id: str, speaker: str, confidence: float,
+                         slot, alive: Callable[[], bool], timings: dict) -> dict | None:
+    """Translation, gloss check, signing plan and motion for one sentence's Delivery.
+
+    Shared by live audio (AudioStream) and whole-video preparation from captions (voice/prepare.py).
+    Returns the plan body without video times, a failure body (outcome other than ok/truncated), or None
+    when nothing should be signed (only fillers, or `alive()` turned false while working)."""
+    t = time.perf_counter()
+    tr = await deps.heavy(deps.translator.translate, ctx.conv, d)
+    timings["translateMs"] = (time.perf_counter() - t) * 1000
+    if not alive() or not tr.english.strip():       # stale, or only fillers were heard
+        return None
+    if tr.outcome != "ok" and not tr.gloss:
+        return {"outcome": tr.outcome, "english": tr.english, "delivery": _summary(d)}
+    # Best of several glosses when the first one shows a problem (voice/choose.py). It replaces the gloss
+    # check's one retry: its "fix" candidate is that retry, judged together with the other candidates.
+    choice = None
+    cc = deps.choose or {}
+    if cc.get("mode", "off") != "off" and tr.gloss:
+        t = time.perf_counter()
+        choice = await choose_gloss(deps, ctx.conv, d, tr, cc)
+        timings["chooseMs"] = (time.perf_counter() - t) * 1000
+        if not alive():
+            return None
+        if choice.picked.source != "first":
+            extras = {**(choice.picked.extras or {}), "picked": choice.picked.source}
+            tr = Translation(tr.english, choice.gloss, choice.picked.outcome, tr.usage, extras)
+    # Check the gloss before the avatar signs it: sanity, SignIR, at most one retry (voice/gloss_check.py).
+    t = time.perf_counter()
+
+    async def retranslate(note: str):
+        again = await deps.heavy(deps.translator.translate, ctx.conv, d, note)
+        return again.gloss, again.outcome
+
+    retry = deps.check_retry and choice is None
+    checked = await review(tr.english, tr.gloss, tr.outcome, deps.signir, retranslate if retry else None)
+    timings["checkMs"] = (time.perf_counter() - t) * 1000
+    if not alive():
+        return None
+    if checked.gloss != tr.gloss:
+        tr = Translation(tr.english, checked.gloss, "ok", tr.usage, tr.extras)
+    if hasattr(deps.translator, "remember"):
+        deps.translator.remember(ctx.conv, tr.english, tr.gloss)
+    t = time.perf_counter()
+    duration = deps.duration
+    if deps.motion is not None and deps.motion.available:
+        duration = deps.motion.lookup_for(tr.gloss, [w.text for w in d.words])   # names are spelled
+    plan = await asyncio.to_thread(build_plan, d, tr.gloss, duration, deps.params, None, ctx.affect_state, slot)
+    timings["planMs"] = (time.perf_counter() - t) * 1000
+    ctx.affect_state = plan.affect_state
+    motion = None
+    if deps.motion is not None and deps.motion.available:
+        t = time.perf_counter()
+        facts = await asyncio.to_thread(deps.signir.facts, tr.english.replace("*", "")) \
+            if deps.signir is not None else {"status": "unavailable", "reason": "SignIR client not configured"}
+        timings["signirMs"] = (time.perf_counter() - t) * 1000
+        t = time.perf_counter()
+        resolution = ctx.discourse.resolve(utt_id, [w.text for w in d.words], speaker, confidence, facts)
+        from .motion import build_motion
+        motion = await asyncio.to_thread(build_motion, plan, tr.gloss, d, facts, resolution, deps.motion,
+                                         tr.english.replace("*", ""))
+        timings["motionMs"] = (time.perf_counter() - t) * 1000
+    missing = sorted({s.gloss for s in plan.signs if not deps.available(s.gloss)})
+    if motion is not None:
+        missing = sorted({u["gloss"] for u in motion["unsupported"] if u["kind"] == "missing"})
+    return {"outcome": tr.outcome, "english": tr.english, "gloss": tr.gloss,
+            "plan": plan.to_dict(), "delivery": _summary(d), "missingSigns": missing,
+            "check": checked.to_dict(),
+            **({"choice": choice.to_dict()} if choice else {}),
+            **({"translation": tr.extras} if tr.extras else {}),
+            **({"motion": motion} if motion else {})}
+
+
+async def choose_gloss(deps: Dependencies, doc_id: str, d, tr: Translation, cc: dict):
+    """Make up to `cc["candidates"]` glosses for this utterance and pick the best (voice/choose.py)."""
+    from .choose import Candidate, choose, drop_negation, plan_sources, strip_marks
+    from .gloss_check import _alarms, describe
+    from .plain import is_hard
+    translator, heavy = deps.translator, deps.heavy
+    english = strip_marks(tr.english)
+    hard = is_hard(english, int(cc.get("plainMinWords", 14)))
+    can_plain = bool(cc.get("plainRewrite", True)) and getattr(translator, "can_rewrite", False)
+    sources = plan_sources(int(cc.get("candidates", 3)), list(cc.get("order", ["plain", "fix", "sample"])),
+                           hard if can_plain else [])
+    first = Candidate(tr.gloss, tr.outcome, "first", tr.english, (tr.usage or {}).get("latencyS", 0.0),
+                      extras=tr.extras, usage=tr.usage)
+    temperature = float(cc.get("temperature", 0.7))
+    notes: dict = {}
+
+    async def make(source: str):
+        if source == "drop-not":
+            return drop_negation(english, first)
+        if source == "plain":
+            rw = await heavy(lambda: translator.rewrite(tr.english))
+            rw.why = hard
+            notes["rewrite"] = rw.to_dict()
+            if not rw.kept:
+                return None
+            again = await heavy(lambda: translator.translate(doc_id, d, english=rw.text))
+        elif source == "fix":
+            ok = (first.signir or {}).get("status") == "ok"
+            high = _alarms(first.signir["checks"], "high") if ok else {}
+            if not (high or first.sanity):
+                return None
+            again = await heavy(lambda: translator.translate(doc_id, d, describe(first.sanity, high)))
+        else:
+            seed = int(source.rsplit("-", 1)[1])
+            again = await heavy(lambda: translator.translate(doc_id, d, temperature=temperature, seed=seed))
+        return Candidate(again.gloss, again.outcome, source, again.english,
+                         (again.usage or {}).get("latencyS", 0.0), extras=again.extras, usage=again.usage)
+
+    choice = await choose(english, first, make, sources, deps.signir, deps.playable,
+                          cc.get("mode", "problems"), int(cc.get("unplayableTrigger", 2)))
+    choice.rewrite = notes.get("rewrite")
+    return choice
 
 
 def _summary(d) -> dict:

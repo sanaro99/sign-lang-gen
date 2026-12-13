@@ -27,6 +27,7 @@ import numpy as np
 from .align import norm_token
 from .discourse import DIRECTIONAL, Resolution
 from .plan import SigningPlan, face_at
+from .wordforms import related_sign
 
 VERSION = "slg-motion/1"
 LABEL = "Experimental machine signing, pending Deaf ASL review"
@@ -138,6 +139,11 @@ class MotionLibrary:
             return Source("clip", tok, self._lookup(tok)[:1])
         if tok in ALIASES and self._lookup(ALIASES[tok]):
             return Source("clip", ALIASES[tok], self._lookup(ALIASES[tok])[:1])
+        # English forms (QUICKLY, CHILDREN) and words ASL signs with another word's sign (BEAUTIFUL = PRETTY):
+        # play that sign, marked, rather than spell the word out.
+        rel = related_sign(tok, self._lookup) if tok not in PROCEDURAL else None
+        if rel:
+            return Source("clip", rel[0], self._lookup(rel[0])[:1], approximation=rel[1])
         if tok in PROCEDURAL:
             return Source("procedural", tok, [], approximation="hand-made avatar sign (no recorded motion)")
         if tok.isdigit() and self._lookup("NUM:" + str(int(tok))):

@@ -87,7 +87,21 @@ export type V1Request =
  | {kind:'v1.reset'; streamId:string; videoTimeMs:number}
  | {kind:'v1.plans'; streamId:string; after:number}
  | {kind:'v1.rehearsal'; videoKey:string; fromMs:number; toMs:number}
- | {kind:'v1.close'; streamId:string};
+ | {kind:'v1.close'; streamId:string}
+ // Whole-video preparation: the service downloads the video's audio once and signs it all in the background.
+ | {kind:'v1.prepare'; videoKey:string; videoId:string; keepRehearsal:boolean; fromMs:number}
+ | {kind:'v1.prepareStatus'; jobId:string; after:number; positionMs:number}
+ | {kind:'v1.prepareClose'; jobId:string};
+
+/** Progress of a whole-video preparation (service voice/prepare.py). */
+export interface PrepareStatus {
+ phase:'downloading'|'finding_speech'|'signing'|'complete'|'failed';
+ error:string|null;
+ total:number; finished:number;
+ /** Every sentence from the viewer's position up to this video time is ready; null: to the end. */
+ readyUntilMs:number|null;
+ durationMs:number|null;
+}
 
 export type V1Failure = 'consent_blocked'|'service_unreachable'|'service_error'|'stub_refused'|'malformed';
 
@@ -102,10 +116,14 @@ export type V1Reply =
  | {ok:true; disclosure:AudioDisclosure}
  | {ok:true; streamId:string}
  | {ok:true; plans:ServicePlan[]; status?:StreamStatus}
+ | {ok:true; jobId:string}
+ | {ok:true; plans:ServicePlan[]; prepare:PrepareStatus}
  | {ok:true}
  | {ok:false; failure:V1Failure};
 
 export const STREAM_ID=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 export const VIDEO_KEY=/^[0-9a-f]{32}$/;
+/** A YouTube video id (sent to the service only for whole-video preparation). */
+export const VIDEO_ID=/^[A-Za-z0-9_-]{11}$/;
 /** 2 s of 16 kHz Int16 audio, base64 (4 characters per 3 bytes). */
 export const MAX_PCM16_BASE64=Math.ceil(2*16000*2/3)*4;

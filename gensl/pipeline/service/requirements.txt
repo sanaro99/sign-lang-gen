@@ -13,5 +13,7 @@ onnx-asr[hub]>=0.12,<0.13   # 0.13 changed loader.Manager (speakers.py)
 huggingface-hub>=1,<3
 # Audio decoding for tools/live_replay.py
 av>=14,<20
+# Whole-video preparation downloads a video's audio (demo only, see README). Update it often: YouTube changes.
+yt-dlp>=2025.1.1
 # Optional, only to build signs from videos (tools/build_sign_library.py, video sources):
 #   pip install mediapipe opencv-python

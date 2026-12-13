@@ -15,7 +15,12 @@ running on this computer (`../README.md` has the setup). Experimental machine si
   **Hide**, **Off**, the status, "Why this signing?" and a resize handle on every corner. Click him again,
   press **Hide** or Escape, or click elsewhere to go back to only Bruce. While the video plays the window
   also closes by itself 4 seconds after the pointer leaves it.
-- **While a sentence is being translated** (about 6 seconds a sentence on a laptop) a small note with three
+- **The whole video is prepared ahead of time.** When you turn signing on, the local service downloads the
+  video's audio and translates it in the background, even while the video is paused. A blue line under the
+  ASL button and a note under Bruce show how far it has got. Playback is never blocked: play whenever you
+  like, and Bruce signs every part that is ready. Pause for a while to let it get ahead. This download is a
+  demo-only approach (see the pipeline README). If it fails, signing follows the audio live instead.
+- **While a sentence is being translated** (live listening only) (about 6 seconds a sentence on a laptop) a small note with three
   dots appears under him, so it is clear that signing is on its way. When signing runs behind, the status
   says how many seconds behind the speaker it is.
 - **His spot is remembered relative to the video**, so he stays in the same corner, at the same share of the
