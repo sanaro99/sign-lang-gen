@@ -13,6 +13,10 @@ the pipeline/ folder.
   motionLibrary   SLG_MOTION_LIBRARY The built motion library (tools/build_motion_library.py).
   modelsDir       SLG_MODELS_DIR     Speech and speaker models (tools/fetch_models.py puts them here).
   extensionOrigin SLG_EXTENSION_ORIGIN  The browser extension allowed to call the service.
+  publicUrl       SLG_PUBLIC_URL     Empty (default) for this computer. On a hosted server its https address: the consent
+                                     list then says audio goes to that server, not "this device".
+  accessToken     SLG_ACCESS_TOKEN   Empty (default) for a service on this computer. On a hosted server, a shared secret
+                                     the extension must send (X-SLG-Token header; build it with --access-token).
   pageOrigins                        Local pages also allowed (the live demo), e.g. ["http://127.0.0.1:8000"].
   gloss.signLibrary       Hints of signs Bruce can play in the prompt, and swaps of unplayable words (aslgloss sign_library).
   gloss.discourseMemory   Names, their loci and the ongoing topic carried across a stream (aslgloss DiscourseMemory).
@@ -43,6 +47,8 @@ DEFAULTS = {
     "motionLibrary": "motion-assets/library",
     "modelsDir": "service/models",
     "extensionOrigin": "",
+    "accessToken": "",
+    "publicUrl": "",
     "pageOrigins": [],
     # sign_language_gen additions for the live translator, all off by default. Paths are relative to glossRepo.
     "gloss": {"signLibrary": False, "signSynonyms": "data/sign_library/synonyms.json", "snapToLibrary": True,
@@ -59,7 +65,8 @@ DEFAULTS = {
 }
 ENV = {"glossRepo": "SLG_GLOSS_REPO", "signirRepo": "SLG_SIGNIR_REPO", "motionLibrary": "SLG_MOTION_LIBRARY",
        "modelsDir": "SLG_MODELS_DIR",
-       "extensionOrigin": "SLG_EXTENSION_ORIGIN"}
+       "extensionOrigin": "SLG_EXTENSION_ORIGIN", "accessToken": "SLG_ACCESS_TOKEN",
+       "publicUrl": "SLG_PUBLIC_URL"}
 LLM_ENV = {"baseUrl": "SLG_LLM_BASE_URL", "model": "SLG_MODEL", "apiKey": "SLG_LLM_API_KEY"}
 
 

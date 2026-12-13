@@ -2,7 +2,12 @@
 import { createV1Router } from './router';
 import { KEY, load, sanitize } from './settings';
 
-const router=createV1Router({fetcher:fetch.bind(globalThis),origin:__SLG_SERVICE_ORIGIN__,
+// A hosted service asks for a shared token (build --access-token); a local one gets none.
+const fetcher:typeof fetch=__SLG_ACCESS_TOKEN__?(input,init)=>{
+ const headers=new Headers(init?.headers);headers.set('X-SLG-Token',__SLG_ACCESS_TOKEN__);
+ return fetch(input,{...init,headers});
+}:fetch.bind(globalThis);
+const router=createV1Router({fetcher,origin:__SLG_SERVICE_ORIGIN__,
  flavor:__SLG_DEV__?'dev':'demo',loadConsent:async()=>(await load()).consent??null});
 
 chrome.runtime.onMessage.addListener((input:unknown,sender,respond)=>{

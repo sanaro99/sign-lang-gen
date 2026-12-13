@@ -30,6 +30,17 @@ def classify_raw(raw):
     return (lines[0].strip() if lines else "", len(lines))
 
 
+def service_recipient() -> dict:
+    """The service itself in the consent list: this computer, or a hosted server when publicUrl is set."""
+    public = (config.load().get("publicUrl") or "").rstrip("/")
+    if public:
+        return {"role": "generation_service", "name": "GenSL hosted service", "origin": public,
+                "declaredLocation": "remote", "receives": ["caption_text"]}
+    return {"role": "generation_service", "name": "Sign Lang Gen local service",
+            "origin": "http://127.0.0.1:" + os.getenv("SLG_PORT", "8788"), "declaredLocation": "this_device",
+            "receives": ["caption_text"]}
+
+
 class LocalGenerator:
     def __init__(self, repo=None, llm: dict | None = None):
         self.repo = repo or config.path("glossRepo")
@@ -92,8 +103,7 @@ class LocalGenerator:
     def info(self):
         base = self.llm["baseUrl"].rstrip("/")
         return {"contractVersion": "1", "mode": "live", "recipients": [
-            {"role": "generation_service", "name": "Sign Lang Gen local service", "origin": "http://127.0.0.1:" + os.getenv("SLG_PORT", "8788"),
-             "declaredLocation": "this_device", "receives": ["caption_text"]},
+            service_recipient(),
             {"role": "model_provider", "name": "OpenAI-style model server", "origin": base, "model": self.model,
              "declaredLocation": "this_device" if re.match(r"https?://(127\.0\.0\.1|localhost)", base) else "remote",
              "receives": ["caption_text"]}],

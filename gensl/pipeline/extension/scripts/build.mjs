@@ -1,12 +1,15 @@
 #!/usr/bin/env node
 // Builds the extension for one flavor.
 //
-//   node scripts/build.mjs --flavor demo|dev [--port <1-65535>]
+//   node scripts/build.mjs --flavor demo|dev [--port <1-65535>] [--service-url https://host] [--access-token T]
 //
 // Output goes to dist/<flavor>/: content.js (classic script), sw.js (module service worker), and
 // manifest.json rendered from manifest.template.json. The service port (proposed default 8787)
 // can also come from the SLG_SERVICE_PORT environment variable; --port takes precedence.
 // It sets both the manifest's only host permission and the SERVICE_ORIGIN constant.
+// --service-url (or SLG_SERVICE_URL) points the extension at a hosted service instead (an https origin, no path;
+// deploy/aws/README.md); the port is then ignored. --access-token (or SLG_ACCESS_TOKEN) is the shared token that
+// service asks for; it is compiled into the bundle, so it only keeps strangers out, it is not a password.
 
 import { build } from 'esbuild';
 import { mkdir, readFile, rm, writeFile } from 'node:fs/promises';
@@ -66,22 +69,45 @@ export function parsePort(value) {
 /**
  * The port is pinned because a Chrome match pattern without a port matches every port.
  * @param {number} port
+ * @param {string} [serviceUrl] a hosted https origin; when set the port is not used
  */
-export function serviceOrigin(port) {
+export function serviceOrigin(port, serviceUrl) {
+  if (serviceUrl) return parseServiceUrl(serviceUrl);
   return `http://${SERVICE_HOST}:${parsePort(port)}`;
+}
+
+/**
+ * A hosted service origin: https only, no path, query or credentials.
+ * @param {unknown} value
+ * @returns {string}
+ */
+export function parseServiceUrl(value) {
+  let url;
+  try {
+    url = new URL(String(value));
+  } catch {
+    throw new Error(`Invalid service URL ${JSON.stringify(value)}. Use https://<host>[:<port>].`);
+  }
+  const bare = url.pathname === '/' && !url.search && !url.hash && !url.username && !url.password;
+  if (url.protocol !== 'https:' || !bare || !/^https:\/\/[^/]+\/?$/.test(String(value))) {
+    throw new Error(`Invalid service URL ${JSON.stringify(value)}. Use https://<host>[:<port>] with no path.`);
+  }
+  return url.origin;
 }
 
 /**
  * Compile-time constants. Vitest uses the same map (vitest.config.ts).
  * @param {Flavor} flavor
  * @param {number} port
+ * @param {{ serviceUrl?: string, accessToken?: string }} [hosted]
  * @returns {Record<string, string>}
  */
-export function compileTimeDefines(flavor, port) {
+export function compileTimeDefines(flavor, port, { serviceUrl = '', accessToken = '' } = {}) {
   return {
     __SLG_FLAVOR__: JSON.stringify(parseFlavor(flavor)),
     __SLG_DEV__: String(flavor === 'dev'),
-    __SLG_SERVICE_ORIGIN__: JSON.stringify(serviceOrigin(port)),
+    __SLG_SERVICE_ORIGIN__: JSON.stringify(serviceOrigin(port, serviceUrl)),
+    __SLG_ACCESS_TOKEN__: JSON.stringify(String(accessToken)),
   };
 }
 
@@ -115,8 +141,9 @@ export function renderManifest(templateText, values) {
 
 /**
  * Builds one flavor into `<outRoot>/<flavor>/`, replacing that directory.
- * @param {{ flavor: Flavor, port?: number, outRoot?: string, entries?: readonly EntrySpec[], avatar?: boolean }} options
- * @returns {Promise<{ outDir: string, files: string[] }>}
+ * @param {{ flavor: Flavor, port?: number, outRoot?: string, entries?: readonly EntrySpec[], avatar?: boolean,
+ *   serviceUrl?: string, accessToken?: string }} options
+ * @returns {Promise<{ outDir: string, files: string[], origin: string }>}
  */
 export async function buildExtension({
   flavor,
@@ -124,11 +151,13 @@ export async function buildExtension({
   outRoot = path.join(EXTENSION_ROOT, 'dist'),
   entries = DEFAULT_ENTRIES,
   avatar = true,
+  serviceUrl = '',
+  accessToken = '',
 }) {
   const checkedFlavor = parseFlavor(flavor);
   const checkedPort = parsePort(port);
   const outDir = path.join(path.resolve(outRoot), checkedFlavor);
-  const define = compileTimeDefines(checkedFlavor, checkedPort);
+  const define = compileTimeDefines(checkedFlavor, checkedPort, { serviceUrl, accessToken });
 
   await rm(outDir, { recursive: true, force: true });
   await mkdir(outDir, { recursive: true });
@@ -158,7 +187,7 @@ export async function buildExtension({
   const manifest = renderManifest(await readFile(TEMPLATE_PATH, 'utf8'), {
     FLAVOR: checkedFlavor,
     VERSION: String(pkg.version),
-    SERVICE_ORIGIN: serviceOrigin(checkedPort),
+    SERVICE_ORIGIN: serviceOrigin(checkedPort, serviceUrl),
   });
   await writeFile(path.join(outDir, 'manifest.json'), `${JSON.stringify(manifest, null, 2)}\n`);
 
@@ -170,18 +199,23 @@ export async function buildExtension({
       checkedFlavor === 'dev' ? [`${name}.js`, `${name}.js.map`] : [`${name}.js`],
     ),
   ].sort();
-  return { outDir, files };
+  return { outDir, files, origin: serviceOrigin(checkedPort, serviceUrl) };
 }
 
 /**
  * @param {readonly string[]} argv arguments after the script path
  * @param {Readonly<Record<string, string | undefined>>} [env]
- * @returns {{ flavor: Flavor, port: number }}
+ * @returns {{ flavor: Flavor, port: number, serviceUrl: string, accessToken: string }}
  */
 export function parseArgs(argv, env = process.env) {
   const { values } = parseCliArgs({
     args: [...argv],
-    options: { flavor: { type: 'string' }, port: { type: 'string' } },
+    options: {
+      flavor: { type: 'string' },
+      port: { type: 'string' },
+      'service-url': { type: 'string' },
+      'access-token': { type: 'string' },
+    },
     strict: true,
     allowPositionals: false,
   });
@@ -189,6 +223,8 @@ export function parseArgs(argv, env = process.env) {
   return {
     flavor: parseFlavor(values.flavor),
     port: parsePort(values.port ?? env['SLG_SERVICE_PORT'] ?? DEFAULT_SERVICE_PORT),
+    serviceUrl: values['service-url'] ?? env['SLG_SERVICE_URL'] ?? '',
+    accessToken: values['access-token'] ?? env['SLG_ACCESS_TOKEN'] ?? '',
   };
 }
 
@@ -198,7 +234,7 @@ if (invokedPath !== undefined && import.meta.url === pathToFileURL(path.resolve(
     const options = parseArgs(process.argv.slice(2));
     const { outDir, files } = await buildExtension(options);
     console.log(
-      `Built ${options.flavor} flavor (service origin ${serviceOrigin(options.port)}) into ` +
+      `Built ${options.flavor} flavor (service origin ${serviceOrigin(options.port, options.serviceUrl)}) into ` +
         `${path.relative(process.cwd(), outDir) || '.'}: ${files.join(', ')}`,
     );
   } catch (error) {
