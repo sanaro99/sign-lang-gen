@@ -61,6 +61,18 @@ Most of this code comes from the kirosign project (MIT-0). See "Where it came fr
    files are a different retarget and do not match, so they are not used. (`build_motion_library.py` and
    `import_3dlex.py` still work but only cover their one source.)
 4. **Translator options.** `gloss` in `config.json` turns on sign_language_gen's additions: `signLibrary` (hints of signs Bruce can play, and swaps of unplayable words; build `data/sign_library/synonyms.json` with its `scripts/build_sign_synonyms.py` for synonym hints), `discourseMemory` (names, their points in space and the topic carried from sentence to sentence) and `retrieval.k` (that many ASLLRP examples per sentence; needs `pip install faiss-cpu sentence-transformers`). All are off by default. `/v1/info` shows which are on, and each plan's `translation` field shows what they did.
+   Two more options make the translation itself better (`service/voice/plain.py`, `service/voice/choose.py`):
+   `plainRules` spells out contractions before translating ("don't" becomes "do not", so the negation is its own
+   word), and `choose` makes a few more glosses when the first one shows a problem (a SignIR meaning alarm, a
+   failed sanity check, or two or more words Bruce cannot sign) and signs the best one. The extra glosses are the
+   gloss of a plain-English rewrite (long or tricky sentences only, and only when the rewrite keeps every
+   number, name, negation and question), the translator asked again with the problem named, and the same prompt
+   with some randomness. Each extra gloss is one more model call, so `choose.candidates` caps them. When `choose`
+   is on it replaces the gloss check's one retry. Both are on by default (`plainRules`, and `choose` in
+   "problems" mode with up to 3 glosses: a NOT removed when SignIR says it was added, the "fix" ask, then a
+   sample), because they measured better on gemma4:e4b (`eval/README.md`); the plain-English rewrite is there
+   to try (`choose.order`), but did not beat the others. Set `choose.mode` to "off" for the old single gloss with one retry. `tools/eval_translation.py` measures these settings on your own
+   model (see "Measuring translation" below).
 5. **Model.** Start Ollama with your model, for example `ollama pull gemma4:e4b`. A vLLM or llama.cpp server
    works too: set `llm.baseUrl`.
 6. **Extension.** In `extension/`, run `npm ci`, then `npm run build`. Load `extension/dist/demo` in Chrome
@@ -115,6 +127,20 @@ to `config.json`, start the service, and open http://127.0.0.1:8000/gensl/pipeli
 
 `pageOrigins` accepts only `http://127.0.0.1:<port>` and `http://localhost:<port>`; it is empty by default, so only the
 extension can call the service.
+
+## Measuring translation
+
+`tools/eval_translation.py generate` runs a list of sentences through the real translator, SignIR and sign library,
+making every candidate the pick could use and timing each one; `report` then replays each setting offline and
+prints time per sentence, how many glosses changed, SignIR alarms, words Bruce cannot sign and, where a reference
+gloss exists, chrF and BLEU. `eval/captions-dev.jsonl` has 48 caption-style sentences written for this. Keep runs
+on restricted data (ASLLRP) in a gitignored folder such as `motion-assets/`. If huggingface.co is unreachable
+and the embedding model is already cached, set `HF_HUB_OFFLINE=1`.
+
+```
+python tools/eval_translation.py generate --input ../eval/captions-dev.jsonl --out ../motion-assets/eval/run-01
+python tools/eval_translation.py report --run ../motion-assets/eval/run-01 --dump
+```
 
 ## Checks
 

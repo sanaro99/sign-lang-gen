@@ -310,3 +310,49 @@ def test_page_origins_loopback_only(tmp_path):
     import pytest
     with pytest.raises(ValueError):
         create_app(generator=Generator(), allowed_origin=ORIGIN, embedder=None, page_origins=["https://example.com"])
+
+
+def test_best_of_several_replaces_a_first_gloss_with_a_meaning_alarm(tmp_path, monkeypatch):
+    """gloss.choose on: the first gloss adds a NOT, a sampled candidate does not, and the sample is signed."""
+    import config
+    from app import create_app
+    from voice.motion import MotionLibrary
+    cfg = config.load()
+    patched = {**cfg, "gloss": {**cfg["gloss"], "choose": {**cfg["gloss"]["choose"], "mode": "problems",
+                                                             "candidates": 2, "order": ["sample"]}}}
+    monkeypatch.setattr(config, "load", lambda: patched)
+
+    class Sampling(FakeTranslator):
+        async def translate(self, doc_id, d, note="", *, english=None, temperature=None, seed=None):
+            self.seen.append((d.text, seed))
+            words = [w.text.upper().strip(".,?!") for w in d.words if not w.filler]
+            gloss = " ".join(words if seed else [words[0], "NOT", *words[1:]])
+            return Translation(d.text, gloss, "ok", {"latencyS": 0})
+
+    class NegationSignIR(FakeSignIR):
+        def check(self, english, gloss, nmm=None):
+            bad = "NOT" in gloss.split() and "not" not in english.lower()
+            return {"status": "ok", "checks": {"negation": {"status": "MISMATCH" if bad else "MATCH",
+                                                            "confidence": "high" if bad else None, "reason": "t"}}}
+
+    rec, tr = FakeRecogniser(), Sampling()
+    app = create_app(generator=Generator(), allowed_origin=ORIGIN, recogniser=rec, translator=tr,
+                     rehearsal_dir=tmp_path / "rehearsal", embedder=None,
+                     motion_library=MotionLibrary(tmp_path / "no-library"), signir=NegationSignIR())
+    pcm, words = speech()
+    rec.script = words
+
+    async def check(c):
+        sid = (await c.post("/v1/streams", json={"videoKey": "vid-1"})).json()["streamId"]
+        for ch in chunks(pcm):
+            await c.post(f"/v1/streams/{sid}/audio", json=ch)
+        plans, _ = await poll(c, sid, 2)
+        first = plans[0]
+        assert first["gloss"] == "HELLO THERE"
+        assert first["choice"]["picked"] == "sample-1"
+        assert first["choice"]["reason"] == "fewer high-confidence meaning alarms"
+        assert [x["gloss"] for x in first["choice"]["candidates"]] == ["HELLO NOT THERE", "HELLO THERE"]
+        assert first["check"]["verdict"] == "match" and first["check"]["retry"] is None
+        assert tr.seen[:2] == [("hello there.", None), ("hello there.", 1)]
+        assert "chooseMs" in first["timings"]
+    run(app, check)

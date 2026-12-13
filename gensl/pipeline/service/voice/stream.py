@@ -56,6 +56,9 @@ class Dependencies:
     motion: Any = None                                # voice.motion.MotionLibrary, optional
     signir: Any = None                                # voice.signir_client.SignIRClient, optional
     check_retry: bool = True                          # let the gloss check ask the translator once more
+    # Best of several glosses (voice/choose.py): config.json gloss.choose. None or mode "off": one gloss.
+    choose: dict | None = None
+    playable: Callable[[str], bool] | None = None     # can Bruce sign this gloss token (recorded or hand-made)
 
     async def heavy(self, fn, *args):
         if self.compute_lock is None:
@@ -347,6 +350,19 @@ async def sign_utterance(deps: Dependencies, ctx: SignContext, d, utt_id: str, s
         return None
     if tr.outcome != "ok" and not tr.gloss:
         return {"outcome": tr.outcome, "english": tr.english, "delivery": _summary(d)}
+    # Best of several glosses when the first one shows a problem (voice/choose.py). It replaces the gloss
+    # check's one retry: its "fix" candidate is that retry, judged together with the other candidates.
+    choice = None
+    cc = deps.choose or {}
+    if cc.get("mode", "off") != "off" and tr.gloss:
+        t = time.perf_counter()
+        choice = await choose_gloss(deps, ctx.conv, d, tr, cc)
+        timings["chooseMs"] = (time.perf_counter() - t) * 1000
+        if not alive():
+            return None
+        if choice.picked.source != "first":
+            extras = {**(choice.picked.extras or {}), "picked": choice.picked.source}
+            tr = Translation(tr.english, choice.gloss, choice.picked.outcome, tr.usage, extras)
     # Check the gloss before the avatar signs it: sanity, SignIR, at most one retry (voice/gloss_check.py).
     t = time.perf_counter()
 
@@ -354,7 +370,8 @@ async def sign_utterance(deps: Dependencies, ctx: SignContext, d, utt_id: str, s
         again = await deps.heavy(deps.translator.translate, ctx.conv, d, note)
         return again.gloss, again.outcome
 
-    checked = await review(tr.english, tr.gloss, tr.outcome, deps.signir, retranslate if deps.check_retry else None)
+    retry = deps.check_retry and choice is None
+    checked = await review(tr.english, tr.gloss, tr.outcome, deps.signir, retranslate if retry else None)
     timings["checkMs"] = (time.perf_counter() - t) * 1000
     if not alive():
         return None
@@ -387,8 +404,53 @@ async def sign_utterance(deps: Dependencies, ctx: SignContext, d, utt_id: str, s
     return {"outcome": tr.outcome, "english": tr.english, "gloss": tr.gloss,
             "plan": plan.to_dict(), "delivery": _summary(d), "missingSigns": missing,
             "check": checked.to_dict(),
+            **({"choice": choice.to_dict()} if choice else {}),
             **({"translation": tr.extras} if tr.extras else {}),
             **({"motion": motion} if motion else {})}
+
+
+async def choose_gloss(deps: Dependencies, doc_id: str, d, tr: Translation, cc: dict):
+    """Make up to `cc["candidates"]` glosses for this utterance and pick the best (voice/choose.py)."""
+    from .choose import Candidate, choose, drop_negation, plan_sources, strip_marks
+    from .gloss_check import _alarms, describe
+    from .plain import is_hard
+    translator, heavy = deps.translator, deps.heavy
+    english = strip_marks(tr.english)
+    hard = is_hard(english, int(cc.get("plainMinWords", 14)))
+    can_plain = bool(cc.get("plainRewrite", True)) and getattr(translator, "can_rewrite", False)
+    sources = plan_sources(int(cc.get("candidates", 3)), list(cc.get("order", ["plain", "fix", "sample"])),
+                           hard if can_plain else [])
+    first = Candidate(tr.gloss, tr.outcome, "first", tr.english, (tr.usage or {}).get("latencyS", 0.0),
+                      extras=tr.extras, usage=tr.usage)
+    temperature = float(cc.get("temperature", 0.7))
+    notes: dict = {}
+
+    async def make(source: str):
+        if source == "drop-not":
+            return drop_negation(english, first)
+        if source == "plain":
+            rw = await heavy(lambda: translator.rewrite(tr.english))
+            rw.why = hard
+            notes["rewrite"] = rw.to_dict()
+            if not rw.kept:
+                return None
+            again = await heavy(lambda: translator.translate(doc_id, d, english=rw.text))
+        elif source == "fix":
+            ok = (first.signir or {}).get("status") == "ok"
+            high = _alarms(first.signir["checks"], "high") if ok else {}
+            if not (high or first.sanity):
+                return None
+            again = await heavy(lambda: translator.translate(doc_id, d, describe(first.sanity, high)))
+        else:
+            seed = int(source.rsplit("-", 1)[1])
+            again = await heavy(lambda: translator.translate(doc_id, d, temperature=temperature, seed=seed))
+        return Candidate(again.gloss, again.outcome, source, again.english,
+                         (again.usage or {}).get("latencyS", 0.0), extras=again.extras, usage=again.usage)
+
+    choice = await choose(english, first, make, sources, deps.signir, deps.playable,
+                          cc.get("mode", "problems"), int(cc.get("unplayableTrigger", 2)))
+    choice.rewrite = notes.get("rewrite")
+    return choice
 
 
 def _summary(d) -> dict:
