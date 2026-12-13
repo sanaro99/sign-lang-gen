@@ -312,6 +312,29 @@ def test_page_origins_loopback_only(tmp_path):
         create_app(generator=Generator(), allowed_origin=ORIGIN, embedder=None, page_origins=["https://example.com"])
 
 
+def test_access_token_required_when_set(tmp_path):
+    """A hosted server (accessToken set) refuses calls without the shared token; preflight and /health stay open."""
+    from app import create_app
+    from voice.motion import MotionLibrary
+    app = create_app(generator=Generator(), allowed_origin=ORIGIN, recogniser=FakeRecogniser(),
+                     translator=FakeTranslator(), rehearsal_dir=tmp_path / "rehearsal", embedder=None,
+                     motion_library=MotionLibrary(tmp_path / "no-library"), signir=FakeSignIR(), access_token="s3cret")
+
+    async def act(c):
+        none = await c.post("/v1/streams", json={"videoKey": "v"})
+        wrong = await c.post("/v1/streams", json={"videoKey": "v"}, headers={"X-SLG-Token": "nope"})
+        ok = await c.post("/v1/streams", json={"videoKey": "v"}, headers={"X-SLG-Token": "s3cret"})
+        pre = await c.options("/v1/streams")
+        health = await c.get("/health")
+        return none, wrong, ok, pre, health
+    none, wrong, ok, pre, health = run(app, act)
+    assert none.status_code == 401 and wrong.status_code == 401
+    assert none.json()["error"]["category"] == "unauthorized"
+    assert ok.status_code == 201
+    assert pre.status_code == 204 and "x-slg-token" in pre.headers["access-control-allow-headers"]
+    assert health.status_code == 200
+
+
 def test_best_of_several_replaces_a_first_gloss_with_a_meaning_alarm(tmp_path, monkeypatch):
     """gloss.choose on: the first gloss adds a NOT, a sampled candidate does not, and the sample is signed."""
     import config

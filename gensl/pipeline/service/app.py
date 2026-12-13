@@ -6,6 +6,7 @@ behind (their WLASL clips are non-commercial); settings come from config.py.
 from __future__ import annotations
 import asyncio
 import contextlib
+import hmac
 import json
 import os
 import re
@@ -25,7 +26,7 @@ MAX_STREAMS = 4
 STREAM_IDLE_S = 900
 LOOPBACK_ORIGIN = re.compile(r"http://(127\.0\.0\.1|localhost):\d{1,5}")
 
-ERRORS = {"invalid_request":(400,False),"forbidden_origin":(403,False),"session_not_found":(404,False),
+ERRORS = {"invalid_request":(400,False),"unauthorized":(401,False),"forbidden_origin":(403,False),"session_not_found":(404,False),
     "session_closed":(410,False),"model_provider_error":(502,True),"model_provider_timeout":(504,True),
     "config_error":(503,False),"internal":(500,False)}
 def error(category, message=None):
@@ -34,7 +35,7 @@ def error(category, message=None):
 
 def create_app(generator=None, allowed_origin=None, timeout=120, recogniser=None,
                translator=None, rehearsal_dir=None, embedder="auto", warm=False, motion_library=None, signir=None,
-               page_origins=None, fetch_audio=download_audio, prepare=None):
+               page_origins=None, fetch_audio=download_audio, prepare=None, access_token=None):
     if embedder == "auto":
         from voice.speakers import Embedder
         embedder = Embedder()
@@ -49,6 +50,8 @@ def create_app(generator=None, allowed_origin=None, timeout=120, recogniser=None
         if not LOOPBACK_ORIGIN.fullmatch(o):
             raise ValueError(f"pageOrigins accepts only http://127.0.0.1:<port> or http://localhost:<port>, not {o!r}")
     allowed = {allowed_origin, *pages}
+    # A hosted server also needs a shared token (deploy/aws/README.md): the Origin check alone stops browsers, not scripts.
+    token = (config.load().get("accessToken") or "") if access_token is None else access_token
     # Whole-video preparation downloads YouTube audio: a demo-only stand-in (voice/prepare.py). Off with
     # "prepare": false in config.json.
     prepare_enabled = config.load().get("prepare", True) is not False if prepare is None else prepare
@@ -137,13 +140,16 @@ def create_app(generator=None, allowed_origin=None, timeout=120, recogniser=None
         if request.url.path not in ("/health", "/"):
             if request.headers.get("origin") not in allowed:
                 return error("forbidden_origin")
+            if token and request.method != "OPTIONS" and not hmac.compare_digest(
+                    request.headers.get("x-slg-token", "").encode(), token.encode()):
+                return error("unauthorized")
         try: length=int(request.headers.get("content-length","0") or "0")
         except ValueError: return error("invalid_request")
         if length > 2_000_000:
             return error("invalid_request", "Request too large")
         if request.method == "OPTIONS":
             return Response(status_code=204,headers={"Access-Control-Allow-Origin":request.headers["origin"],
-                "Access-Control-Allow-Methods":"GET, POST, DELETE, OPTIONS","Access-Control-Allow-Headers":"content-type,x-slg-session-key"})
+                "Access-Control-Allow-Methods":"GET, POST, DELETE, OPTIONS","Access-Control-Allow-Headers":"content-type,x-slg-session-key,x-slg-token"})
         response = await call_next(request)
         if request.headers.get("origin") in allowed:
             response.headers["Access-Control-Allow-Origin"] = request.headers["origin"]
@@ -302,6 +308,8 @@ def create_app(generator=None, allowed_origin=None, timeout=120, recogniser=None
 
     @app.get("/", response_class=HTMLResponse)
     async def home():
+        where = ("Audio is processed on this GenSL server and kept in memory only." if config.load().get("publicUrl")
+                 else "Audio is processed on this computer and kept in memory only. No paid API is needed.")
         return """<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width">
         <title>Sign Lang Gen · Local demo</title>
         <style>body{font:18px/1.6 system-ui;background:#121018;color:#f4efff;max-width:760px;margin:64px auto;padding:24px}a{color:#d7bcff}h1{line-height:1.2}small{color:#c8bed3}.button{display:inline-block;background:#7540bc;color:white;padding:12px 22px;border-radius:10px;text-decoration:none;font-weight:650}.card{border:1px solid #51425f;border-radius:14px;padding:20px;margin:28px 0}</style>
@@ -310,11 +318,11 @@ def create_app(generator=None, allowed_origin=None, timeout=120, recogniser=None
         <p><a class="button" href="https://www.youtube.com/watch?v=31y2Bq1RYQA">Open an example video</a></p>
         <div class="card"><b>Get started</b><ol><li>Choose Enable signing on the video.</li><li>Review the audio disclosure and choose Allow.</li><li>Play the video. Each sentence is signed by the avatar as soon as it is translated, a few seconds after it is spoken.</li></ol>
         <p>Drag the overlay to move it. Use the lower-right handle to resize. "Why this signing?" shows what was heard and how the voice shaped the signing. Settings can withdraw audio consent, or keep rehearsal results so a replay signs in sync with speech.</p></div>
-        <p>Audio is processed on this computer and kept in memory only. No paid API is needed.</p>
+        <p>""" + where + """</p>
         <p><small>Experimental. The avatar knows only a few hand-made signs so far; translation and the voice-to-signing rules have not been reviewed by Deaf signers.</small></p></html>"""
 
     return app
 
 if __name__ == "__main__":
     import uvicorn
-    uvicorn.run(create_app(warm=True), host="127.0.0.1", port=int(os.getenv("SLG_PORT", "8788")), access_log=False)
+    uvicorn.run(create_app(warm=True), host=os.getenv("SLG_HOST", "127.0.0.1"), port=int(os.getenv("SLG_PORT", "8788")), access_log=False)

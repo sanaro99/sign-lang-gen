@@ -81,6 +81,8 @@ Most of this code comes from the kirosign project (MIT-0). See "Where it came fr
    `SLG_MODEL=<model id>` (list the ids with `GET /v1/models` and the key as a bearer token). Keep the key in an
    environment variable, never in `config.json` or git. If the model rejects `reasoning_effort`, set
    `llm.reasoningEffort` to "". Bedrock bills per token: our gloss prompt is about 1,000 input tokens per call.
+   To run the whole service on AWS for testers (one small server that switches itself off when idle), see
+   `deploy/aws/README.md`.
 6. **Extension.** In `extension/`, run `npm ci`, then `npm run build`. Load `extension/dist/demo` in Chrome
    (open chrome://extensions, turn on Developer mode, choose Load unpacked). Its ID is
    `cpcohlbhfkfccielappglkngmmlojjnh`, which matches `extensionOrigin` in the example settings. Turn off the
