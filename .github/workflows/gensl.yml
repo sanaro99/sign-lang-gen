@@ -1,6 +1,7 @@
 # GenSL pipeline: tests the browser extension and the local service on every push and pull request that
 # touches gensl/, packages the extension as a zip you can load in Chrome, and publishes a release when a
-# tag like gensl-extension-v0.2.0 is pushed.
+# tag like gensl-extension-v0.2.0 is pushed. On main, once the AWS server is set up (deploy/aws/README.md), it also
+# builds the extension for that server into the private S3 bucket and updates the server if it is switched on.
 name: GenSL
 
 on:
@@ -99,3 +100,81 @@ jobs:
           gh release create "$GITHUB_REF_NAME" "$name.zip" \
             --title "GenSL extension ${GITHUB_REF_NAME#gensl-extension-v}" \
             --notes "Unzip, then in Chrome open chrome://extensions, turn on Developer mode and choose Load unpacked. Needs the GenSL service running on this computer (gensl/pipeline/README.md). Experimental machine signing, pending Deaf ASL review."
+
+  # Hosted server (gensl/pipeline/deploy/aws). Runs only on main, and only after GENSL_AWS_ROLE_ARN is set
+  # (deploy/aws/setup-github.sh). No AWS password is stored in GitHub: the role trusts this repository's main
+  # branch through OpenID Connect. The extension built here contains the server's access token, and this
+  # repository is public, so it is NEVER uploaded to GitHub (no artifact, no release, not printed): it goes to
+  # the private S3 bucket only. The server is never started from here; a switched-off server is left off.
+  hosted:
+    name: Hosted server (extension to S3, update if running)
+    if: github.ref == 'refs/heads/main' && vars.GENSL_AWS_ROLE_ARN != ''
+    needs: [extension, service]
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    permissions:
+      contents: read
+      id-token: write
+    concurrency:
+      group: gensl-hosted
+      cancel-in-progress: false
+    env:
+      AWS_REGION: ${{ vars.GENSL_AWS_REGION || 'us-west-2' }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ vars.GENSL_AWS_ROLE_ARN }}
+          aws-region: ${{ env.AWS_REGION }}
+      - name: Read the server settings
+        id: cfg
+        run: |
+          get() { aws ssm get-parameter --name "$1" --with-decryption --query Parameter.Value --output text; }
+          token=$(get /gensl/access-token); echo "::add-mask::$token"
+          {
+            echo "token=$token"
+            echo "url=$(get /gensl/public-url)"
+            echo "bucket=$(get /gensl/bucket)"
+          } >> "$GITHUB_OUTPUT"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: gensl/pipeline/extension/package-lock.json
+      - name: Build the extension for the server
+        working-directory: gensl/pipeline/extension
+        env:
+          SLG_SERVICE_URL: ${{ steps.cfg.outputs.url }}
+          SLG_ACCESS_TOKEN: ${{ steps.cfg.outputs.token }}
+        run: |
+          npm ci
+          node scripts/build.mjs --flavor demo
+          version=$(node -p "require('./package.json').version")
+          (cd dist/demo && zip -qr "$RUNNER_TEMP/gensl-hosted.zip" .)
+          echo "VERSION=$version" >> "$GITHUB_ENV"
+      - name: Upload it to the private bucket
+        run: |
+          dest="s3://${{ steps.cfg.outputs.bucket }}/extension"
+          aws s3 cp --only-show-errors "$RUNNER_TEMP/gensl-hosted.zip" "$dest/gensl-hosted-$VERSION-${GITHUB_SHA::7}.zip"
+          aws s3 cp --only-show-errors "$RUNNER_TEMP/gensl-hosted.zip" "$dest/gensl-hosted-latest.zip"
+          rm -f "$RUNNER_TEMP/gensl-hosted.zip"
+          echo "Built for the hosted server: extension/gensl-hosted-latest.zip in the GenSL bucket." >> "$GITHUB_STEP_SUMMARY"
+      - name: Update the server if it is switched on
+        run: |
+          id=$(aws ec2 describe-instances --filters Name=tag:Name,Values=gensl-server Name=instance-state-name,Values=running \
+                 --query 'Reservations[0].Instances[0].InstanceId' --output text)
+          if [ "$id" = None ] || [ -z "$id" ]; then
+            echo "Server is switched off: not updated (it stays off). It picks up this code at its next update." | tee -a "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          cmd=$(aws ssm send-command --instance-ids "$id" --document-name AWS-RunShellScript \
+                  --comment "GenSL update ${GITHUB_SHA::7}" --timeout-seconds 600 \
+                  --parameters 'commands=["curl -fsSL https://raw.githubusercontent.com/${{ github.repository }}/${{ github.sha }}/gensl/pipeline/deploy/aws/setup-server.sh -o /root/setup-server.sh","bash /root/setup-server.sh"],executionTimeout=["1800"]' \
+                  --query Command.CommandId --output text)
+          for i in $(seq 1 180); do
+            status=$(aws ssm get-command-invocation --command-id "$cmd" --instance-id "$id" --query Status --output text 2>/dev/null || echo Pending)
+            case "$status" in Success) echo "Server updated." | tee -a "$GITHUB_STEP_SUMMARY"; exit 0 ;;
+              Failed|Cancelled|TimedOut|Cancelling) echo "Server update $status (log on the server: journalctl -u gensl)."; exit 1 ;; esac
+            sleep 10
+          done
+          echo "Server update still running after 30 minutes."; exit 1

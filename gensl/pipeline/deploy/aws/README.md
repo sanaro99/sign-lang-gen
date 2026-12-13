@@ -46,7 +46,32 @@ installs everything (about 15-20 minutes) and starts. Check `https://<address>/h
 The address uses sslip.io, a free service that turns an IP address into a name so the server can get an HTTPS
 certificate. A domain of your own can replace it later (edit `/etc/caddy/Caddyfile` and `publicUrl`).
 
-## Extension for the hosted server
+## Automatic builds and updates (GitHub Actions, free)
+
+Run once in CloudShell, after `create-server.sh`:
+
+```bash
+curl -fsSLO https://raw.githubusercontent.com/sanaro99/sign-lang-gen/main/gensl/pipeline/deploy/aws/setup-github.sh
+bash setup-github.sh
+```
+
+Then add the repository variable it prints (`GENSL_AWS_ROLE_ARN`) on GitHub. From then on, every push to `main`
+that touches `gensl/` runs the usual tests and then:
+
+1. builds the extension for the server, with the token read from AWS at build time;
+2. uploads it to **your private bucket** as `extension/gensl-hosted-latest.zip` (plus one copy per version);
+3. updates the server's code **only if the server is already switched on**. CI never starts it.
+
+**Why the bucket and not GitHub:** this repository is public, so anything GitHub keeps from a run (downloads,
+releases, logs) can be seen by anyone. The hosted extension contains the access token, so it never goes there;
+the token is hidden in the logs too. Share the zip from the S3 console (select it, Object actions, "Share with
+a presigned URL": a link that expires, at most 12 hours from the console).
+
+**Cost:** GitHub Actions is free for public repositories. GitHub gets no AWS password: AWS checks for each run
+that the request really comes from this repository's `main` branch, and the access it gets is limited to
+reading the settings, writing to `extension/` in the bucket and sending the update command.
+
+## Extension for the hosted server (by hand)
 
 Build the extension pointed at the server, with the shared token:
 
@@ -75,8 +100,9 @@ bash server.sh stop     # or just leave it: it switches off after 30 idle minute
 
 - Model: `aws ssm put-parameter --overwrite --name /gensl/model --type String --value <id>`, then restart
   (`bash server.sh stop`, `start`).
-- Code update or new motion library: connect with **Session Manager** (EC2 console, the server, Connect) and
-  run `sudo GENSL_BUCKET=<bucket> GENSL_HOST=<address> GENSL_REFRESH_LIBRARY=1 bash /root/setup-server.sh`.
+- Code update: automatic on push when the server is on (above). By hand, or for a new motion library: connect
+  with **Session Manager** (EC2 console, the server, Connect) and run
+  `sudo GENSL_REFRESH_LIBRARY=1 bash /root/setup-server.sh` (it remembers the bucket and address).
 - Logs: `journalctl -u gensl -f` (service), `/var/log/gensl-setup.log` (install).
 
 ## Turned off on the server, on purpose
@@ -89,4 +115,4 @@ bash server.sh stop     # or just leave it: it switches off after 30 idle minute
 ## Removing it
 
 EC2 console: terminate `gensl-server` and release its Elastic IP. S3: empty and delete the bucket.
-IAM: delete role and instance profile `gensl-server`. Systems Manager: delete the `/gensl/*` parameters.
+IAM: delete role and instance profile `gensl-server`, role `gensl-github` and the GitHub identity provider. Systems Manager: delete the `/gensl/*` parameters.
