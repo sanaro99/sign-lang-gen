@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 # Start, stop or check the GenSL server. Run in AWS CloudShell:  bash server.sh start|stop|status
+# No-admin version only: bash server.sh allow-ssh <IP>  lets a new computer IP reach the server over SSH.
 # While stopped you pay only for its disk and fixed address (about $6 a month together), not its processor.
 set -euo pipefail
 export AWS_DEFAULT_REGION="${GENSL_REGION:-us-west-2}"
@@ -14,5 +15,9 @@ case "${1:-status}" in
   stop)   aws ec2 stop-instances --instance-ids "$ID" >/dev/null; echo "Stopping $ID." ;;
   status) aws ec2 describe-instances --instance-ids "$ID" --query 'Reservations[0].Instances[0].State.Name' --output text
           [ "$IP" != None ] && echo "https://${IP//./-}.sslip.io/health" ;;
-  *) echo "Use: bash server.sh start|stop|status"; exit 2 ;;
+  allow-ssh)
+          [[ "${2:-}" =~ ^[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "Use: bash server.sh allow-ssh <IP>"; exit 2; }
+          SG=$(aws ec2 describe-instances --instance-ids "$ID" --query 'Reservations[0].Instances[0].SecurityGroups[0].GroupId' --output text)
+          aws ec2 authorize-security-group-ingress --group-id "$SG" --protocol tcp --port 22 --cidr "$2/32" >/dev/null && echo "SSH allowed from $2" ;;
+  *) echo "Use: bash server.sh start|stop|status|allow-ssh <IP>"; exit 2 ;;
 esac

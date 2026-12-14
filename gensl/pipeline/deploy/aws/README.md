@@ -109,6 +109,39 @@ bash server.sh stop     # or just leave it: it switches off after 30 idle minute
   `sudo GENSL_REFRESH_LIBRARY=1 bash /root/setup-server.sh` (it remembers the bucket and address).
 - Logs: `journalctl -u gensl -f` (service), `/var/log/gensl-setup.log` (install).
 
+## No-admin version (no IAM rights, model on the server)
+
+For accounts that cannot create IAM users, roles or GitHub sign-in (for example a UW CloudBank role with
+only PowerUserAccess). Nothing here needs IAM, SSM secrets, S3 or Bedrock: the server runs Gemma
+(`gemma4:e4b`, the model tested on the laptop) with Ollama, so translations are as good as on the laptop
+and about as slow (several seconds a sentence), not like Qwen3 on Bedrock.
+
+| Part | Price | When you pay |
+|---|---|---|
+| Server, `c7g.2xlarge` (8 Arm cores, 16 GB, room for Gemma) | about $0.29 an hour | only while it is switched on |
+| Disk (40 GB) + fixed address | about $7 a month together | all the time |
+| Model | nothing extra | |
+
+1. Find your computer's public IP (search "what is my ip").
+2. CloudShell:
+   ```bash
+   curl -fsSLO https://raw.githubusercontent.com/sanaro99/sign-lang-gen/main/gensl/pipeline/deploy/aws/create-server-noadmin.sh
+   curl -fsSLO https://raw.githubusercontent.com/sanaro99/sign-lang-gen/main/gensl/pipeline/deploy/aws/server.sh
+   bash create-server-noadmin.sh <your IP>
+   ```
+3. CloudShell, Actions, Download file: `/home/cloudshell-user/gensl-server.pem`. Keep it private, then
+   `rm ~/gensl-server.pem` in CloudShell.
+4. From your computer, within 2 hours: zip the *contents* of `motion-assets/library` (so `index.json` is at the
+   top of the zip) as `motion-library.zip` and run `scp -i gensl-server.pem motion-library.zip ubuntu@<IP>:`.
+   The server then installs itself (about 20 minutes; log `/var/log/gensl-setup.log`).
+5. Build the extension for it ("Extension for the hosted server" below) with the token from
+   `ssh -i gensl-server.pem ubuntu@<IP> sudo cat /etc/gensl/secrets.env`.
+
+Updates: there is no GitHub deploy. Each time the server starts it checks the branch for new code and
+re-installs if there is any, so `bash server.sh stop` then `start` picks up the latest `main`. A new motion
+library: copy it as above to `/home/ubuntu/`, then `ssh ... "sudo mv motion-library.zip /opt/gensl/ && sudo bash /root/setup-server.sh"`.
+If your IP changes: `bash server.sh allow-ssh <new IP>` in CloudShell.
+
 ## Turned off on the server, on purpose
 
 - **Whole-video preparation** (`prepare: false`): it downloads YouTube audio, which YouTube often blocks from
@@ -120,3 +153,4 @@ bash server.sh stop     # or just leave it: it switches off after 30 idle minute
 
 EC2 console: terminate `gensl-server` and release its Elastic IP. S3: empty and delete the bucket.
 IAM: delete role and instance profile `gensl-server`, role `gensl-github` and the GitHub identity provider. Systems Manager: delete the `/gensl/*` parameters.
+No-admin version: terminate the server, release its Elastic IP, delete key pair and security group `gensl-server`.
