@@ -6,7 +6,7 @@
 #   GENSL_HOST     public host name for HTTPS, e.g. 1-2-3-4.sslip.io                    required
 #   GENSL_BRANCH   sign-lang-gen branch to run (default main)
 #   GENSL_REGION   AWS region of the Bedrock endpoint and the secrets (default us-west-2)
-#   GENSL_MODEL    Bedrock model id (default: the /gensl/model parameter)
+#   GENSL_MODEL    Bedrock model id (default qwen.qwen3-235b-a22b-2507; the /gensl/model parameter wins)
 #   GENSL_IDLE_MIN minutes with no viewers before the server switches itself off (default 30; 0 = never)
 #
 # Secrets never pass through this script's arguments: the service reads the Bedrock API key and the
@@ -69,7 +69,7 @@ mkdir -p "$SLG/data/sign_library"
 echo "== settings"
 cat > "$PIPE/config.json" <<JSON
 {
-  "llm": {"baseUrl": "https://bedrock-mantle.$REGION.api.aws/v1", "model": "${GENSL_MODEL:-}", "reasoningEffort": "none", "timeoutS": 60},
+  "llm": {"baseUrl": "https://bedrock-mantle.$REGION.api.aws/v1", "model": "${GENSL_MODEL:-qwen.qwen3-235b-a22b-2507}", "reasoningEffort": "none", "timeoutS": 60},
   "glossRepo": "$SLG",
   "signirRepo": "$ROOT/signir",
   "motionLibrary": "$ROOT/motion-assets/library",

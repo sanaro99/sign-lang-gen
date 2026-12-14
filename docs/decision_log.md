@@ -173,3 +173,7 @@ of the final report — future-us will not remember why we did any of this.
 ## 2026-12-12 — This repo hosts the full GenSL pipeline
 
 2026-12-12 — Moved the built pipeline from the private `sign-lang-gen-avatar` repo into `gensl/` with its full commit history (history rewritten into the subfolder; the smoother-motion work that was merged only to a side branch there is included). Bruce's MetaHuman model and textures come along too, so they are now public (owner's choice; MetaHuman licence to be rechecked before launch). The private repo now keeps only the demo website. Reason: one main repo for the whole pipeline.
+
+## 2026-12-14 — Hosted gloss model: Qwen3 235B on Amazon Bedrock
+
+2026-12-14 — The hosted GenSL server (`gensl/pipeline/deploy/aws`) uses Qwen3 235B A22B 2507 on Bedrock by default, with DeepSeek V3.2 as the backup. Reason: on 48 authored caption sentences and 84 ASLLRP development sentences, with the same settings as the 2026-12-13 laptop run (retrieval k=8, sign library, discourse memory, SignIR pick), Qwen3 had the best ASLLRP chrF (36.6 default vs 33.9 for gemma4:e4b on the laptop) and was fastest (median under 1 s vs 7 s). DeepSeek V3.2 matched its chrF (36.4) with fewer caption alarms, but took about twice as long. gpt-oss-120b raised more alarms. Kimi K3.1 wrote reasoning into its glosses. Gemma 4 26B is listed but not served on the OpenAI-style route, and Claude needs Anthropic's use-case form. These are development sentences and one run, so this is not a held-out result. Owner's choice to go with Qwen3.

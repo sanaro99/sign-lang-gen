@@ -12,7 +12,7 @@ and Bruce's motion library run on the server, the same as on your computer.
 |---|---|---|
 | Server, `c7g.xlarge` (4 Arm cores, 8 GB) | about $0.15 an hour | only while it is switched on |
 | Disk (30 GB) + fixed address | about $6 a month together | all the time, even when switched off |
-| Bedrock gloss model (e.g. Gemma 4 26B) | about $0.15 per hour of video | per use |
+| Bedrock gloss model (Qwen3 235B) | about $0.25 per hour of video | per use |
 | Motion library in S3 (~0.5 GB) | a few cents a month | all the time |
 
 The server **switches itself off after 30 minutes with nobody watching**, so a forgotten server costs little.
@@ -23,9 +23,13 @@ Start it again before a test session (below). To remove everything, see "Removin
 1. **Bedrock API key.** AWS console, Amazon Bedrock, API keys, create one. Prefer a long-term key with an
    expiry date that covers the test. You paste it once into `create-server.sh`; it is stored encrypted in
    SSM Parameter Store and never written to disk or git.
-2. **Model id.** In AWS CloudShell, list what your key can use:
-   `curl -s https://bedrock-mantle.us-west-2.api.aws/v1/models -H "Authorization: Bearer $KEY" | jq -r '.data[].id'`
-   and pick the Gemma 4 26B id (or another model; it is only a setting).
+2. **Model.** The default is Qwen3 235B (`qwen.qwen3-235b-a22b-2507`); the backup is DeepSeek V3.2
+   (`deepseek.v3.2`). Both run on the OpenAI-style endpoint with thinking off (`reasoning_effort` "none").
+   Picked on 2026-12-14 from a test on 48 caption and 84 ASLLRP development sentences: Qwen3 was the fastest
+   (under 1 s a sentence) with the best chrF; DeepSeek matched its quality at about twice the time. Gemma 4 is
+   listed but not served on that endpoint, Kimi K3.1 wrote its reasoning into the gloss, and Claude models need
+   Anthropic's use-case form first. The model is only a setting: list ids with
+   `curl -s https://bedrock-mantle.us-west-2.api.aws/v1/models -H "Authorization: Bearer $KEY" | jq -r '.data[].id'`.
 3. **Motion library.** On your computer, zip the *contents* of `pipeline/motion-assets/library`
    (index.json at the top) as `motion-library.zip`. Optional: `gloss-tools/synonyms.json`.
 
@@ -36,7 +40,7 @@ Open **CloudShell** (the `>_` icon in the AWS console's top bar) in **US West (O
 ```bash
 curl -fsSLO https://raw.githubusercontent.com/sanaro99/sign-lang-gen/main/gensl/pipeline/deploy/aws/create-server.sh
 curl -fsSLO https://raw.githubusercontent.com/sanaro99/sign-lang-gen/main/gensl/pipeline/deploy/aws/server.sh
-GENSL_MODEL=<model id> bash create-server.sh
+bash create-server.sh            # GENSL_MODEL=deepseek.v3.2 for the backup
 ```
 
 It prints the server's address (`https://<ip-with-dashes>.sslip.io`) and the bucket name. Then upload
