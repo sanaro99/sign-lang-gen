@@ -1,0 +1,178 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1500 1080" width="1500" height="1080" font-family="Helvetica, Arial, sans-serif" xmlns:c2pa="http://c2pa.org/manifest"><defs><marker id="ah" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="context-stroke"/></marker></defs><rect width="1500" height="1080" fill="#fff"/><text x="18" y="38" text-anchor="start" font-size="24" font-weight="700" fill="#111">GenSL: from a YouTube video to an avatar signing</text>
+<text x="18" y="62" text-anchor="start" font-size="13.5" font-weight="400" fill="#555">How it works today (Dec 11, 2026). Everything runs free on your own computer.</text>
+<rect x="1190" y="26" width="34" height="18" rx="5" fill="#fff" stroke="#333" stroke-width="1.6"/>
+<text x="1232" y="40" text-anchor="start" font-size="12" font-weight="400" fill="#222">Working now</text>
+<rect x="1340" y="26" width="34" height="18" rx="5" fill="#f4f4f4" stroke="#999" stroke-width="1.6" stroke-dasharray="5 3"/>
+<text x="1382" y="40" text-anchor="start" font-size="12" font-weight="400" fill="#222">Planned</text>
+<rect x="17" y="170" width="218" height="405" rx="14" fill="#eef8f1" stroke="#2f855a" stroke-width="2"/>
+<circle cx="126.0" cy="210" r="27" fill="#2f855a"/>
+<g transform="translate(112.0,196)" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 10h5l6-5v18l-6-5H3z" fill="#fff"/><path d="M18 9.5a6 6 0 0 1 0 9"/><path d="M21.5 6a11 11 0 0 1 0 16"/></g>
+<text x="126.0" y="262" text-anchor="middle" font-size="16" font-weight="700" fill="#2f855a">1. Listen</text>
+<text x="126.0" y="280" text-anchor="middle" font-size="11.5" font-weight="400" fill="#555" font-style="italic">Chrome extension</text>
+<rect x="27" y="298" width="198" height="41" rx="8" fill="#fff" stroke="#2f855a" stroke-opacity="0.45" stroke-width="1.2"/>
+<text x="126.0" y="316" text-anchor="middle" font-size="12.5" font-weight="700" fill="#111">Captures the video&#x27;s sound</text>
+<text x="126.0" y="332" text-anchor="middle" font-size="11" font-weight="400" fill="#444">after you allow it</text>
+<rect x="27" y="347" width="198" height="41" rx="8" fill="#fff" stroke="#2f855a" stroke-opacity="0.45" stroke-width="1.2"/>
+<text x="126.0" y="365" text-anchor="middle" font-size="12.5" font-weight="700" fill="#111">Sends it to the app</text>
+<text x="126.0" y="381" text-anchor="middle" font-size="11" font-weight="400" fill="#444">running on your computer</text>
+<rect x="27" y="396" width="198" height="41" rx="8" fill="#fff" stroke="#2f855a" stroke-opacity="0.45" stroke-width="1.2"/>
+<text x="126.0" y="414" text-anchor="middle" font-size="12.5" font-weight="700" fill="#111">Shows the avatar</text>
+<text x="126.0" y="430" text-anchor="middle" font-size="11" font-weight="400" fill="#444">on top of the video</text>
+<rect x="267" y="170" width="218" height="405" rx="14" fill="#eaf2fd" stroke="#2b6cb0" stroke-width="2"/>
+<circle cx="376.0" cy="210" r="27" fill="#2b6cb0"/>
+<g transform="translate(362.0,196)" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5h20a2 2 0 0 1 2 2v11a2 2 0 0 1-2 2H12l-6 5v-5H4a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2z"/><path d="M7 10h14M7 15h9"/></g>
+<text x="376.0" y="262" text-anchor="middle" font-size="16" font-weight="700" fill="#2b6cb0">2. Hear</text>
+<text x="376.0" y="280" text-anchor="middle" font-size="11.5" font-weight="400" fill="#555" font-style="italic">speech and voice</text>
+<rect x="277" y="298" width="198" height="41" rx="8" fill="#fff" stroke="#2b6cb0" stroke-opacity="0.45" stroke-width="1.2"/>
+<text x="376.0" y="316" text-anchor="middle" font-size="12.5" font-weight="700" fill="#111">Speech to text</text>
+<text x="376.0" y="332" text-anchor="middle" font-size="11" font-weight="400" fill="#444">words with their times</text>
+<rect x="277" y="347" width="198" height="41" rx="8" fill="#fff" stroke="#2b6cb0" stroke-opacity="0.45" stroke-width="1.2"/>
+<text x="376.0" y="365" text-anchor="middle" font-size="12.5" font-weight="700" fill="#111">Splits into sentences</text>
+<text x="376.0" y="381" text-anchor="middle" font-size="11" font-weight="400" fill="#444">at pauses</text>
+<rect x="277" y="396" width="198" height="41" rx="8" fill="#fff" stroke="#2b6cb0" stroke-opacity="0.45" stroke-width="1.2"/>
+<text x="376.0" y="414" text-anchor="middle" font-size="12.5" font-weight="700" fill="#111">Who is speaking</text>
+<text x="376.0" y="430" text-anchor="middle" font-size="11" font-weight="400" fill="#444">matches each voice</text>
+<rect x="277" y="445" width="198" height="56" rx="8" fill="#fff" stroke="#2b6cb0" stroke-opacity="0.45" stroke-width="1.2"/>
+<text x="376.0" y="463" text-anchor="middle" font-size="12.5" font-weight="700" fill="#111">Voice tone</text>
+<text x="376.0" y="479" text-anchor="middle" font-size="11" font-weight="400" fill="#444">loud or soft, pitch, speed,</text>
+<text x="376.0" y="494" text-anchor="middle" font-size="11" font-weight="400" fill="#444">stressed words, question rise</text>
+<rect x="517" y="170" width="218" height="405" rx="14" fill="#eaf2fd" stroke="#2b6cb0" stroke-width="2"/>
+<circle cx="626.0" cy="210" r="27" fill="#2b6cb0"/>
+<g transform="translate(612.0,196)" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="1" y="3" width="13" height="11" rx="2"/><text x="7.5" y="11" font-size="6.8" fill="#fff" stroke="none" text-anchor="middle" font-weight="700">EN</text><rect x="13" y="14" width="14" height="11" rx="2" fill="#fff"/><text x="20" y="22.5" font-size="6.5" fill="#2b6cb0" stroke="none" text-anchor="middle" font-weight="700">ASL</text><path d="M17 4h4a3 3 0 0 1 3 3v3"/><path d="M22 8l2 2 2-2"/></g>
+<text x="626.0" y="262" text-anchor="middle" font-size="16" font-weight="700" fill="#2b6cb0">3. Translate</text>
+<text x="626.0" y="280" text-anchor="middle" font-size="11.5" font-weight="400" fill="#555" font-style="italic">English to ASL gloss</text>
+<rect x="527" y="298" width="198" height="56" rx="8" fill="#fff" stroke="#2b6cb0" stroke-opacity="0.45" stroke-width="1.2"/>
+<text x="626.0" y="316" text-anchor="middle" font-size="12.5" font-weight="700" fill="#111">Local AI model</text>
+<text x="626.0" y="332" text-anchor="middle" font-size="11" font-weight="400" fill="#444">gemma4 on Ollama;</text>
+<text x="626.0" y="347" text-anchor="middle" font-size="11" font-weight="400" fill="#444">any model can be swapped in</text>
+<rect x="527" y="362" width="198" height="41" rx="8" fill="#fff" stroke="#2b6cb0" stroke-opacity="0.45" stroke-width="1.2"/>
+<text x="626.0" y="380" text-anchor="middle" font-size="12.5" font-weight="700" fill="#111">Uses signs the avatar knows</text>
+<text x="626.0" y="396" text-anchor="middle" font-size="11" font-weight="400" fill="#444">picks words it can play</text>
+<rect x="527" y="411" width="198" height="41" rx="8" fill="#fff" stroke="#2b6cb0" stroke-opacity="0.45" stroke-width="1.2"/>
+<text x="626.0" y="429" text-anchor="middle" font-size="12.5" font-weight="700" fill="#111">Remembers people and places</text>
+<text x="626.0" y="445" text-anchor="middle" font-size="11" font-weight="400" fill="#444">keeps each one&#x27;s spot in space</text>
+<rect x="527" y="460" width="198" height="41" rx="8" fill="#fff" stroke="#2b6cb0" stroke-opacity="0.45" stroke-width="1.2"/>
+<text x="626.0" y="478" text-anchor="middle" font-size="12.5" font-weight="700" fill="#111">Similar examples</text>
+<text x="626.0" y="494" text-anchor="middle" font-size="11" font-weight="400" fill="#444">8 close English-gloss pairs</text>
+<rect x="767" y="170" width="218" height="405" rx="14" fill="#fdf6e7" stroke="#b7791f" stroke-width="2"/>
+<circle cx="876.0" cy="210" r="27" fill="#b7791f"/>
+<g transform="translate(862.0,196)" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2l10 4v7c0 6.5-4.3 11-10 13C8.3 24 4 19.5 4 13V6z"/><path d="M9 14l3.5 3.5L19.5 10"/></g>
+<text x="876.0" y="262" text-anchor="middle" font-size="16" font-weight="700" fill="#b7791f">4. Check</text>
+<text x="876.0" y="280" text-anchor="middle" font-size="11.5" font-weight="400" fill="#555" font-style="italic">before anything is signed</text>
+<rect x="777" y="298" width="198" height="41" rx="8" fill="#fff" stroke="#b7791f" stroke-opacity="0.45" stroke-width="1.2"/>
+<text x="876.0" y="316" text-anchor="middle" font-size="12.5" font-weight="700" fill="#111">Quick check</text>
+<text x="876.0" y="332" text-anchor="middle" font-size="11" font-weight="400" fill="#444">empty, cut off, repeats</text>
+<rect x="777" y="347" width="198" height="41" rx="8" fill="#fff" stroke="#b7791f" stroke-opacity="0.45" stroke-width="1.2"/>
+<text x="876.0" y="365" text-anchor="middle" font-size="12.5" font-weight="700" fill="#111">SignIR meaning check</text>
+<text x="876.0" y="381" text-anchor="middle" font-size="11" font-weight="400" fill="#444">who did what, NOT, numbers</text>
+<rect x="777" y="396" width="198" height="56" rx="8" fill="#fff" stroke="#b7791f" stroke-opacity="0.45" stroke-width="1.2"/>
+<text x="876.0" y="414" text-anchor="middle" font-size="12.5" font-weight="700" fill="#111">Marks every sentence</text>
+<text x="876.0" y="430" text-anchor="middle" font-size="11" font-weight="400" fill="#444">match, unknown or alarm;</text>
+<text x="876.0" y="445" text-anchor="middle" font-size="11" font-weight="400" fill="#444">unknown is never shown as OK</text>
+<rect x="1017" y="170" width="218" height="405" rx="14" fill="#f3effc" stroke="#6b46c1" stroke-width="2"/>
+<circle cx="1126.0" cy="210" r="27" fill="#6b46c1"/>
+<g transform="translate(1112.0,196)" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="14" cy="14" r="11"/><path d="M14 7v7l5 3"/></g>
+<text x="1126.0" y="262" text-anchor="middle" font-size="16" font-weight="700" fill="#6b46c1">5. Plan the signing</text>
+<text x="1126.0" y="280" text-anchor="middle" font-size="11.5" font-weight="400" fill="#555" font-style="italic">how to sign it</text>
+<rect x="1027" y="298" width="198" height="41" rx="8" fill="#fff" stroke="#6b46c1" stroke-opacity="0.45" stroke-width="1.2"/>
+<text x="1126.0" y="316" text-anchor="middle" font-size="12.5" font-weight="700" fill="#111">Timing</text>
+<text x="1126.0" y="332" text-anchor="middle" font-size="11" font-weight="400" fill="#444">holds and speed fit the video</text>
+<rect x="1027" y="347" width="198" height="41" rx="8" fill="#fff" stroke="#6b46c1" stroke-opacity="0.45" stroke-width="1.2"/>
+<text x="1126.0" y="365" text-anchor="middle" font-size="12.5" font-weight="700" fill="#111">Question faces</text>
+<text x="1126.0" y="381" text-anchor="middle" font-size="11" font-weight="400" fill="#444">yes/no: brows up; wh-: brows down</text>
+<rect x="1027" y="396" width="198" height="56" rx="8" fill="#fff" stroke="#6b46c1" stroke-opacity="0.45" stroke-width="1.2"/>
+<text x="1126.0" y="414" text-anchor="middle" font-size="12.5" font-weight="700" fill="#111">Voice to body</text>
+<text x="1126.0" y="430" text-anchor="middle" font-size="11" font-weight="400" fill="#444">loud: bigger signs;</text>
+<text x="1126.0" y="445" text-anchor="middle" font-size="11" font-weight="400" fill="#444">whisper: smaller, closer</text>
+<rect x="1027" y="460" width="198" height="56" rx="8" fill="#fff" stroke="#6b46c1" stroke-opacity="0.45" stroke-width="1.2"/>
+<text x="1126.0" y="478" text-anchor="middle" font-size="12.5" font-weight="700" fill="#111">Mood on the face</text>
+<text x="1126.0" y="494" text-anchor="middle" font-size="11" font-weight="400" fill="#444">happy, sad, angry from</text>
+<text x="1126.0" y="509" text-anchor="middle" font-size="11" font-weight="400" fill="#444">voice energy and words</text>
+<rect x="1027" y="524" width="198" height="41" rx="8" fill="#fff" stroke="#6b46c1" stroke-opacity="0.45" stroke-width="1.2"/>
+<text x="1126.0" y="542" text-anchor="middle" font-size="12.5" font-weight="700" fill="#111">Pointing</text>
+<text x="1126.0" y="558" text-anchor="middle" font-size="11" font-weight="400" fill="#444">signs point to people&#x27;s spots</text>
+<rect x="1267" y="170" width="218" height="405" rx="14" fill="#eef8f1" stroke="#2f855a" stroke-width="2"/>
+<circle cx="1376.0" cy="210" r="27" fill="#2f855a"/>
+<g transform="translate(1362.0,196)" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="7" r="4.5"/><path d="M3 27v-4a9 9 0 0 1 18 0v4"/><path d="M22 15l3-8"/><path d="M23 6.5l2.2 0.6"/></g>
+<text x="1376.0" y="262" text-anchor="middle" font-size="16" font-weight="700" fill="#2f855a">6. Avatar signs</text>
+<text x="1376.0" y="280" text-anchor="middle" font-size="11.5" font-weight="400" fill="#555" font-style="italic">in the browser</text>
+<rect x="1277" y="298" width="198" height="41" rx="8" fill="#fff" stroke="#2f855a" stroke-opacity="0.45" stroke-width="1.2"/>
+<text x="1376.0" y="316" text-anchor="middle" font-size="12.5" font-weight="700" fill="#111">Realistic 3D avatar</text>
+<text x="1376.0" y="332" text-anchor="middle" font-size="11" font-weight="400" fill="#444">MetaHuman, drawn with Three.js</text>
+<rect x="1277" y="347" width="198" height="56" rx="8" fill="#fff" stroke="#2f855a" stroke-opacity="0.45" stroke-width="1.2"/>
+<text x="1376.0" y="365" text-anchor="middle" font-size="12.5" font-weight="700" fill="#111">Hands</text>
+<text x="1376.0" y="381" text-anchor="middle" font-size="11" font-weight="400" fill="#444">recorded sign motion,</text>
+<text x="1376.0" y="396" text-anchor="middle" font-size="11" font-weight="400" fill="#444">smooth joins between signs</text>
+<rect x="1277" y="411" width="198" height="41" rx="8" fill="#fff" stroke="#2f855a" stroke-opacity="0.45" stroke-width="1.2"/>
+<text x="1376.0" y="429" text-anchor="middle" font-size="12.5" font-weight="700" fill="#111">Face and mouth</text>
+<text x="1376.0" y="445" text-anchor="middle" font-size="11" font-weight="400" fill="#444">brows, eyes, mouth shapes</text>
+<rect x="1277" y="460" width="198" height="41" rx="8" fill="#fff" stroke="#2f855a" stroke-opacity="0.45" stroke-width="1.2"/>
+<text x="1376.0" y="478" text-anchor="middle" font-size="12.5" font-weight="700" fill="#111">Signs right away</text>
+<text x="1376.0" y="494" text-anchor="middle" font-size="11" font-weight="400" fill="#444">as soon as each sentence is ready</text>
+<path d="M238,210 L263,210" fill="none" stroke="#444" stroke-width="2.6" stroke-linejoin="round" marker-end="url(#ah)"/>
+<path d="M488,210 L513,210" fill="none" stroke="#444" stroke-width="2.6" stroke-linejoin="round" marker-end="url(#ah)"/>
+<path d="M738,210 L763,210" fill="none" stroke="#444" stroke-width="2.6" stroke-linejoin="round" marker-end="url(#ah)"/>
+<path d="M988,210 L1013,210" fill="none" stroke="#444" stroke-width="2.6" stroke-linejoin="round" marker-end="url(#ah)"/>
+<path d="M1238,210 L1263,210" fill="none" stroke="#444" stroke-width="2.6" stroke-linejoin="round" marker-end="url(#ah)"/>
+<path d="M376.0,170 L376.0,110 L1126.0,110 L1126.0,167" fill="none" stroke="#6b46c1" stroke-width="2.2" stroke-linejoin="round" marker-end="url(#ah)"/>
+<text x="751.0" y="103" text-anchor="middle" font-size="11.5" font-weight="400" fill="#6b46c1" font-style="italic">voice tone goes straight to the planner: it changes how to sign, not what to sign</text>
+<path d="M876.0,170 L876.0,142 L626.0,142 L626.0,167" fill="none" stroke="#b7791f" stroke-width="2.2" stroke-linejoin="round" stroke-dasharray="6 4" marker-end="url(#ah)"/>
+<text x="751.0" y="136" text-anchor="middle" font-size="11.5" font-weight="700" fill="#b7791f">retry once if wrong</text>
+<rect x="17" y="650" width="1466" height="150" rx="14" fill="#eef8f1" stroke="#2f855a" stroke-width="2"/>
+<circle cx="67" cy="702" r="27" fill="#2f855a"/>
+<g transform="translate(53,688)" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="5" height="21" rx="1"/><rect x="10" y="4" width="5" height="21" rx="1"/><path d="M17.5 6.5l4.8-1.3 4.6 18.3-4.8 1.3z"/></g>
+<text x="107" y="694" text-anchor="start" font-size="16" font-weight="700" fill="#2f855a">Sign library</text>
+<text x="107" y="713" text-anchor="start" font-size="11.5" font-weight="400" fill="#555" font-style="italic">about 3,500 signs, one adapter per source</text>
+<text x="107" y="730" text-anchor="start" font-size="11.5" font-weight="400" fill="#555" font-style="italic">motion capture plays first;</text>
+<text x="107" y="746" text-anchor="start" font-size="11.5" font-weight="400" fill="#555" font-style="italic">video signs fill the gaps</text>
+<rect x="347.0" y="672" width="267.25" height="106" rx="8" fill="#fff" stroke="#2f855a" stroke-opacity="0.5" stroke-width="1.2"/>
+<text x="480.625" y="698" text-anchor="middle" font-size="13" font-weight="700" fill="#111">Studio Galt</text>
+<text x="480.625" y="718" text-anchor="middle" font-size="11.5" font-weight="400" fill="#444">motion capture</text>
+<text x="480.625" y="734" text-anchor="middle" font-size="11.5" font-weight="400" fill="#444">about 2,100 signs</text>
+<text x="480.625" y="750" text-anchor="middle" font-size="11.5" font-weight="400" fill="#444">free to use (CC0)</text>
+<rect x="631.25" y="672" width="267.25" height="106" rx="8" fill="#fff" stroke="#2f855a" stroke-opacity="0.5" stroke-width="1.2"/>
+<text x="764.875" y="698" text-anchor="middle" font-size="13" font-weight="700" fill="#111">3D-LEX</text>
+<text x="764.875" y="718" text-anchor="middle" font-size="11.5" font-weight="400" fill="#444">motion capture</text>
+<text x="764.875" y="734" text-anchor="middle" font-size="11.5" font-weight="400" fill="#444">about 570 everyday signs</text>
+<text x="764.875" y="750" text-anchor="middle" font-size="11.5" font-weight="400" fill="#444">credit required (CC BY)</text>
+<rect x="915.5" y="672" width="267.25" height="106" rx="8" fill="#fff" stroke="#2f855a" stroke-opacity="0.5" stroke-width="1.2"/>
+<text x="1049.125" y="698" text-anchor="middle" font-size="13" font-weight="700" fill="#111">WLASL videos</text>
+<text x="1049.125" y="718" text-anchor="middle" font-size="11.5" font-weight="400" fill="#444">turned into motion (MediaPipe)</text>
+<text x="1049.125" y="734" text-anchor="middle" font-size="11.5" font-weight="400" fill="#444">about 1,000 signs</text>
+<text x="1049.125" y="750" text-anchor="middle" font-size="11.5" font-weight="400" fill="#444">research use only</text>
+<rect x="1199.75" y="672" width="267.25" height="106" rx="8" fill="#fff" stroke="#2f855a" stroke-opacity="0.5" stroke-width="1.2"/>
+<text x="1333.375" y="698" text-anchor="middle" font-size="13" font-weight="700" fill="#111">No sign for a word?</text>
+<text x="1333.375" y="718" text-anchor="middle" font-size="11.5" font-weight="400" fill="#444">fingerspell it</text>
+<text x="1333.375" y="734" text-anchor="middle" font-size="11.5" font-weight="400" fill="#444">letter by letter</text>
+<path d="M1376.0,650 L1376.0,578" fill="none" stroke="#2f855a" stroke-width="2.2" stroke-linejoin="round" marker-end="url(#ah)"/>
+<text x="1384.0" y="622" text-anchor="start" font-size="11.5" font-weight="400" fill="#2f855a" font-style="italic">sign motion</text>
+<text x="1384.0" y="637" text-anchor="start" font-size="11.5" font-weight="400" fill="#2f855a" font-style="italic">to play</text>
+<path d="M626.0,650 L626.0,578" fill="none" stroke="#2f855a" stroke-width="2.2" stroke-linejoin="round" marker-end="url(#ah)"/>
+<text x="634.0" y="622" text-anchor="start" font-size="11.5" font-weight="400" fill="#2f855a" font-style="italic">list of signs</text>
+<text x="634.0" y="637" text-anchor="start" font-size="11.5" font-weight="400" fill="#2f855a" font-style="italic">the avatar knows</text>
+<rect x="17" y="830" width="1466" height="235" rx="14" fill="#fafafa" stroke="#999" stroke-width="1.6" stroke-dasharray="7 5"/>
+<text x="33" y="856" text-anchor="start" font-size="16" font-weight="700" fill="#666">Planned next</text>
+<rect x="33.0" y="870.0" width="349.5" height="86.5" rx="8" fill="#f2f2f2" stroke="#aaa" stroke-width="1.2" stroke-dasharray="5 3"/>
+<text x="207.75" y="910.25" text-anchor="middle" font-size="13" font-weight="700" fill="#333">Better translation</text>
+<text x="207.75" y="928.25" text-anchor="middle" font-size="11.5" font-weight="400" fill="#555">plain-English rewrite, then pick the best of a few</text>
+<rect x="394.5" y="870.0" width="349.5" height="86.5" rx="8" fill="#f2f2f2" stroke="#aaa" stroke-width="1.2" stroke-dasharray="5 3"/>
+<text x="569.25" y="910.25" text-anchor="middle" font-size="13" font-weight="700" fill="#333">Voice emotion model</text>
+<text x="569.25" y="928.25" text-anchor="middle" font-size="11.5" font-weight="400" fill="#555">reads feelings from the voice itself</text>
+<rect x="756.0" y="870.0" width="349.5" height="86.5" rx="8" fill="#f2f2f2" stroke="#aaa" stroke-width="1.2" stroke-dasharray="5 3"/>
+<text x="930.75" y="910.25" text-anchor="middle" font-size="13" font-weight="700" fill="#333">More mouth shapes</text>
+<text x="930.75" y="928.25" text-anchor="middle" font-size="11.5" font-weight="400" fill="#555">MM, TH, puff ... asked for by the translator</text>
+<rect x="1117.5" y="870.0" width="349.5" height="86.5" rx="8" fill="#f2f2f2" stroke="#aaa" stroke-width="1.2" stroke-dasharray="5 3"/>
+<text x="1292.25" y="910.25" text-anchor="middle" font-size="13" font-weight="700" fill="#333">Fill missing common signs</text>
+<text x="1292.25" y="928.25" text-anchor="middle" font-size="11.5" font-weight="400" fill="#555">DEAF, DO, LOOK, FINE, KIND ...</text>
+<rect x="33.0" y="968.5" width="349.5" height="86.5" rx="8" fill="#f2f2f2" stroke="#aaa" stroke-width="1.2" stroke-dasharray="5 3"/>
+<text x="207.75" y="1008.75" text-anchor="middle" font-size="13" font-weight="700" fill="#333">Swap the WLASL signs</text>
+<text x="207.75" y="1026.75" text-anchor="middle" font-size="11.5" font-weight="400" fill="#555">for a source allowed in a paid product</text>
+<rect x="394.5" y="968.5" width="349.5" height="86.5" rx="8" fill="#f2f2f2" stroke="#aaa" stroke-width="1.2" stroke-dasharray="5 3"/>
+<text x="569.25" y="1008.75" text-anchor="middle" font-size="13" font-weight="700" fill="#333">Smoother fingerspelling</text>
+<text x="569.25" y="1026.75" text-anchor="middle" font-size="11.5" font-weight="400" fill="#555">built, waiting to be merged</text>
+<rect x="756.0" y="968.5" width="349.5" height="86.5" rx="8" fill="#f2f2f2" stroke="#aaa" stroke-width="1.2" stroke-dasharray="5 3"/>
+<text x="930.75" y="1008.75" text-anchor="middle" font-size="13" font-weight="700" fill="#333">Prove the check works</text>
+<text x="930.75" y="1026.75" text-anchor="middle" font-size="11.5" font-weight="400" fill="#555">SignIR scored on the sealed test set</text>
+<rect x="1117.5" y="968.5" width="349.5" height="86.5" rx="8" fill="#f2f2f2" stroke="#aaa" stroke-width="1.2" stroke-dasharray="5 3"/>
+<text x="1292.25" y="1008.75" text-anchor="middle" font-size="13" font-weight="700" fill="#333">Deaf review</text>
+<text x="1292.25" y="1026.75" text-anchor="middle" font-size="11.5" font-weight="400" fill="#555">plus a 4-week test with about 20 ASL viewers</text><metadata><c2pa:manifest>AAAWgmp1bWIAAAAeanVtZGMycGEAEQAQgAAAqgA4m3EDYzJwYQAAABZcanVtYgAAAEdqdW1kYzJtYQARABCAAACqADibcQN1cm46YzJwYTo0OTk3N2UxMC0yNDQwLTRjNDEtOTEyNS1kMzllMDhiNDkzNWIAAAADl2p1bWIAAAApanVtZGMyYXMAEQAQgAAAqgA4m3EDYzJwYS5hc3NlcnRpb25zAAAAALxqdW1iAAAARGp1bWRjYm9yABEAEIAAAKoAOJtxE2MycGEuaW5ncmVkaWVudC52MwAAAAAYYzJzaI80H5Dj5Zv6VXaGMESBZcwAAABwY2JvcqNpZGM6Zm9ybWF0bWltYWdlL3N2Zyt4bWxqaW5zdGFuY2VJRHgseG1wOmlpZDo2MDY3MzJjNS04ZjVkLTRjY2UtYmUzOS0xYzNkN2FjMGYzYmFscmVsYXRpb25zaGlwaHBhcmVudE9mAAAB4mp1bWIAAABBanVtZGNib3IAEQAQgAAAqgA4m3ETYzJwYS5hY3Rpb25zLnYyAAAAABhjMnNoE6GuEnQ8XZyodZIsv2peHAAAAZljYm9yomdhY3Rpb25zgqJmYWN0aW9ua2MycGEub3BlbmVkanBhcmFtZXRlcnOha2luZ3JlZGllbnRzgaJjdXJseC1zZWxmI2p1bWJmPWMycGEuYXNzZXJ0aW9ucy9jMnBhLmluZ3JlZGllbnQudjNkaGFzaFggpn9AVsuMskjx8C6H4Fw13t8az6gDBnSjFcliKuo/9HSkZmFjdGlvbngdY29tLmFudGhyb3BpYy5jbGF1ZGUucHJvdmlkZWRqcGFyYW1ldGVyc6F4H2NvbS5hbnRocm9waWMub3JpZ2luLWNvbmZpZGVuY2VndW5rbm93bmtkZXNjcmlwdGlvbnhmQ2xhdWRlIHByb3ZpZGVkIHRoaXMgZmlsZSBhdCB0aGUgcmVxdWVzdCBvZiBhIHVzZXIgYW5kIG1heSBoYXZlIGNyZWF0ZWQgb3IgbW9kaWZpZWQgdGhlIGZpbGUgY29udGVudHMubXNvZnR3YXJlQWdlbnShZG5hbWVmQ2xhdWRlcmFsbEFjdGlvbnNJbmNsdWRlZPUAAADIanVtYgAAAEBqdW1kY2JvcgARABCAAACqADibcRNjMnBhLmhhc2guZGF0YQAAAAAYYzJzaDpllBwdPItPCCd47x9Oi90AAACAY2JvcqVjYWxnZnNoYTI1NmNwYWRMAAAAAAAAAAAAAAAAZGhhc2hYICXJkZNoWrSfnQAp5XHXDZql3rXyvjeW5ph6NhL5RI5OZG5hbWVuanVtYmYgbWFuaWZlc3RqZXhjbHVzaW9uc4GiZXN0YXJ0GVrBZmxlbmd0aBkeBAAAAj5qdW1iAAAAJ2p1bWRjMmNsABEAEIAAAKoAOJtxA2MycGEuY2xhaW0udjIAAAACD2Nib3KlY2FsZ2ZzaGEyNTZpc2lnbmF0dXJleE1zZWxmI2p1bWJmPS9jMnBhL3VybjpjMnBhOjQ5OTc3ZTEwLTI0NDAtNGM0MS05MTI1LWQzOWUwOGI0OTM1Yi9jMnBhLnNpZ25hdHVyZWppbnN0YW5jZUlEeCx4bXA6aWlkOmFlNzNlMjFkLTkzZDAtNGZmOS1hY2JhLTZhZDVmMzFkNjA2NHJjcmVhdGVkX2Fzc2VydGlvbnODomN1cmx4LXNlbGYjanVtYmY9YzJwYS5hc3NlcnRpb25zL2MycGEuaW5ncmVkaWVudC52M2RoYXNoWCCmf0BWy4yySPHwLofgXDXe3xrPqAMGdKMVyWIq6j/0dKJjdXJseCpzZWxmI2p1bWJmPWMycGEuYXNzZXJ0aW9ucy9jMnBhLmFjdGlvbnMudjJkaGFzaFggo3J4PrYJAbjbhyoiQuIpz+/wLu1plYyYFwJkR1Wqjm2iY3VybHgpc2VsZiNqdW1iZj1jMnBhLmFzc2VydGlvbnMvYzJwYS5oYXNoLmRhdGFkaGFzaFggSrhsc28ksx5T0POpM01rThTMzcWiDQ0ERCc/9VF24Lp0Y2xhaW1fZ2VuZXJhdG9yX2luZm+jZG5hbWVvQW50aHJvcGljIEZpbGVzZ3ZlcnNpb25lMS4wLjBrc3BlY1ZlcnNpb25lMi40LjAAABA4anVtYgAAAChqdW1kYzJjcwARABCAAACqADibcQNjMnBhLnNpZ25hdHVyZQAAABAIY2JvctKEWQISogEmGCFZAgowggIGMIIBjaADAgECAhRA5aAK7sI50L64g/oGQgU9Z1UTADAKBggqhkjOPQQDAzBJMRcwFQYDVQQKEw5BbnRocm9waWMsIFBCQzEuMCwGA1UEAxMlQW50aHJvcGljIENvbnRlbnQgQ3JlZGVudGlhbHMgUm9vdCBDQTAeFw0yNjA4MDcxODQzNTZaFw0yODA4MDYxOTQzNTZaMEQxFzAVBgNVBAoTDkFudGhyb3BpYywgUEJDMSkwJwYDVQQDEyBBbnRocm9waWMgQ2xhdWRlIENvbnRlbnQgU2lnbmluZzBZMBMGByqGSM49AgEGCCqGSM49AwEHA0IABJh6CmvLUBgFFNU0vUKlOVtE6djd17L5SuwX0LemFisBM3dkd/3cyjxFA3Qo5S46fX0/ihY0VZ7mfb9KF703t5OjWDBWMA4GA1UdDwEB/wQEAwIHgDAVBgNVHSUEDjAMBgorBgEEAYPoXgIBMAwGA1UdEwEB/wQCMAAwHwYDVR0jBBgwFoAUzlHiBIFOZFsj+OPEz5o+nMHXXMIwCgYIKoZIzj0EAwMDZwAwZAIwMXMdFJ4BetLLVY7ORuE9noqbbAZOZn/aArXyTwFAZfKrPzxF2vPoJNf1+UCdg1XGAjBwX1zd9WGqYkqmL5SFqw1QySjr1zJfpJM9+1rdDwSPLMOPOjKuiXjoU/pUUeG9RwmhY3BhZFkNngAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAPZYQH0g0KKlsVubfYiIi3CvPJQ2BjMC8IquQcdOI/YxmuARAZ3IGxmrC6qyD7gErjABD96qCDq3x2Yy94eppLdyocQ=</c2pa:manifest></metadata></svg>

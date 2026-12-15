@@ -75,6 +75,8 @@ Most of this code comes from the kirosign project (MIT-0). See "Where it came fr
    model (see "Measuring translation" below).
 5. **Model.** Start Ollama with your model, for example `ollama pull gemma4:e4b`. A vLLM or llama.cpp server
    works too: set `llm.baseUrl`.
+   **Windows laptop, one command:** `local/README.md` runs a small Gemma 4 model in Unsloth Studio on the
+   built-in GPU (about 1 second a sentence) and starts the service with `local/start-local.ps1`.
    **Hosted on Amazon Bedrock (no local model):** Bedrock's OpenAI-style endpoint takes the same requests, so
    only settings change. Create a Bedrock API key in the AWS console (Bedrock, API keys) and set
    `SLG_LLM_BASE_URL=https://bedrock-mantle.us-west-2.api.aws/v1`, `SLG_LLM_API_KEY=<the key>` and
