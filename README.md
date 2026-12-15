@@ -22,6 +22,9 @@ test, development/main experiments, evaluation, resume and result collection.
 
 ## The GenSL pipeline (`gensl/`)
 
+**New to the project? Read [HANDOFF.md](HANDOFF.md) first:** what GenSL is, what is built and planned, where
+each piece lives, how to run it, and open questions.
+
 **[Start here: gensl/pipeline/README.md](gensl/pipeline/README.md).** The `gensl/` folder holds the full built
 pipeline that uses this repository's translator: speech to text, English to ASL gloss, the SignIR meaning check,
 the timing and voice-style planner, the sign-motion library, the Bruce avatar player, a live demo page and the
