@@ -2,19 +2,28 @@
 # Installs and starts the GenSL service on a fresh Ubuntu 24.04 (arm64 or x86) AWS server. Run as root.
 # create-server.sh passes this to the server as start-up script; running it again updates the code and restarts.
 #
-#   GENSL_BUCKET   S3 bucket holding motion-library.zip (and optionally synonyms.json)   required
+#   GENSL_MODE     "bedrock" (default): model on Amazon Bedrock, secrets in SSM, signs from S3 (needs the IAM
+#                  role from create-server.sh). "local": no AWS permissions needed. The model runs on this server
+#                  with Ollama, the access token is kept in /etc/gensl/secrets.env, and the signs come from
+#                  /opt/gensl/motion-library.zip copied here over SSH (create-server-noadmin.sh, README).
+#   GENSL_BUCKET   S3 bucket holding motion-library.zip (and optionally synonyms.json)   required for bedrock
 #   GENSL_HOST     public host name for HTTPS, e.g. 1-2-3-4.sslip.io                    required
+#   GENSL_OLLAMA_MODEL  model for "local" (default gemma4:e4b, the model measured on the laptop)
 #   GENSL_BRANCH   sign-lang-gen branch to run (default main)
 #   GENSL_REGION   AWS region of the Bedrock endpoint and the secrets (default us-west-2)
-#   GENSL_MODEL    Bedrock model id (default: the /gensl/model parameter)
+#   GENSL_MODEL    Bedrock model id (default qwen.qwen3-235b-a22b-2507; the /gensl/model parameter wins)
 #   GENSL_IDLE_MIN minutes with no viewers before the server switches itself off (default 30; 0 = never)
 #
-# Secrets never pass through this script's arguments: the service reads the Bedrock API key and the
+# Secrets never pass through this script's arguments. bedrock: the service reads the Bedrock API key and the
 # extension's access token from SSM Parameter Store (/gensl/bedrock-api-key, /gensl/access-token) at start.
+# local: the token is made here once, readable only by root and the service.
+# Every start of the server checks for new code on the branch and re-runs this script if there is any.
 set -euo pipefail
 # A later run (GitHub deploy, or by hand) reuses the first run's settings.
 [ -f /etc/gensl/setup.env ] && . /etc/gensl/setup.env
-: "${GENSL_BUCKET:?set GENSL_BUCKET}" "${GENSL_HOST:?set GENSL_HOST}"
+: "${GENSL_HOST:?set GENSL_HOST}"
+MODE="${GENSL_MODE:-bedrock}"; OLLAMA_MODEL="${GENSL_OLLAMA_MODEL:-gemma4:e4b}"
+case "$MODE" in bedrock) : "${GENSL_BUCKET:?set GENSL_BUCKET}";; local) GENSL_BUCKET="";; *) echo "GENSL_MODE must be bedrock or local"; exit 2;; esac
 BRANCH="${GENSL_BRANCH:-main}"; REGION="${GENSL_REGION:-us-west-2}"; IDLE_MIN="${GENSL_IDLE_MIN:-30}"
 ROOT=/opt/gensl; SLG="$ROOT/sign-lang-gen"; PIPE="$SLG/gensl/pipeline"
 export DEBIAN_FRONTEND=noninteractive
@@ -27,12 +36,25 @@ if ! command -v caddy >/dev/null; then
   curl -1sLf 'https://dl.cloudsmith.io/public/caddy/stable/debian.deb.txt' > /etc/apt/sources.list.d/caddy-stable.list
   apt-get update -q && apt-get install -y -q caddy
 fi
-command -v aws >/dev/null || snap install aws-cli --classic
+if [ "$MODE" = bedrock ]; then command -v aws >/dev/null || snap install aws-cli --classic; fi
 AWS="$(command -v aws || echo /snap/bin/aws)"
+
+if [ "$MODE" = local ]; then
+  echo "== model on this server (Ollama, $OLLAMA_MODEL)"
+  command -v ollama >/dev/null || curl -fsSL https://ollama.com/install.sh | sh
+  # Keep the model loaded between sentences, and listen on this machine only.
+  mkdir -p /etc/systemd/system/ollama.service.d
+  printf '[Service]\nEnvironment=OLLAMA_KEEP_ALIVE=-1\nEnvironment=OLLAMA_HOST=127.0.0.1:11434\n' > /etc/systemd/system/ollama.service.d/gensl.conf
+  systemctl daemon-reload && systemctl enable -q ollama && systemctl restart ollama
+  for i in $(seq 1 30); do curl -s -m 2 http://127.0.0.1:11434/api/version >/dev/null && break; sleep 2; done
+  ollama pull "$OLLAMA_MODEL"
+fi
 
 echo "== code"
 mkdir -p "$ROOT"
 id gensl >/dev/null 2>&1 || useradd --system --home "$ROOT" --shell /usr/sbin/nologin gensl
+# The code belongs to the gensl user; root still has to fetch it on later runs.
+for d in "$SLG" "$ROOT/signir"; do git config --system --get-all safe.directory 2>/dev/null | grep -qxF "$d" || git config --system --add safe.directory "$d"; done
 for repo in sign-lang-gen signir; do
   if [ -d "$ROOT/$repo/.git" ]; then git -C "$ROOT/$repo" fetch -q origin; else git clone -q "https://github.com/sanaro99/$repo.git" "$ROOT/$repo"; fi
 done
@@ -53,9 +75,11 @@ echo "== speech and speaker models"
 mkdir -p "$ROOT/models"
 SLG_MODELS_DIR="$ROOT/models" "$ROOT/venv/bin/python" "$PIPE/service/tools/fetch_models.py" parakeet wespeaker
 
-echo "== Bruce's motion library (from S3; it is not in git)"
-if [ ! -f "$ROOT/motion-assets/library/index.json" ] || [ "${GENSL_REFRESH_LIBRARY:-0}" = 1 ]; then
-  "$AWS" s3 cp --only-show-errors --region "$REGION" "s3://$GENSL_BUCKET/motion-library.zip" /tmp/motion-library.zip
+echo "== Bruce's motion library (not in git: from S3, or copied here as $ROOT/motion-library.zip)"
+if [ ! -f "$ROOT/motion-assets/library/index.json" ] || [ "${GENSL_REFRESH_LIBRARY:-0}" = 1 ] || [ -f "$ROOT/motion-library.zip" ]; then
+  if [ -f "$ROOT/motion-library.zip" ]; then mv "$ROOT/motion-library.zip" /tmp/motion-library.zip
+  elif [ "$MODE" = bedrock ]; then "$AWS" s3 cp --only-show-errors --region "$REGION" "s3://$GENSL_BUCKET/motion-library.zip" /tmp/motion-library.zip
+  else echo "Copy motion-library.zip to $ROOT/ first (README)."; exit 1; fi
   rm -rf "$ROOT/motion-assets/library" && mkdir -p "$ROOT/motion-assets"
   unzip -q /tmp/motion-library.zip -d "$ROOT/motion-assets/library" && rm /tmp/motion-library.zip
   # A zip of the folder itself has one extra level: library/library/index.json.
@@ -64,12 +88,18 @@ if [ ! -f "$ROOT/motion-assets/library/index.json" ] || [ "${GENSL_REFRESH_LIBRA
   fi
 fi
 mkdir -p "$SLG/data/sign_library"
-"$AWS" s3 cp --only-show-errors --region "$REGION" "s3://$GENSL_BUCKET/synonyms.json" "$SLG/data/sign_library/synonyms.json" 2>/dev/null || true
+if [ -f "$ROOT/synonyms.json" ]; then cp "$ROOT/synonyms.json" "$SLG/data/sign_library/synonyms.json"
+elif [ "$MODE" = bedrock ]; then "$AWS" s3 cp --only-show-errors --region "$REGION" "s3://$GENSL_BUCKET/synonyms.json" "$SLG/data/sign_library/synonyms.json" 2>/dev/null || true; fi
 
 echo "== settings"
+if [ "$MODE" = local ]; then
+  LLM='{"baseUrl": "http://127.0.0.1:11434/v1", "model": "'"$OLLAMA_MODEL"'", "reasoningEffort": "none", "timeoutS": 115}'
+else
+  LLM='{"baseUrl": "https://bedrock-mantle.'"$REGION"'.api.aws/v1", "model": "'"${GENSL_MODEL:-qwen.qwen3-235b-a22b-2507}"'", "reasoningEffort": "none", "timeoutS": 60}'
+fi
 cat > "$PIPE/config.json" <<JSON
 {
-  "llm": {"baseUrl": "https://bedrock-mantle.$REGION.api.aws/v1", "model": "${GENSL_MODEL:-}", "reasoningEffort": "none", "timeoutS": 60},
+  "llm": $LLM,
   "glossRepo": "$SLG",
   "signirRepo": "$ROOT/signir",
   "motionLibrary": "$ROOT/motion-assets/library",
@@ -87,7 +117,21 @@ GENSL_HOST=$GENSL_HOST
 GENSL_BRANCH=$BRANCH
 GENSL_REGION=$REGION
 GENSL_IDLE_MIN=$IDLE_MIN
+GENSL_MODE=$MODE
+GENSL_OLLAMA_MODEL=$OLLAMA_MODEL
 ENV
+if [ "$MODE" = local ]; then
+  if [ ! -s /etc/gensl/secrets.env ]; then
+    umask 077; echo "SLG_ACCESS_TOKEN=$(openssl rand -hex 24)" > /etc/gensl/secrets.env; umask 022
+  fi
+  cat > /etc/gensl/start.sh <<SH
+#!/usr/bin/env bash
+# Reads the access token (made once by setup-server.sh), then runs the service on 127.0.0.1:8788.
+set -euo pipefail
+set -a; . /etc/gensl/secrets.env; set +a
+cd "$PIPE/service" && exec "$ROOT/venv/bin/python" app.py
+SH
+else
 cat > /etc/gensl/start.sh <<SH
 #!/usr/bin/env bash
 # Reads the secrets from SSM Parameter Store into this process only, then runs the service on 127.0.0.1:8788.
@@ -98,6 +142,7 @@ export SLG_ACCESS_TOKEN="\$(get /gensl/access-token)"
 model="\$(get /gensl/model 2>/dev/null || true)"; [ -n "\$model" ] && [ "\$model" != None ] && export SLG_MODEL="\$model"
 cd "$PIPE/service" && exec "$ROOT/venv/bin/python" app.py
 SH
+fi
 chmod 750 /etc/gensl/start.sh
 chown -R gensl:gensl "$ROOT"
 
@@ -115,6 +160,32 @@ RestartSec=5
 WantedBy=multi-user.target
 UNIT
 chgrp gensl /etc/gensl/start.sh
+[ -f /etc/gensl/secrets.env ] && chgrp gensl /etc/gensl/secrets.env && chmod 640 /etc/gensl/secrets.env
+
+echo "== new code at every start"
+cat > /etc/gensl/update.sh <<SH
+#!/usr/bin/env bash
+# Runs before the service at each boot: if the branch has new commits, re-run the (new) setup script.
+set -u
+git -C "$SLG" fetch -q origin "$BRANCH" || exit 0
+[ "\$(git -C "$SLG" rev-parse HEAD)" = "\$(git -C "$SLG" rev-parse "origin/$BRANCH")" ] && exit 0
+logger "gensl: new code on $BRANCH, updating"
+bash <(git -C "$SLG" show "origin/$BRANCH:gensl/pipeline/deploy/aws/setup-server.sh")
+SH
+chmod 750 /etc/gensl/update.sh
+cat > /etc/systemd/system/gensl-update.service <<UNIT
+[Unit]
+Description=Update GenSL code before it starts
+After=network-online.target
+Wants=network-online.target
+Before=gensl.service
+[Service]
+Type=oneshot
+ExecStart=/etc/gensl/update.sh
+TimeoutStartSec=1800
+[Install]
+WantedBy=multi-user.target
+UNIT
 
 echo "== HTTPS ($GENSL_HOST)"
 cat > /etc/caddy/Caddyfile <<CADDY
@@ -156,6 +227,8 @@ UNIT
 echo 0 > /var/lib/gensl-idle
 
 systemctl daemon-reload
-systemctl enable -q --now gensl.service gensl-idle.timer
-systemctl restart gensl.service caddy
+systemctl enable -q gensl-update.service gensl.service gensl-idle.timer
+# --no-block: this script can itself run inside gensl-update, which gensl.service waits for.
+systemctl start --no-block gensl-idle.timer
+systemctl restart --no-block gensl.service caddy
 echo "== done: https://$GENSL_HOST/health"

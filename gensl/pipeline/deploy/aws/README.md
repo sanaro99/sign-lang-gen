@@ -12,7 +12,7 @@ and Bruce's motion library run on the server, the same as on your computer.
 |---|---|---|
 | Server, `c7g.xlarge` (4 Arm cores, 8 GB) | about $0.15 an hour | only while it is switched on |
 | Disk (30 GB) + fixed address | about $6 a month together | all the time, even when switched off |
-| Bedrock gloss model (e.g. Gemma 4 26B) | about $0.15 per hour of video | per use |
+| Bedrock gloss model (Qwen3 235B) | about $0.25 per hour of video | per use |
 | Motion library in S3 (~0.5 GB) | a few cents a month | all the time |
 
 The server **switches itself off after 30 minutes with nobody watching**, so a forgotten server costs little.
@@ -23,9 +23,13 @@ Start it again before a test session (below). To remove everything, see "Removin
 1. **Bedrock API key.** AWS console, Amazon Bedrock, API keys, create one. Prefer a long-term key with an
    expiry date that covers the test. You paste it once into `create-server.sh`; it is stored encrypted in
    SSM Parameter Store and never written to disk or git.
-2. **Model id.** In AWS CloudShell, list what your key can use:
-   `curl -s https://bedrock-mantle.us-west-2.api.aws/v1/models -H "Authorization: Bearer $KEY" | jq -r '.data[].id'`
-   and pick the Gemma 4 26B id (or another model; it is only a setting).
+2. **Model.** The default is Qwen3 235B (`qwen.qwen3-235b-a22b-2507`); the backup is DeepSeek V3.2
+   (`deepseek.v3.2`). Both run on the OpenAI-style endpoint with thinking off (`reasoning_effort` "none").
+   Picked on 2026-12-14 from a test on 48 caption and 84 ASLLRP development sentences: Qwen3 was the fastest
+   (under 1 s a sentence) with the best chrF; DeepSeek matched its quality at about twice the time. Gemma 4 is
+   listed but not served on that endpoint, Kimi K3.1 wrote its reasoning into the gloss, and Claude models need
+   Anthropic's use-case form first. The model is only a setting: list ids with
+   `curl -s https://bedrock-mantle.us-west-2.api.aws/v1/models -H "Authorization: Bearer $KEY" | jq -r '.data[].id'`.
 3. **Motion library.** On your computer, zip the *contents* of `pipeline/motion-assets/library`
    (index.json at the top) as `motion-library.zip`. Optional: `gloss-tools/synonyms.json`.
 
@@ -36,7 +40,7 @@ Open **CloudShell** (the `>_` icon in the AWS console's top bar) in **US West (O
 ```bash
 curl -fsSLO https://raw.githubusercontent.com/sanaro99/sign-lang-gen/main/gensl/pipeline/deploy/aws/create-server.sh
 curl -fsSLO https://raw.githubusercontent.com/sanaro99/sign-lang-gen/main/gensl/pipeline/deploy/aws/server.sh
-GENSL_MODEL=<model id> bash create-server.sh
+bash create-server.sh            # GENSL_MODEL=deepseek.v3.2 for the backup
 ```
 
 It prints the server's address (`https://<ip-with-dashes>.sslip.io`) and the bucket name. Then upload
@@ -105,6 +109,39 @@ bash server.sh stop     # or just leave it: it switches off after 30 idle minute
   `sudo GENSL_REFRESH_LIBRARY=1 bash /root/setup-server.sh` (it remembers the bucket and address).
 - Logs: `journalctl -u gensl -f` (service), `/var/log/gensl-setup.log` (install).
 
+## No-admin version (no IAM rights, model on the server)
+
+For accounts that cannot create IAM users, roles or GitHub sign-in (for example a UW CloudBank role with
+only PowerUserAccess). Nothing here needs IAM, SSM secrets, S3 or Bedrock: the server runs Gemma
+(`gemma4:e4b`, the model tested on the laptop) with Ollama, so translations are as good as on the laptop
+and about as slow (several seconds a sentence), not like Qwen3 on Bedrock.
+
+| Part | Price | When you pay |
+|---|---|---|
+| Server, `c7g.2xlarge` (8 Arm cores, 16 GB, room for Gemma) | about $0.29 an hour | only while it is switched on |
+| Disk (40 GB) + fixed address | about $7 a month together | all the time |
+| Model | nothing extra | |
+
+1. Find your computer's public IP (search "what is my ip").
+2. CloudShell:
+   ```bash
+   curl -fsSLO https://raw.githubusercontent.com/sanaro99/sign-lang-gen/main/gensl/pipeline/deploy/aws/create-server-noadmin.sh
+   curl -fsSLO https://raw.githubusercontent.com/sanaro99/sign-lang-gen/main/gensl/pipeline/deploy/aws/server.sh
+   bash create-server-noadmin.sh <your IP>
+   ```
+3. CloudShell, Actions, Download file: `/home/cloudshell-user/gensl-server.pem`. Keep it private, then
+   `rm ~/gensl-server.pem` in CloudShell.
+4. From your computer, within 2 hours: zip the *contents* of `motion-assets/library` (so `index.json` is at the
+   top of the zip) as `motion-library.zip` and run `scp -i gensl-server.pem motion-library.zip ubuntu@<IP>:`.
+   The server then installs itself (about 20 minutes; log `/var/log/gensl-setup.log`).
+5. Build the extension for it ("Extension for the hosted server" below) with the token from
+   `ssh -i gensl-server.pem ubuntu@<IP> sudo cat /etc/gensl/secrets.env`.
+
+Updates: there is no GitHub deploy. Each time the server starts it checks the branch for new code and
+re-installs if there is any, so `bash server.sh stop` then `start` picks up the latest `main`. A new motion
+library: copy it as above to `/home/ubuntu/`, then `ssh ... "sudo mv motion-library.zip /opt/gensl/ && sudo bash /root/setup-server.sh"`.
+If your IP changes: `bash server.sh allow-ssh <new IP>` in CloudShell.
+
 ## Turned off on the server, on purpose
 
 - **Whole-video preparation** (`prepare: false`): it downloads YouTube audio, which YouTube often blocks from
@@ -116,3 +153,4 @@ bash server.sh stop     # or just leave it: it switches off after 30 idle minute
 
 EC2 console: terminate `gensl-server` and release its Elastic IP. S3: empty and delete the bucket.
 IAM: delete role and instance profile `gensl-server`, role `gensl-github` and the GitHub identity provider. Systems Manager: delete the `/gensl/*` parameters.
+No-admin version: terminate the server, release its Elastic IP, delete key pair and security group `gensl-server`.
