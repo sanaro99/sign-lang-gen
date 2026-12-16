@@ -168,6 +168,9 @@ python tools/eval_translation.py report --run ../motion-assets/eval/run-01 --dum
   On a high-confidence alarm, the translator gets one retry. The retry is kept only if it fixes something
   and makes nothing worse. Every plan carries the verdict: `match`, `unknown`, `alarm` or `unchecked`.
   "Unknown" is never shown as verified.
+- **The meaning check is SignIR's scored one** when its model folder (`private/scorer`) is in the SignIR checkout and
+  SignIR is installed with its `scorer` extra. The folder is private and is copied by hand. Without it the check
+  uses SignIR's rules alone, and `signir.scorer` in the service info is `null`.
 - **Words with no recorded sign are fingerspelled** instead of left blank. Each one is marked as
   fingerspelled. Before that, English forms play their base sign (QUICKLY plays QUICK, plurals and
   -ING/-ED forms their root) and words ASL signs with another word's sign play that sign (BEAUTIFUL plays PRETTY,
