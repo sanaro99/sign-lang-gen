@@ -35,6 +35,7 @@ class SignIRClient:
         self._proc: subprocess.Popen | None = None
         self._lock = threading.Lock()
         self._next = 0
+        self.scorer: str | None = None   # version of SignIR's scored check, once the worker has started
         self.failed_reason: str | None = None if self.python else "SignIR not configured (signirRepo in pipeline/config.json)"
 
     @property
@@ -48,8 +49,10 @@ class SignIRClient:
                                       stderr=subprocess.DEVNULL, text=True, encoding="utf-8", bufsize=1,
                                       creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
         line = self._readline(60.0)
-        if not line or not json.loads(line).get("ready"):
+        ready = json.loads(line) if line else {}
+        if not ready.get("ready"):
             raise RuntimeError("SignIR worker did not start")
+        self.scorer = ready.get("scorer")
 
     def _readline(self, timeout: float) -> str:
         out: list[str] = []
@@ -98,7 +101,7 @@ class SignIRClient:
         if err:
             return {"status": "error", "reason": err}
         if "checks" in reply:
-            return {"status": "ok", "checks": reply["checks"], "ms": ms}
+            return {"status": "ok", "checks": reply["checks"], "ms": ms, "scorer": self.scorer}
         return {"status": "error", "reason": reply.get("error", "no checks"), "ms": ms}
 
     def close(self) -> None:
