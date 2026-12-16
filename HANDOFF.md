@@ -63,7 +63,7 @@ sold. The library itself (about 0.5 GB) is **not in git**; get a copy from the p
 | Whole GenSL pipeline (service, extension, avatar, AWS scripts) | this repo, `gensl/` (start at `gensl/pipeline/README.md`) |
 | Summer translator research (configs, prompts, results, summer paper) | this repo, `src/aslgloss/`, `configs/`, `paper/`, `docs/` |
 | SignIR Check | `sanaro99/signir` (public) |
-| Demo website (Bruce + demo page only) | `sanaro99/sign-lang-gen-avatar` (private) |
+| Demo website (Bruce + demo page only) | `sanaro99/sign-lang-gen-avatar` (public) |
 | Motion library, speech models, `config.json`, API keys | each person's own computer only (git ignores them) |
 | Architecture diagram | `docs/gensl/` |
 | GenSL paper draft (December 2026) | shared directly by the project lead, not in git |
