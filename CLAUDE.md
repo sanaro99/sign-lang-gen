@@ -49,7 +49,7 @@ everything exploratory).
 
 ### `gensl/`: the full GenSL product pipeline
 Since 2026-12-12 this repo also hosts the whole built pipeline in `gensl/` (service, avatar player, extension;
-moved from the private `sign-lang-gen-avatar` repo with its history). It goes beyond the research scope above on
+moved from the `sign-lang-gen-avatar` repo with its history). It goes beyond the research scope above on
 purpose; the research code in `src/aslgloss/` keeps its own rules. `gensl/` has its own tests
 (`gensl/pipeline/README.md`, "Checks"); `make test` runs only `tests/`. Bruce (`gensl/bruce.glb`, `gensl/textures/`) is a MetaHuman
 character: check Epic's MetaHuman licence before changing how it is shared. Never commit motion data
@@ -145,7 +145,8 @@ Requires a `.env` with `OPENAI_API_KEY` (copy `.env.example`), or point at an op
 
 ## Pointers
 
-- `README.md` — public overview, provenance tables, quickstart.
+- `README.md` — plain-language public overview: what the project is and how the three repos fit together.
+- `docs/translator-guide.md` — provenance tables, quickstart, experiment design, team rules.
 - `ROADMAP.md` — the multi-week plan and technical-debt track.
 - `PROGRESS.md` — current status, task board, changelog.
 - `docs/architecture.md` — pipeline walkthrough + module map.

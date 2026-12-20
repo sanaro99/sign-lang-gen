@@ -176,7 +176,7 @@ def create_app(generator=None, allowed_origin=None, timeout=120, recogniser=None
         return {"contractVersion": "1", "mode": base.get("mode"), "recipients": recipients,
                 "recogniser": getattr(d.recogniser, "name", "unknown"),
                 "motion": d.motion.info() if d.motion is not None else {"available": False},
-                "signir": {"available": bool(d.signir and d.signir.available)},
+                "signir": {"available": bool(d.signir and d.signir.available), "scorer": getattr(d.signir, "scorer", None)},
                 "prepare": {"available": prepare_enabled and fetch_audio is not None and (fetch_audio is not download_audio or downloader_available())},
                 "translation": {**base.get("generation", {}), **(d.translator.info() if hasattr(d.translator, "info") else {}),
                                 "choose": d.choose if (d.choose or {}).get("mode", "off") != "off" else None},

@@ -75,6 +75,8 @@ Most of this code comes from the kirosign project (MIT-0). See "Where it came fr
    model (see "Measuring translation" below).
 5. **Model.** Start Ollama with your model, for example `ollama pull gemma4:e4b`. A vLLM or llama.cpp server
    works too: set `llm.baseUrl`.
+   **Windows laptop, one command:** `local/README.md` runs a small Gemma 4 model in Unsloth Studio on the
+   built-in GPU (about 1 second a sentence) and starts the service with `local/start-local.ps1`.
    **Hosted on Amazon Bedrock (no local model):** Bedrock's OpenAI-style endpoint takes the same requests, so
    only settings change. Create a Bedrock API key in the AWS console (Bedrock, API keys) and set
    `SLG_LLM_BASE_URL=https://bedrock-mantle.us-west-2.api.aws/v1`, `SLG_LLM_API_KEY=<the key>` and
@@ -166,6 +168,9 @@ python tools/eval_translation.py report --run ../motion-assets/eval/run-01 --dum
   On a high-confidence alarm, the translator gets one retry. The retry is kept only if it fixes something
   and makes nothing worse. Every plan carries the verdict: `match`, `unknown`, `alarm` or `unchecked`.
   "Unknown" is never shown as verified.
+- **The meaning check is SignIR's scored one** when its model folder (`private/scorer`) is in the SignIR checkout and
+  SignIR is installed with its `scorer` extra. The folder is private and is copied by hand. Without it the check
+  uses SignIR's rules alone, and `signir.scorer` in the service info is `null`.
 - **Words with no recorded sign are fingerspelled** instead of left blank. Each one is marked as
   fingerspelled. Before that, English forms play their base sign (QUICKLY plays QUICK, plurals and
   -ING/-ED forms their root) and words ASL signs with another word's sign play that sign (BEAUTIFUL plays PRETTY,

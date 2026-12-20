@@ -11,7 +11,7 @@
 # Upload motion-library.zip to the bucket BEFORE the server's first start finishes (it waits up to 30 min).
 #
 #   GENSL_REGION (us-west-2)  GENSL_TYPE (c7g.xlarge: 4 Arm cores, 8 GB)  GENSL_BRANCH (main)
-#   GENSL_MODEL (Bedrock model id; can be set later: see README)
+#   GENSL_MODEL (Bedrock model id; default qwen.qwen3-235b-a22b-2507, backup deepseek.v3.2; see README)
 set -euo pipefail
 REGION="${GENSL_REGION:-us-west-2}"; TYPE="${GENSL_TYPE:-c7g.xlarge}"; BRANCH="${GENSL_BRANCH:-main}"; NAME=gensl-server
 export AWS_DEFAULT_REGION="$REGION"

@@ -11,6 +11,9 @@ Input lines:
   {"id": 2, "check": {"english": "...", "gloss": "...", "nmm": {...} or null}}
       -> {"id": 2, "checks": {"entities": {...}, "action": {...}, "negation": {...}, "numbers": {...}, "roles": {...}}}
 Errors: {"id": ..., "error": "..."}
+
+The check is SignIR's scored one when its model folder is installed (private/scorer in the SignIR
+checkout, or SIGNIR_SCORER), else SignIR's rules alone. The ready line names the model, or null.
 """
 import json
 import sys
@@ -18,14 +21,21 @@ import sys
 from signir.compare import check_pair
 from signir.events.from_rules import english_graph
 
+try:
+    from signir import scorer
+except ImportError:                # a SignIR checkout from before the scored check
+    scorer = None
+model = scorer.load() if scorer else None
+check = model.check_pair if model else check_pair
+
 english_graph("Warm up.")          # load the English model before the first real request
-print(json.dumps({"ready": True}), flush=True)
+print(json.dumps({"ready": True, "scorer": model.version if model else None}), flush=True)
 for line in sys.stdin:
     try:
         req = json.loads(line)
         if "check" in req:
             c = req["check"]
-            checks = check_pair(str(c["english"])[:2000], str(c["gloss"])[:2000], gloss_nmm=c.get("nmm"))["checks"]
+            checks = check(str(c["english"])[:2000], str(c["gloss"])[:2000], gloss_nmm=c.get("nmm"))["checks"]
             keep = ("status", "confidence", "reason", "english_value", "gloss_value")
             out = {"id": req.get("id"), "checks": {k: {f: v.get(f) for f in keep} for k, v in checks.items()}}
         else:
