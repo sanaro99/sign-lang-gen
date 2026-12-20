@@ -4,6 +4,7 @@
  */
 import type { AvatarItem } from './avatarItem';
 import { MOTION_VERSION, type MotionHandoff } from './protocol';
+import type { View } from './view';
 
 export interface PlayResult {stopped:boolean; skipped:string[]; seconds:number}
 /** What the avatar measured while playing a motion handoff (sign start times, face samples, joint continuity). */
@@ -81,6 +82,8 @@ export class AvatarFrame {
  }
  stop(){return this.send({type:'gensl.stop'}).catch(()=>({}));}
  speed(value:number){return this.send({type:'gensl.speed',value}).catch(()=>({}));}
+ /** Turn or zoom the 3D view (an avatar page without gensl.view simply ignores it). */
+ view(v:View){if(!this.ready)return Promise.resolve({});return this.send({type:'gensl.view',...v}).catch(()=>({}));}
 
  dispose(){
   window.removeEventListener('message',this.listener);

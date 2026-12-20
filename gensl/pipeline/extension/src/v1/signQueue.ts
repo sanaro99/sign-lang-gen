@@ -8,6 +8,8 @@
 import type { ServicePlan } from './protocol';
 
 export const MAX_WAITING=2;          // more than this and the oldest waiting plan is dropped (catching up)
+/** How long past a sentence's planned length the queue waits for the avatar to say it finished. */
+export const PLAY_GRACE_MS=15_000;
 
 export interface QueueCounters {received:number; played:number; droppedBehind:number; droppedStale:number; empty:number}
 
@@ -48,6 +50,20 @@ export class SignQueue {
 
  /** Plans are keyed by utterance per stream epoch; a new stream starts a new key space. */
  resetSeen(){this.seen.clear();}
+}
+
+/**
+ * Waits for `work` (the avatar playing one sentence), but not forever: resolves null once `budgetMs` of time in which
+ * signing could move (`running()`: the video plays and the tab is visible) has passed with no answer. The avatar's
+ * timeline stands still while the video is paused or the tab is hidden, so that time is not counted.
+ * Without this, one lost reply from the avatar left the queue busy for good and nothing was signed again.
+ */
+export function settleWithin<T>(work:Promise<T>,budgetMs:number,running:()=>boolean,stepMs=500):Promise<T|null>{
+ return new Promise<T|null>((resolve,reject)=>{
+  let used=0;
+  const timer=setInterval(()=>{if(running())used+=stepMs;if(used>=budgetMs){clearInterval(timer);resolve(null);}},stepMs);
+  work.then(v=>{clearInterval(timer);resolve(v);},(e:unknown)=>{clearInterval(timer);reject(e);});
+ });
 }
 
 /**

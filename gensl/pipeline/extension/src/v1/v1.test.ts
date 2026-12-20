@@ -1,7 +1,7 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { ChunkAssembler, CHUNK_SAMPLES, Downsampler, toBase64 } from './chunker';
 import { affectFace, avatarGloss, motionGaps, nmmFromPlan, toAvatarItem, unknownSigns } from './avatarItem';
-import { MAX_WAITING, RehearsalTimeline, SignQueue } from './signQueue';
+import { MAX_WAITING, RehearsalTimeline, settleWithin, SignQueue } from './signQueue';
 import { AVATAR_RECIPIENT, buildAudioDisclosure, canonical, InfoError, recipientsFromInfo } from './audioConsent';
 import { createV1Router, decodeV1, validMotion, validPlans } from './router';
 import type { MotionHandoff, ServicePlan } from './protocol';
@@ -97,6 +97,33 @@ describe('consecutive-interpreter queue', () => {
  });
  it('clear() forgets waiting sentences on seek', () => {
   const q=new SignQueue();q.offer(plan());q.clear();expect(q.next()).toBeNull();
+ });
+});
+
+describe('waiting for the avatar to finish a sentence', () => {
+ it('passes the avatar\'s answer through', async () => {
+  await expect(settleWithin(Promise.resolve('done'),1000,()=>true)).resolves.toBe('done');
+ });
+ it('gives up when the avatar never answers, so the queue is not stuck busy', async () => {
+  vi.useFakeTimers();
+  try{
+   const q=new SignQueue();q.offer(plan({utteranceId:'a'}));q.offer(plan({utteranceId:'b'}));
+   q.next();                                        // a is playing; the avatar never answers
+   let settled:unknown='pending';
+   void settleWithin(new Promise<never>(()=>{}),2000,()=>true).then(v=>{settled=v;q.done();});
+   await vi.advanceTimersByTimeAsync(1500);expect(settled).toBe('pending');
+   await vi.advanceTimersByTimeAsync(1000);expect(settled).toBeNull();
+   expect(q.next()?.plan.utteranceId).toBe('b');     // the next sentence is signed
+  }finally{vi.useRealTimers();}
+ });
+ it('does not count time while the video is paused', async () => {
+  vi.useFakeTimers();
+  try{
+   let playing=false,settled:unknown='pending';
+   void settleWithin(new Promise<never>(()=>{}),1000,()=>playing).then(v=>{settled=v;});
+   await vi.advanceTimersByTimeAsync(60_000);expect(settled).toBe('pending');
+   playing=true;await vi.advanceTimersByTimeAsync(1000);expect(settled).toBeNull();
+  }finally{vi.useRealTimers();}
  });
 });
 

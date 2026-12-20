@@ -18,6 +18,7 @@ import { anchorFromRect, cleanBounds, DEFAULT_BOUNDS, defaultAnchor, rectFromAnc
  type Anchor, type Bounds, type Corner, type SizeName } from './placement';
 import type { AudioDisclosure, ServicePlan } from './protocol';
 import type { Backdrop } from './settings';
+import { DEFAULT_VIEW, turned, zoomed, type View } from './view';
 
 export const PANEL_ASPECT=0.8;   // width / height: upper-body framing
 /** Same wording as the service's motion handoff label (voice/motion.py LABEL). */
@@ -25,6 +26,10 @@ export const SIGNING_LABEL='Experimental machine signing, pending Deaf ASL revie
 /** The open window goes back to compact this long after the pointer leaves, while the video plays. */
 export const AUTO_HIDE_MS=4000;
 const DRAG_START_PX=5;
+/** What the signer (the area over him) says and does, with only him showing and in the open window. */
+const HIT_TITLE={compact:'Drag to move · click for options',open:'Drag to turn the 3D view · scroll to zoom · click to close'};
+const HIT_LABEL={compact:'ASL signer. Drag to move. Press Enter for options; Shift and arrow keys move it.',
+ open:'ASL signer. Drag to turn the 3D view, scroll to zoom. Press Enter to close the window; Alt and arrow keys turn the view, Alt and plus or minus zoom.'};
 
 /** How the status reads: normal (nothing shown under the signer), working (translating, loading), a note, or a problem. */
 export type StatusTone='live'|'busy'|'warn'|'note';
@@ -47,6 +52,7 @@ button:hover{background:#1f4d78}button:focus-visible,summary:focus-visible,input
 .hit{position:absolute;pointer-events:auto;background:transparent;border:0;padding:0;border-radius:44% 44% 10px 10px;cursor:grab;touch-action:none}
 .hit:hover,.hit:focus-visible{background:transparent;box-shadow:0 0 0 2px #8fd3ff88,0 0 18px #8fd3ff44}
 .hit.dragging{cursor:grabbing;box-shadow:0 0 0 2px #8fd3ffcc}
+.panel.open .hit{cursor:grab}.hit.turning{cursor:grabbing}
 header{position:absolute;left:0;right:0;top:0;display:flex;align-items:center;gap:6px;padding:5px 6px;background:#0e2d4df2;border-radius:12px 12px 0 0;z-index:4}
 .grip{flex:1;min-width:0;display:flex;align-items:center;gap:6px;border:0;background:transparent;font-weight:650;text-align:left;cursor:grab;touch-action:none;padding:6px 4px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .grip:hover{background:#ffffff14}.grip::before{content:'';flex:none;width:10px;height:14px;background:radial-gradient(circle,#b9d4ea 1.2px,transparent 1.6px) 0 0/5px 5px}
@@ -97,11 +103,13 @@ export interface OverlayActions {
  size(size:SizeName):void;
  backdrop(b:Backdrop):void;
  showGloss(on:boolean):void;
+ /** The person turned or zoomed the 3D view (open window: drag on the signer, scroll, Alt + arrows). */
+ view(v:View,done:boolean):void;
  focusPlayer():void;
 }
 export interface Layout {player:Rect|null; controls:Rect|null}
 export interface OverlayOptions {showWhy:boolean; keepRehearsal:boolean; size:SizeName; backdrop:Backdrop; showGloss:boolean;
- anchor:Anchor|null; geometry:Rect|null}
+ anchor:Anchor|null; geometry:Rect|null; view?:View}
 
 export class Overlay {
  toggleHost:HTMLElement|null=null;
@@ -142,6 +150,8 @@ export class Overlay {
  private size:SizeName='medium';
  private showGlossOn=false;
  private geometry:Rect|null=null;
+ private viewNow:View=DEFAULT_VIEW;
+ private viewSaveTimer:ReturnType<typeof setTimeout>|null=null;
  private outside=(e:PointerEvent)=>{if(this.isOpen&&this.host&&!e.composedPath().includes(this.host))this.setOpen(false);};
 
  constructor(private readonly act:OverlayActions){}
@@ -165,7 +175,7 @@ export class Overlay {
  // ------------------------------------------------------------ the window
  mount(avatar:HTMLIFrameElement,opts:OverlayOptions){
   if(this.host)return;
-  this.size=opts.size;this.anchor=opts.anchor;this.geometry=opts.geometry;this.showGlossOn=opts.showGloss;
+  this.size=opts.size;this.anchor=opts.anchor;this.geometry=opts.geometry;this.showGlossOn=opts.showGloss;this.viewNow=opts.view??DEFAULT_VIEW;
   this.host=el('div');this.host.setAttribute('data-slg-overlay','');
   this.host.style.cssText='all:initial;position:fixed;z-index:2147483646;display:block;pointer-events:none';
   const root=this.host.attachShadow({mode:'closed'});
@@ -176,14 +186,19 @@ export class Overlay {
 
   this.media=el('div');this.media.className='media';this.media.append(avatar);
 
-  // The signer himself: drag to move, click (or Enter) to open or close the window.
-  this.hit=button('ASL signer. Drag to move. Press Enter for options; Shift and arrow keys move it.',e=>{
+  // The signer himself: click (or Enter) opens or closes the window. Dragging him moves the window; in the open
+  // window it turns the 3D view instead (the bar on top still moves it), and the wheel zooms.
+  this.hit=button(HIT_LABEL.compact,e=>{
    if(this.dragging)return;   // the click that ends a drag
    e.stopPropagation();this.setOpen(!this.isOpen);
   },'');
-  this.hit.className='hit';this.hit.title='Drag to move · click for options';
+  this.hit.className='hit';this.hit.title=HIT_TITLE.compact;
   this.bounds(DEFAULT_BOUNDS);
-  this.dragMove(this.hit);
+  this.dragMove(this.hit,()=>this.isOpen);
+  this.hit.addEventListener('wheel',e=>{
+   if(!this.isOpen)return;    // only Bruce on the video: the wheel scrolls the page as usual
+   e.preventDefault();e.stopPropagation();this.setView(zoomed(this.viewNow,e.deltaY),false);
+  },{passive:false});
 
   // Open-only controls, on top of the same area so the signer never moves when they appear.
   const header=el('header');
@@ -208,6 +223,7 @@ export class Overlay {
   glossLabel.append(this.glossBox,' Show the gloss under the signer');
   items.append(el('div','Size'),this.sizeRow,el('div','Behind the signer'),this.backdropRow,glossLabel,keep,
    button('Put the window back in the corner',()=>{this.menu!.open=false;this.reset();}),
+   button('Reset the 3D view (front, normal zoom)',()=>{this.menu!.open=false;this.setView(DEFAULT_VIEW,true);},'Reset the 3D view'),
    button('Review audio processing',()=>{this.menu!.open=false;this.act.review();}),
    button('Withdraw audio consent',e=>{if(e.isTrusted){this.menu!.open=false;this.act.withdraw();}}));
   for(const h of [items.children[0],items.children[2]])(h as HTMLElement).className='h';
@@ -260,6 +276,8 @@ export class Overlay {
    const e=ev as KeyboardEvent;
    const d:Record<string,[number,number]>={ArrowLeft:[-10,0],ArrowRight:[10,0],ArrowUp:[0,-10],ArrowDown:[0,10]};
    const mv=d[e.key];
+   if(e.altKey&&!e.shiftKey&&this.isOpen&&(mv||e.key==='='||e.key==='+'||e.key==='-')){e.preventDefault();e.stopPropagation();
+    this.setView(mv?turned(this.viewNow,mv[0]*-2,mv[1]*-2):zoomed(this.viewNow,e.key==='-'?120:-120),true);return;}
    if(e.shiftKey&&mv&&this.rect){e.preventDefault();e.stopPropagation();
     this.commit(e.ctrlKey?resizeFromCorner(this.rect,'se',mv[0]||mv[1],0,PANEL_ASPECT,MIN_WIDTH):{...this.rect,x:this.rect.x+mv[0],y:this.rect.y+mv[1]});return;}
    if(e.key==='Escape'){e.preventDefault();e.stopPropagation();if(this.menu?.open)this.menu.open=false;else if(this.isOpen)this.setOpen(false);else this.act.focusPlayer();}
@@ -270,6 +288,7 @@ export class Overlay {
  }
  unmount(){
   if(this.announceTimer)clearTimeout(this.announceTimer);this.announceTimer=null;
+  if(this.viewSaveTimer)clearTimeout(this.viewSaveTimer);this.viewSaveTimer=null;
   this.clearHide();
   document.removeEventListener('pointerdown',this.outside,true);
   this.host?.remove();this.host=null;this.media=null;this.dialog=null;this.disclosure=null;this.panel=null;this.isOpen=false;
@@ -280,6 +299,7 @@ export class Overlay {
   if(!this.panel)return;
   this.isOpen=open;
   this.panel.classList.toggle('open',open);
+  if(this.hit){const k=open?'open':'compact';this.hit.title=HIT_TITLE[k];this.hit.setAttribute('aria-label',HIT_LABEL[k]);}
   for(const n of this.panel.querySelectorAll<HTMLElement>(':scope>header,:scope>footer,:scope>.corner'))n.hidden=!open;
   if(!open&&this.menu)this.menu.open=false;
   this.clearHide();
@@ -293,6 +313,13 @@ export class Overlay {
   this.hideTimer=setTimeout(()=>{this.hideTimer=null;if(this.isOpen&&this.playing&&!this.hovered&&!this.menu?.open)this.setOpen(false);},AUTO_HIDE_MS);
  }
  private clearHide(){if(this.hideTimer)clearTimeout(this.hideTimer);this.hideTimer=null;}
+
+ /** Turn or zoom the 3D view; `done` saves it (a drag saves when it ends, the wheel shortly after it stops). */
+ private setView(v:View,done:boolean){
+  this.viewNow=v;this.act.view(v,false);
+  if(this.viewSaveTimer)clearTimeout(this.viewSaveTimer);
+  this.viewSaveTimer=setTimeout(()=>{this.viewSaveTimer=null;this.act.view(this.viewNow,true);},done?0:400);
+ }
 
  /** Where the character is inside the window (fractions), as the avatar page reports it. */
  bounds(raw:unknown){
@@ -427,26 +454,28 @@ export class Overlay {
  }
 
  // ------------------------------------------------------------ pointer
- /** Dragging `handle` moves the window. A press without movement stays a click. */
- private dragMove(handle:HTMLButtonElement){
+ /** Dragging `handle` moves the window (or turns the 3D view while `turns()`). A press without movement stays a click. */
+ private dragMove(handle:HTMLButtonElement,turns:()=>boolean=()=>false){
   handle.addEventListener('pointerdown',e=>{
    if(e.button!==0||!this.rect)return;
    e.preventDefault();e.stopPropagation();handle.setPointerCapture(e.pointerId);
    this.dragging=false;   // a new press: an earlier drag cannot still be running
-   const start={...this.rect},x=e.clientX,y=e.clientY;
+   const start={...this.rect},x=e.clientX,y=e.clientY,turning=turns(),startView=this.viewNow;
    let moved=false,ended=false;
    const move=(ev:PointerEvent)=>{
     const dx=ev.clientX-x,dy=ev.clientY-y;
     if(!moved&&Math.hypot(dx,dy)<DRAG_START_PX)return;
-    if(!moved){moved=true;this.dragging=true;handle.classList.add('dragging');}
-    this.show(this.constrain({...start,x:start.x+dx,y:start.y+dy}));
+    if(!moved){moved=true;this.dragging=true;handle.classList.add(turning?'turning':'dragging');}
+    if(turning)this.setView(turned(startView,dx,dy),false);
+    else this.show(this.constrain({...start,x:start.x+dx,y:start.y+dy}));
    };
    const done=()=>{
     if(ended)return;ended=true;
     handle.removeEventListener('pointermove',move);handle.removeEventListener('lostpointercapture',done);
     handle.removeEventListener('pointerup',done);handle.removeEventListener('pointercancel',done);
-    handle.classList.remove('dragging');
-    if(moved&&this.rect)this.commit(this.rect,true);
+    handle.classList.remove('dragging','turning');
+    if(moved&&turning)this.setView(this.viewNow,true);
+    else if(moved&&this.rect)this.commit(this.rect,true);
     // the click event that follows a drag must not open or close the window
     setTimeout(()=>{this.dragging=false;},0);
    };
