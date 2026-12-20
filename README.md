@@ -1,5 +1,17 @@
 # GenSL: turning the speech in online videos into sign language
 
+## What it looks like
+
+<a href="docs/media/gensl-extension-demo.mp4"><img src="docs/media/gensl-extension-demo.webp" width="640" alt="A YouTube video about photographs of Earth taken by astronauts. The 3D signer stands over the right side of the video and signs while the speakers talk. A small note under him says how much of the video is ready."></a>
+
+The extension signing a real YouTube video, recorded on one laptop ([full-size video](docs/media/gensl-extension-demo.mp4),
+28 seconds, no sound). This is experimental machine signing that no Deaf ASL signer has reviewed yet.
+
+<sub>Video: [Picturing Earth: Astronaut Photography In Focus](https://www.youtube.com/watch?v=1TtdOVbWjXo) by NASA Earth,
+[CC BY](https://creativecommons.org/licenses/by/3.0/). Changed here: shortened, cropped, sound removed, signer added on top.
+NASA does not endorse this project. Sign motion: Studio Galt (CC0), [3D-LEX v1.0](https://doi.org/10.17605/OSF.IO/G7U9C)
+(CC BY 4.0, adapted) and WLASL (research use only); see the [full credits](gensl/pipeline/README.md#motion-data-credits).</sub>
+
 GenSL is a browser add-on that listens to a video and shows a 3D signer next to it, signing what is being said in
 American Sign Language (ASL).
 
