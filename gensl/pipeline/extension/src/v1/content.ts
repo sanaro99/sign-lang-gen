@@ -19,7 +19,7 @@ import { motionGaps, toAvatarItem, unknownSigns } from './avatarItem';
 import { Overlay, type StatusTone } from './overlay';
 import { PlayerButton, type Tone } from './playerButton';
 import type { AudioChunk, PrepareStatus, ServicePlan, V1Reply, V1Request } from './protocol';
-import { RehearsalTimeline, SignQueue } from './signQueue';
+import { PLAY_GRACE_MS, RehearsalTimeline, settleWithin, SignQueue } from './signQueue';
 import { DEFAULTS, load, save, type V1Settings } from './settings';
 
 const POLL_MS=400;
@@ -150,16 +150,24 @@ function signingStatus(lag:number|null){
  const behind=lag!==null&&lag>=1500?` · ${Math.round(lag/1000)} s behind the speaker`:'';
  setStatus((queue.waitingCount>0?'Signing · catching up':'Signing')+behind);
 }
+/** Time in which the avatar's signing moves on: the video plays and the tab is visible. */
+const signingRuns=()=>!!attachedVideo&&!attachedVideo.paused&&document.visibilityState==='visible';
+/** Waits for the avatar to finish a sentence; if it never answers, stops it so the queue moves on. */
+async function played(work:Promise<unknown>,plannedMs:number){
+ const r=await settleWithin(work,Math.max(0,plannedMs)+PLAY_GRACE_MS,signingRuns);
+ if(r===null){console.warn('GenSL: the avatar did not finish a sentence in time; moving on');void avatar?.stop();}
+}
 async function sign(plan:ServicePlan,moreQueued:boolean){
  if(!avatar)return;
  const lag=lagMs(plan);
+ const spokenMs=plan.videoEndMs-plan.videoStartMs;
  overlay.gloss(plan.gloss??null);
  try{
   if(plan.motion&&avatar.motion){            // recorded motion with per-sign timing and the face track (Phase 4)
    overlay.explain(plan,motionGaps(plan.motion),lag);
    signingStatus(lag);
    // rest:false: between sentences the hands wait in signing space; the avatar goes to rest by itself after a pause
-   try{await avatar.playMotion(plan.motion,{rest:false});}catch{}
+   try{await played(avatar.playMotion(plan.motion,{rest:false}),Math.max(plan.motion.durationMs||0,spokenMs||0));}catch{}
    return;
   }
   const item=toAvatarItem(plan,{moreQueued});
@@ -167,7 +175,7 @@ async function sign(plan:ServicePlan,moreQueued:boolean){
   const unknown=unknownSigns(item,avatar.signs);
   overlay.explain(plan,unknown,lag);
   signingStatus(lag);
-  try{await avatar.play(item);}catch{}
+  try{await played(avatar.play(item),item.duration*1000);}catch{}
  }finally{overlay.gloss(null);}
 }
 

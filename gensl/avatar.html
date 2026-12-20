@@ -600,7 +600,9 @@ function buildMotion(h){
   const words = segs.map(g => g.raw);
   return {h, rig, segs, start, end, pose: newPose(nb), prev: newPose(nb), tmpA: newPose(nb), tmpB: newPose(nb), t: 0, signEnd, total: signEnd + (end ? REST_S : 0),
           S: {en: h.transcript && h.transcript.text || '', words: words.length ? words : ['…'], skip: new Set(segs.filter(g => g.kind === 'missing').map(g => g.i)), label: h.label},
-          stats: {}, frames: 0, faceLog: [], lastLog: -1, word: -2};
+          stats: {}, frames: 0, faceLog: [], lastLog: -1, word: -2,
+          // read by tick() in the same frame that endMotion() swaps in the rest motion, before motionTick() has run on it
+          faceNow: {}, mouthNow: null};
 }
 // Weak hand (natural motion 3). A sign whose recorded weak arm barely moves is one-handed; consecutive one-handed
 // signs form a run, and the run's weak arm is replaced by: the two raised neighbours joined directly (short run
@@ -1579,7 +1581,25 @@ const weights = new Map(); let blinkAt = 2, blink = 0, signMix = 0, shake = 0;
 const clock = new THREE.Clock();
 const tmpQ = new THREE.Quaternion();
 window._dbg = ()=>({ready, RAW, signMix, hand, n:Object.keys(bones).length, sync:syncPairs.filter(([d,c])=>d===window._bones['upperarm_l']||c===window._bones['upperarm_l']).map(([d,c])=>d.name+'->'+c.name)});
+// The draw loop. The next frame is requested first, so an error in one frame can never stop the avatar for good
+// (it used to: a pause in signing threw in the frame that went back to rest, and Bruce froze until a reload).
+let tickErrors = 0;
 function tick(){
+  requestAnimationFrame(tick);
+  try { drawFrame(); }
+  catch(err){ recoverFrame(err); }
+}
+// After an error: drop the sentence being played (its caller is told it stopped), go back to the idle pose, and
+// tell the embedding page once, so the next sentence can play.
+function recoverFrame(err){
+  if(tickErrors++ < 3) console.error('avatar frame error', err);
+  const m = mseq, s = seq; mseq = null; seq = null;
+  try { if(m && !m.restOnly) reportOnce(m, true); } catch(e){ if(m && m.done){ const d = m.done; m.done = null; d({stopped: true, skipped: [], seconds: 0}); } }
+  if(s && s.done){ const d = s.done; s.done = null; d({stopped: true}); }
+  hand = 'Rest'; face = 'Neutral';
+  if(tickErrors === 1 && window.parent !== window) window.parent.postMessage({type: 'gensl.error', message: 'avatar frame error: ' + String(err && err.message || err)}, '*');
+}
+function drawFrame(){
   const dt = Math.min(clock.getDelta(), 0.05), t = clock.elapsedTime;
   if(camAnim){ const k = Math.min((performance.now()-camAnim.s)/700, 1), e = k<.5?2*k*k:1-(-2*k+2)**2/2;
     camera.position.lerpVectors(camAnim.p0, camAnim.p1, e); controls.target.lerpVectors(camAnim.t0, camAnim.t1, e); if(k===1) camAnim=null; }
@@ -1587,7 +1607,7 @@ function tick(){
     const ease = 1 - Math.exp(-dt*9);
     if(mseq) motionTick();   // recorded motion poses every handoff bone and supplies the face track
     // face weights
-    const target = mseq ? mseq.faceNow : FACES[face], gain = mseq ? 1 : amount * 1.1;
+    const target = (mseq && mseq.faceNow) || FACES[face], gain = mseq && mseq.faceNow ? 1 : amount * 1.1;
     // mouth layer: sentence mouthing first, then the chosen mouth morpheme; it replaces the face's mouth channels
     let mshape = null; mouthDbg = '';
     if(mseq && mseq.mouthNow){ mshape = mseq.mouthNow; mouthDbg = 'motion'; }
@@ -1708,7 +1728,6 @@ function tick(){
   controls.update();
   renderer.render(scene, camera);
   if(ready) postBounds(performance.now());
-  requestAnimationFrame(tick);
 }
 resize(); tick();
 window._mis = ()=>{ const r=[]; const strip=n=>n.replace(/_[12]$/,''); scene.traverse(o=>{ if(o.isSkinnedMesh && /Outfits_1|FaceMesh_1/.test(o.name)){ o.skeleton.bones.forEach(bn=>{ const d=bones[strip(bn.name)]; if(!d||d===bn) return; bn.updateWorldMatrix(true,false); d.updateWorldMatrix(true,false); const e=bn.matrixWorld.elements.reduce((a,v,k)=>a+Math.abs(v-d.matrixWorld.elements[k]),0); if(e>0.01) r.push(o.name+':'+bn.name+'('+(bn.parent&&bn.parent.name)+' vs '+(d.parent&&d.parent.name)+')='+e.toFixed(2)); }); } }); return r.slice(0,30).join('\n')+' total '+r.length; };
