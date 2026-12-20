@@ -12,7 +12,10 @@ running on this computer (`../README.md` has the setup). Experimental machine si
   the video as usual. His body fades out at the bottom edge instead of ending in a hard line.
 - **Move him** by dragging him anywhere on his body. Dropped near an edge of the video, he snaps to it.
 - **Click him** to open the window: a panel behind him with a wide bar on top to drag, **Settings**,
-  **Hide**, **Off**, the status, "Why this signing?" and a resize handle on every corner. Click him again,
+  **Hide**, **Off**, the status, "Why this signing?" and a resize handle on every corner. In the open window,
+  **dragging on him turns the 3D view** and the scroll wheel zooms (Alt + arrows and Alt + plus or minus from
+  the keyboard); the bar on top still moves the window. Your view is remembered; Settings has
+  **Reset the 3D view**. Click him again,
   press **Hide** or Escape, or click elsewhere to go back to only Bruce. While the video plays the window
   also closes by itself 4 seconds after the pointer leaves it.
 - **The whole video is prepared ahead of time.** When you turn signing on, the local service downloads the

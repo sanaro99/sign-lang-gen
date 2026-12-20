@@ -911,6 +911,21 @@ signAvatar._retargetCheck = (h, i, u) => {
   Object.values(bones).forEach((x, k) => x.quaternion.copy(saved[k])); syncRoot.updateMatrixWorld(true);
   return out;
 };
+// The viewer's own angle on the signer, relative to the upper-body framing (the extension: drag to turn, scroll to
+// zoom). yawDeg + turns the camera toward the viewer's right, pitchDeg + looks from above, zoom > 1 comes closer.
+let view = {yawDeg: 0, pitchDeg: 0, zoom: 1};
+function setView(v){
+  const c = (x, lo, hi, d) => Number.isFinite(+x) && x !== null && x !== '' ? Math.min(hi, Math.max(lo, +x)) : d;
+  v = v || {};
+  view = {yawDeg: c(v.yawDeg, -70, 70, 0), pitchDeg: c(v.pitchDeg, -15, 35, 0), zoom: c(v.zoom, 0.5, 1.8, 1)};
+  const fr = frames.body; if(!fr || !F) return view;
+  const off = framePos(fr).sub(fr.t).applyAxisAngle(U, view.yawDeg * DEG);
+  off.applyAxisAngle(new THREE.Vector3().crossVectors(U, off).normalize(), -view.pitchDeg * DEG).multiplyScalar(1 / view.zoom);
+  camAnim = null; camera.position.copy(fr.t).add(off); controls.target.copy(fr.t); controls.update();
+  return view;
+}
+signAvatar.setView = setView;
+signAvatar.view = () => ({...view});
 signAvatar.motionActive = () => !!(mseq && !mseq.restOnly && !mseq.holding);
 // postMessage version, for an iframe (e.g. a Chrome extension's picture-in-picture window).
 // Only the page that embeds this one is listened to.
@@ -926,6 +941,7 @@ addEventListener('message', async e => {
     else if(m.type === 'gensl.face'){ signAvatar.setFace(m.name, m.strength); reply({type: 'gensl.ok'}); }
     else if(m.type === 'gensl.mouth'){ signAvatar.setMouth(m.name); reply({type: 'gensl.ok'}); }
     else if(m.type === 'gensl.speed'){ signAvatar.setSpeed(m.value); reply({type: 'gensl.ok'}); }
+    else if(m.type === 'gensl.view') reply({type: 'gensl.view', ...setView(m)});
     else if(m.type === 'gensl.info') reply({type: 'gensl.info', ready: signAvatar.ready, signs: signAvatar.signs(), faces: signAvatar.faces(), mouths: signAvatar.mouths(), motion: ['slg-motion/1']});
   } catch(err){ reply({type: 'gensl.error', message: String(err && err.message || err)}); }
 });
@@ -1543,10 +1559,15 @@ fetchModel().then(buf=>new Promise((ok, bad)=>loader.parse(buf, './models/', ok,
   if(RAW) for(const x of all) x.quaternion.copy(x.userData.rest);
   frames.face = {t: wp(head).add(V(0,0.06,0)), d: 0.75};
   frames.body = {t: wp(b('Spine2')).lerp(wp(head),0.45).add(V(0,-0.02,0)), d: 1.8};
+  // The extension's window is narrow (4:5), so frame wider, face on, and centred a little toward the signer's right
+  // (the viewer's left): his dominant hand stays in view on its widest signs (measured on recorded signs and
+  // fingerspelling: fingertips stay inside the frame, where the page's framing lost them up to a frame-width out).
+  if(EMBED) frames.body = {t: frames.body.t.clone().add(R.clone().multiplyScalar(0.08)), d: 2.5, side: 0};
   key.position.copy(wp(head)).add(F.clone().multiplyScalar(2)).add(R.clone().multiplyScalar(-1.4)).add(V(0,1.6,0));
   key.target.position.copy(wp(b('Spine2'))); scene.add(key.target);
   rim.position.copy(wp(head)).add(F.clone().multiplyScalar(-2)).add(R.clone().multiplyScalar(1.6)).add(V(0,0.8,0));
   frame('body', false);
+  if(EMBED) setView(view);
   syncRoot = root; let maxd = 0;
   window._maxd = maxd;
   if(!RAW) for(const x of all) x.quaternion.copy(armPose.idle[x.uuid]);
@@ -1567,9 +1588,10 @@ fetchModel().then(buf=>new Promise((ok, bad)=>loader.parse(buf, './models/', ok,
 }).catch(err=>{ statusEl.textContent = 'Could not load the character: ' + (err && err.message || err); });
 
 let camAnim = null;
+const framePos = fr => fr.t.clone().add(F.clone().multiplyScalar(fr.d)).add(R.clone().multiplyScalar(-fr.d*(fr.side ?? 0.18))).add(V(0, fr.d*0.04, 0));
 function frame(which, smooth){
   const fr = frames[which]; if(!fr) return;
-  const pos = fr.t.clone().add(F.clone().multiplyScalar(fr.d)).add(R.clone().multiplyScalar(-fr.d*0.18)).add(V(0, fr.d*0.04, 0));
+  const pos = framePos(fr);
   if(!smooth || reduce){ camera.position.copy(pos); controls.target.copy(fr.t); controls.update(); return; }
   camAnim = {p0: camera.position.clone(), t0: controls.target.clone(), p1: pos, t1: fr.t.clone(), s: performance.now()};
 }
@@ -1645,12 +1667,16 @@ function drawFrame(){
       if(seq.word !== q.word){ seq.word = q.word; showGloss(seq.S, q.word); }
       signMix = 0;
       if(seq.t >= seq.end && !seq.finished){ seq.finished = true; const fin = seq.done; seq.done = null; showGloss(seq.S, -1);
-        if(seq.S.rest !== false){   // back to rest; with rest:false the last pose is held until the next play()
+        if(seq.S.rest !== false){   // back to rest; with rest:false the last pose is held for a next play() (see below)
           seq = null; hand = 'Rest'; face = 'Neutral'; mouth = mouthBefore ?? mouth; mouthBefore = null;
           for(const x of $('faces').children) x.setAttribute('aria-pressed', x.textContent === face);
           for(const x of $('sents').children) x.setAttribute('aria-pressed', 'false');
           for(const x of $('hands').children) x.setAttribute('aria-pressed', x.textContent === 'Rest'); }
         if(fin) fin({stopped: false}); }
+      // rest:false holds the last pose for a next sentence, as recorded motion does, but only for HOLD_REST_MS:
+      // when nothing follows (a pause in speech), the hands go back to rest instead of staying up
+      else if(seq.finished && seq.S.rest === false && performance.now() - (seq.heldFrom ??= performance.now()) > HOLD_REST_MS){
+        seq = null; hand = 'Rest'; face = 'Neutral'; mouth = mouthBefore ?? mouth; mouthBefore = null; }
     } else {
       const wantSign = HANDS[hand] ? 1 : 0;
       signMix += (wantSign - signMix) * (1 - Math.exp(-dt*5));

@@ -64,6 +64,7 @@ Messages are plain objects with a `type`. Add an `id`, and the reply comes back 
 | `{type:'gensl.stop'}` | `{type:'gensl.ok'}` |
 | `{type:'gensl.face', name, strength}` / `{type:'gensl.mouth', name}` | `{type:'gensl.ok'}` |
 | `{type:'gensl.speed', value}` | `{type:'gensl.ok'}` |
+| `{type:'gensl.view', yawDeg, pitchDeg, zoom}` | `{type:'gensl.view', yawDeg, pitchDeg, zoom}`: the viewer's angle on him, relative to the upper-body framing (yaw ±70°, + toward the viewer's right; pitch −15° to 35°, + from above; zoom 0.5 to 1.8, > 1 closer), as applied |
 | `{type:'gensl.info'}` | `{type:'gensl.info', ready, signs, faces, mouths}` |
 | (when loaded, sent by the avatar) | `{type:'gensl.ready', signs, faces, mouths}` |
 | (as he moves, sent by the avatar) | `{type:'gensl.bounds', x, y, w, h}`: a box around his head, arms and hands, as fractions of the frame, sent when it changes |
@@ -81,7 +82,7 @@ The avatar only listens to the page that embeds it.
 | `mouth` | An ASL mouth shape held for the item (e.g. `'MM'`, `'CHA'`). Optional. Later the translator can tag these |
 | `mouthing` | `false` turns off the light English mouthing |
 | `duration` | Fits the signing into this many seconds. Speed stays within 0.7× to 2× so it never looks frantic |
-| `rest` | `false` keeps the hands up at the end, for captions that follow each other closely |
+| `rest` | `false` keeps the hands up at the end, for captions that follow each other closely; if nothing follows within 1.5 s they go back to rest |
 | `queue` | `true` waits for the current item to finish. Without it, a new item interrupts the current one |
 
 ## A content-script sketch for YouTube
@@ -129,7 +130,7 @@ The pipeline service in this repository (`pipeline/service/voice/motion.py`, see
 handoff per sentence with recorded motion (Studio Galt mocap, CC0; 3D-LEX mocap, CC BY 4.0; motion estimated from WLASL videos,
 non-commercial) embedded. Play it with:
 
-- same page: `await signAvatar.playMotion(handoff)` (set `handoff.rest = false` to hold the last pose);
+- same page: `await signAvatar.playMotion(handoff)` (set `handoff.rest = false` to hold the last pose for up to 1.5 s, until the next sentence);
 - iframe: `{type: 'gensl.motion', id, handoff, rest}`; the reply is `gensl.done` with a report.
 
 The handoff carries, per sign, `startMs`, `durationMs`, `holdMs`, `size`, `tension`, `space` (metres:

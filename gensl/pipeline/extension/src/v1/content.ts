@@ -73,6 +73,7 @@ const overlay=new Overlay({
  size:size=>{void save({size}).then(s=>{settings=s;});},
  backdrop:backdrop=>{void save({backdrop}).then(s=>{settings=s;});},
  showGloss:on=>{void save({showGloss:on}).then(s=>{settings=s;});},
+ view:(v,done)=>{void avatar?.view(v);if(done)void save({view:v}).then(s=>{settings=s;});},
  focusPlayer:()=>focusPlayer(),
 });
 
@@ -355,10 +356,10 @@ const handlers:[string,()=>void][]=[
 async function mountOverlay(){
  if(overlay.host)return;
  avatar=new AvatarFrame();
- avatar.onReady=()=>{idleStatus();pump();rehearsalTick();};
+ avatar.onReady=()=>{if(settings.view)void avatar?.view(settings.view);idleStatus();pump();rehearsalTick();};
  avatar.onBounds=b=>overlay.bounds(b);
  overlay.mount(avatar.iframe,{showWhy:settings.showWhy,keepRehearsal:settings.keepRehearsal,size:settings.size,backdrop:settings.backdrop,
-  showGloss:settings.showGloss,anchor:settings.anchor??null,geometry:settings.geometry??null});
+  showGloss:settings.showGloss,anchor:settings.anchor??null,geometry:settings.geometry??null,...settings.view?{view:settings.view}:{}});
  overlay.setPlaying(!!findVideo()&&!findVideo()!.paused);
  overlay.place(layout());
  setStatus('Loading the signing avatar…','busy');
