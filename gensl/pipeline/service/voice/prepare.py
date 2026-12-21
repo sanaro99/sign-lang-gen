@@ -32,7 +32,7 @@ from .delivery import analyze
 from .features import compute_frames
 from .segment import Span, speech_activity, utterances
 from .speakers import SpeakerTracker
-from .stream import SAMPLE_RATE, Dependencies, Rehearsal, SignContext, sign_utterance
+from .stream import SAMPLE_RATE, Dependencies, Glossed, Rehearsal, SignContext, gloss_utterance, sign_utterance
 
 VIDEO_ID = re.compile(r"^[A-Za-z0-9_-]{11}$")
 MAX_VIDEO_S = 3 * 3600          # longer videos are not downloaded
@@ -319,3 +319,90 @@ class PrepareJob:
         self._pcm = self._frames = self._act = None
         if hasattr(self.deps.translator, "forget"):
             self.deps.translator.forget(self.ctx.conv)
+
+
+class CaptionPrepareJob(PrepareJob):
+    """One video, from the captions the viewer's browser sent: every sentence's gloss ahead of time.
+
+    No audio is downloaded and no speech is recognised. The job translates and checks each caption sentence
+    (the slow part, about 1.5 s a sentence on the hosted server), nearest the viewer first, even while the video
+    is paused. The live audio stream then signs each sentence as it is heard, with the voice's delivery, using
+    the gloss made here (`glossed`), so live signing only analyses the voice and plans (voice/stream.py).
+    Plans are made by the live stream, not here; this job reports progress only."""
+
+    def __init__(self, job_id: str, video_key: str, captions, deps: Dependencies, rehearsal: Rehearsal,
+                 persist: bool, from_ms: float = 0.0) -> None:
+        from .captions import sentences
+        self.captions = captions
+        self.groups = sentences(captions.words)
+        self.glossed: dict[int, Glossed | dict | None] = {}
+        self._waiters: dict[int, asyncio.Event] = {}
+        super().__init__(job_id, video_key, "", deps, rehearsal, persist, from_ms, fetch=lambda _id: None)
+        self.video_id = ""
+
+    def sentence_at(self, start_ms: float, end_ms: float) -> list[int]:
+        """Indexes of caption sentences that lie within [start_ms, end_ms] of video time."""
+        return [s.index for s in self.sentences if s.start_ms >= start_ms and s.end_ms <= end_ms]
+
+    async def gloss_for(self, index: int, ctx: SignContext, d, alive, timings: dict):
+        """The prepared gloss for a sentence; made now (and kept) when the job has not reached it yet."""
+        if index in self.glossed:
+            return self.glossed[index]
+        s = self.sentences[index]
+        if s.status == "working":          # the job is translating it right now: wait for that
+            ev = self._waiters.setdefault(index, asyncio.Event())
+            await ev.wait()
+            return self.glossed.get(index)
+        s.status = "working"
+        try:
+            g = await gloss_utterance(self.deps, ctx, d, alive, timings)
+        except Exception:
+            s.status = "waiting"
+            raise
+        self._store(s, g)
+        return g
+
+    def _store(self, s, g) -> None:
+        self.glossed[s.index] = g
+        s.status = "done" if g is not None and not isinstance(g, dict) else "empty" if g is None else "failed"
+        self.counters["done" if s.status == "done" else s.status] += 1
+        ev = self._waiters.pop(s.index, None)
+        if ev:
+            ev.set()
+
+    async def _run(self) -> None:
+        from .captions import span, text_delivery
+        try:
+            self.phase = "signing"
+            self.audio_ms = float(self.captions.words[-1].end_ms) if self.captions.words else 0.0
+            self.sentences = [Sentence(i, span(g)) for i, g in enumerate(self.groups)]
+            if not self.sentences:
+                raise PrepareError("no_speech")
+            while not self.closed:
+                s = next(iter(self._order()), None)
+                if s is None:
+                    break
+                d = text_delivery(self.groups[s.index], f"c{s.index + 1}")
+                s.status = "working"
+                timings: dict[str, float] = {}
+                try:
+                    g = await gloss_utterance(self.deps, self.ctx, d, lambda: not self.closed, timings)
+                except asyncio.CancelledError:
+                    raise
+                except Exception:
+                    g = {"outcome": "failed"}
+                if self.closed:
+                    return
+                self._store(s, g)
+            if not self.closed:
+                self.phase = "complete"
+        except asyncio.CancelledError:
+            raise
+        except PrepareError as exc:
+            self.phase, self.error = "failed", exc.category
+        except Exception as exc:
+            self.phase, self.error = "failed", type(exc).__name__
+        finally:
+            for ev in self._waiters.values():   # nobody waits forever on a sentence this job will not finish
+                ev.set()
+

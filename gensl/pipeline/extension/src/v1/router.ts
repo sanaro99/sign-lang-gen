@@ -3,6 +3,7 @@
  * stream calls need current consent, and each stream belongs to the tab that opened it.
  */
 import { buildAudioDisclosure, InfoError, recipientsFromInfo } from './audioConsent';
+import { validTrack } from './captionsBridge';
 import type { AudioChunk, AudioDisclosure, MotionHandoff, PrepareStatus, ServicePlan, StreamStatus, V1Failure, V1Reply, V1Request } from './protocol';
 import { MAX_PCM16_BASE64, MOTION_VERSION, STREAM_ID, VIDEO_ID, VIDEO_KEY } from './protocol';
 import type { StoredConsent } from './settings';
@@ -25,8 +26,9 @@ export function decodeV1(raw:unknown):V1Request|null{
  const sid=(v:unknown)=>typeof v==='string'&&STREAM_ID.test(v);
  switch(m['kind']){
   case 'v1.disclosure':return keys==='kind'?{kind:'v1.disclosure'}:null;
-  case 'v1.open':return keys==='keepRehearsal,kind,videoKey'&&typeof m['videoKey']==='string'&&VIDEO_KEY.test(m['videoKey'])&&typeof m['keepRehearsal']==='boolean'
-   ?{kind:'v1.open',videoKey:m['videoKey'],keepRehearsal:m['keepRehearsal']}:null;
+  case 'v1.open':return (keys==='keepRehearsal,kind,videoKey'||keys==='keepRehearsal,kind,prepareJobId,videoKey'&&sid(m['prepareJobId']))
+   &&typeof m['videoKey']==='string'&&VIDEO_KEY.test(m['videoKey'])&&typeof m['keepRehearsal']==='boolean'
+   ?{kind:'v1.open',videoKey:m['videoKey'],keepRehearsal:m['keepRehearsal'],...(typeof m['prepareJobId']==='string'?{prepareJobId:m['prepareJobId']}:{})}:null;
   case 'v1.audio':{
    const c=m['chunk'] as Record<string,unknown>|null;
    if(keys!=='chunk,kind,streamId'||!sid(m['streamId'])||!c||typeof c!=='object')return null;
@@ -42,9 +44,14 @@ export function decodeV1(raw:unknown):V1Request|null{
   case 'v1.rehearsal':return keys==='fromMs,kind,toMs,videoKey'&&typeof m['videoKey']==='string'&&VIDEO_KEY.test(m['videoKey'])&&num(m['fromMs'])&&num(m['toMs'])
    ?{kind:'v1.rehearsal',videoKey:m['videoKey'],fromMs:m['fromMs'] as number,toMs:m['toMs'] as number}:null;
   case 'v1.close':return keys==='kind,streamId'&&sid(m['streamId'])?{kind:'v1.close',streamId:m['streamId'] as string}:null;
-  case 'v1.prepare':return keys==='fromMs,keepRehearsal,kind,videoId,videoKey'&&typeof m['videoKey']==='string'&&VIDEO_KEY.test(m['videoKey'])
-   &&typeof m['videoId']==='string'&&VIDEO_ID.test(m['videoId'])&&typeof m['keepRehearsal']==='boolean'&&num(m['fromMs'])
-   ?{kind:'v1.prepare',videoKey:m['videoKey'],videoId:m['videoId'],keepRehearsal:m['keepRehearsal'],fromMs:m['fromMs'] as number}:null;
+  case 'v1.prepare':{
+   const caps=m['captions']===undefined?undefined:validTrack(m['captions']);
+   return (keys==='fromMs,keepRehearsal,kind,videoId,videoKey'||keys==='captions,fromMs,keepRehearsal,kind,videoId,videoKey'&&!!caps)
+    &&typeof m['videoKey']==='string'&&VIDEO_KEY.test(m['videoKey'])
+    &&typeof m['videoId']==='string'&&VIDEO_ID.test(m['videoId'])&&typeof m['keepRehearsal']==='boolean'&&num(m['fromMs'])
+    ?{kind:'v1.prepare',videoKey:m['videoKey'],videoId:m['videoId'],keepRehearsal:m['keepRehearsal'],fromMs:m['fromMs'] as number,
+      ...(caps?{captions:caps}:{})}:null;
+  }
   case 'v1.prepareStatus':return keys==='after,jobId,kind,positionMs'&&sid(m['jobId'])&&Number.isInteger(m['after'])&&num(m['after'])&&num(m['positionMs'])
    ?{kind:'v1.prepareStatus',jobId:m['jobId'] as string,after:m['after'] as number,positionMs:m['positionMs'] as number}:null;
   case 'v1.prepareClose':return keys==='jobId,kind'&&sid(m['jobId'])?{kind:'v1.prepareClose',jobId:m['jobId'] as string}:null;
@@ -165,7 +172,9 @@ export function createV1Router(deps:Deps){
    }
    if(!(await consented()))return fail('consent_blocked');
    if(msg.kind==='v1.prepare'){
-    const r=await call('/v1/prepare',{method:'POST',body:JSON.stringify({videoKey:msg.videoKey,videoId:msg.videoId,keepRehearsal:msg.keepRehearsal,fromMs:msg.fromMs})});
+    if(msg.captions&&!(await disclosure()).captions)return fail('service_error');   // not in what the viewer agreed to
+    const r=await call('/v1/prepare',{method:'POST',body:JSON.stringify({videoKey:msg.videoKey,videoId:msg.videoId,keepRehearsal:msg.keepRehearsal,
+     fromMs:msg.fromMs,...(msg.captions?{captions:msg.captions}:{})})});
     if(r.status!==201)return fail('service_error');
     const id=(await r.json() as {jobId?:unknown}).jobId;
     if(typeof id!=='string'||!STREAM_ID.test(id))return fail('malformed');
@@ -181,7 +190,8 @@ export function createV1Router(deps:Deps){
     return st?{ok:true,plans:validPlans(body.plans),prepare:st}:fail('malformed');
    }
    if(msg.kind==='v1.open'){
-    const r=await call('/v1/streams',{method:'POST',body:JSON.stringify({videoKey:msg.videoKey,keepRehearsal:msg.keepRehearsal})});
+    const r=await call('/v1/streams',{method:'POST',body:JSON.stringify({videoKey:msg.videoKey,keepRehearsal:msg.keepRehearsal,
+     ...(msg.prepareJobId?{prepareJobId:msg.prepareJobId}:{})})});
     if(r.status!==201)return fail('service_error');
     const id=(await r.json() as {streamId?:unknown}).streamId;
     if(typeof id!=='string'||!STREAM_ID.test(id))return fail('malformed');

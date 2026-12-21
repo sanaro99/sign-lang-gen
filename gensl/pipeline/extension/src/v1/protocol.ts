@@ -2,6 +2,7 @@
  * Contract v1 between the content script, the service worker and the Local_Service
  * (.kiro/specs/asl-interpreter-avatar/design.md section 2).
  */
+import type { CaptionTrack } from './captionsBridge';
 
 /** One 250 ms chunk of 16 kHz mono PCM with its video-clock span. */
 export interface AudioChunk {
@@ -82,14 +83,16 @@ export interface StreamStatus {
 /** Content script -> service worker. */
 export type V1Request =
  | {kind:'v1.disclosure'}
- | {kind:'v1.open'; videoKey:string; keepRehearsal:boolean}
+ // prepareJobId: a caption preparation job for this video, whose glosses the stream signs with the live voice.
+ | {kind:'v1.open'; videoKey:string; keepRehearsal:boolean; prepareJobId?:string}
  | {kind:'v1.audio'; streamId:string; chunk:AudioChunk}
  | {kind:'v1.reset'; streamId:string; videoTimeMs:number}
  | {kind:'v1.plans'; streamId:string; after:number}
  | {kind:'v1.rehearsal'; videoKey:string; fromMs:number; toMs:number}
  | {kind:'v1.close'; streamId:string}
  // Whole-video preparation: the service downloads the video's audio once and signs it all in the background.
- | {kind:'v1.prepare'; videoKey:string; videoId:string; keepRehearsal:boolean; fromMs:number}
+ // With captions (read from YouTube's player in this browser) nothing is downloaded: see captionsBridge.ts.
+ | {kind:'v1.prepare'; videoKey:string; videoId:string; keepRehearsal:boolean; fromMs:number; captions?:CaptionTrack}
  | {kind:'v1.prepareStatus'; jobId:string; after:number; positionMs:number}
  | {kind:'v1.prepareClose'; jobId:string};
 
@@ -110,6 +113,8 @@ export interface AudioDisclosure {
  summary:string;
  lines:string[];
  allOnDevice:boolean;
+ /** The viewer is told that the video's captions are read and sent (only then are they). */
+ captions:boolean;
 }
 
 export type V1Reply =

@@ -18,6 +18,16 @@
         "content.js"
       ],
       "run_at": "document_idle"
+    },
+    {
+      "matches": [
+        "https://www.youtube.com/*"
+      ],
+      "js": [
+        "captions.js"
+      ],
+      "run_at": "document_start",
+      "world": "MAIN"
     }
   ],
   "background": {
@@ -27,7 +37,8 @@
   "web_accessible_resources": [
     {
       "resources": [
-        "avatar/*"
+        "avatar/*",
+        "capture-worklet.js"
       ],
       "matches": [
         "https://www.youtube.com/*"

@@ -10,11 +10,14 @@ for(const flavor of ['demo','dev']){
  assert.equal(m.host_permissions.length,1);
  assert.match(m.host_permissions[0],/^http:\/\/127\.0\.0\.1:\d+\/\*$/,'Only the loopback service');
  assert.deepEqual(m.content_scripts[0].matches,['https://www.youtube.com/*']);
- assert.deepEqual(m.web_accessible_resources,[{resources:['avatar/*'],matches:['https://www.youtube.com/*']}],'Only the avatar is web-accessible, only to YouTube');
+ // The caption reader runs in YouTube's page (it reads the player's own caption responses), on YouTube only.
+ assert.deepEqual(m.content_scripts[1],{matches:['https://www.youtube.com/*'],js:['captions.js'],run_at:'document_start',world:'MAIN'});
+ assert.equal(m.content_scripts.length,2);
+ assert.deepEqual(m.web_accessible_resources,[{resources:['avatar/*','capture-worklet.js'],matches:['https://www.youtube.com/*']}],'Only the avatar and the audio worklet are web-accessible, only to YouTube');
  assert.equal(m.content_security_policy.extension_pages,"script-src 'self' 'wasm-unsafe-eval'; object-src 'self'");
- for(const name of ['content.js','sw.js']){
+ for(const name of ['content.js','sw.js','captions.js','capture-worklet.js']){
   const code=await readFile(path.join(dir,name),'utf8');
-  assert(code.length>5000,name+' is empty');
+  assert(code.length>(name==='capture-worklet.js'?300:2000),name+' is empty');
   assert(!/-----BEGIN .*PRIVATE KEY-----|sk-[A-Za-z0-9]{24,}/.test(code),'Possible credential in '+name);
   if(flavor==='demo')assert(!/class PlaceholderRenderer|STUB_GLOSS|measurementHarness/.test(code),'Development code in demo');
  }
@@ -34,4 +37,4 @@ for(const flavor of ['demo','dev']){
  for(const t of ['Hair_S_Casual_CardsAtlas_Attribute_a.png','Eyebrows_M_FlatThick_CardsAtlas_Attribute_a.png'])
   await stat(path.join(dir,'avatar/textures',t));
 }
-console.log('PASS: both packages: minimal permissions, avatar-only web resources, CSP-safe bundled avatar, no credentials or dev code in demo');
+console.log('PASS: both packages: minimal permissions, only the avatar and audio worklet web-accessible, CSP-safe bundled avatar, no credentials or dev code in demo');

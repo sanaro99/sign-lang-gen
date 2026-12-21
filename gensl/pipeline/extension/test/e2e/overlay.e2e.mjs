@@ -7,7 +7,8 @@
 // the ASL button sits in the player bar beside CC; consent; the window starts as the signer only
 // (see-through, clicks pass to the video except on the signer); dragging the signer moves it; a click
 // opens the full window and it closes again; the spot is remembered relative to the player; a plan
-// arrives and is signed. The overlay's shadow root is closed, so elements are found through the
+// arrives and is signed. The page is served with YouTube's own script rules (CSP), and any feature Chrome
+// reports as deprecated (such as the old ScriptProcessorNode) fails the run. The overlay's shadow root is closed, so elements are found through the
 // DevTools protocol (which can see closed roots) and clicked with real mouse events.
 import { chromium } from 'playwright';
 import assert from 'node:assert/strict';
@@ -18,14 +19,18 @@ import { parseArgs } from 'node:util';
 
 const root = path.resolve(import.meta.dirname, '../..');
 const ext = path.join(root, 'dist/dev');
-const { values } = parseArgs({ options: { shots: { type: 'string' }, headed: { type: 'boolean' }, fallback: { type: 'boolean' } } });
+const { values } = parseArgs({ options: { shots: { type: 'string' }, headed: { type: 'boolean' }, fallback: { type: 'boolean' }, captions: { type: 'boolean' } } });
 // Normal run: the service prepares the whole video (download, then sign in the background).
 // --fallback: the download fails, so the extension listens to the audio as it plays instead.
+// --captions: the player has captions; they are sent ahead, and the live audio decides when each sentence is signed.
 const FALLBACK = !!values.fallback;
+const CAPTIONS = !!values.captions;
+const LIVE = FALLBACK || CAPTIONS;     // plans come from the live stream
 const shots = values.shots ? path.resolve(values.shots) : null;
 if (shots) await mkdir(shots, { recursive: true });
 const fixture = JSON.parse(await readFile(path.join(root, 'test/fixtures/service-v1.json'), 'utf8'));
 const STREAM = '0b6c2f5e-7a1d-4c3e-9f00-1234567890ab';
+const CAPTION_JOB = '7d1e4a2b-3c5f-4e6a-8b9c-0123456789cd';
 
 // --- a short clip: 30 s of a quiet tone, so the video plays and has audio
 function wav(seconds = 30, rate = 16000) {
@@ -66,20 +71,46 @@ video{position:absolute;inset:0;width:100%;height:100%;opacity:0}
 <h2 style="margin:14px 40px">Stand-in video page</h2>
 </body></html>`;
 
+// YouTube's own script rules (the enforced Content-Security-Policy headers of a watch page, December 2026).
+const YT_CSP = [
+  "script-src 'unsafe-eval' 'self' 'unsafe-inline' https://www.google.com https://*.youtube.com https://*.google.com https://*.gstatic.com https://youtube.com https://www.youtube.com https://*.googleapis.com",
+  "base-uri 'self';object-src 'none';script-src 'report-sample' 'nonce-e2e' 'unsafe-inline' 'strict-dynamic' https: http: 'unsafe-eval'",
+  "require-trusted-types-for 'script'",
+].join(', ');
+// A speech-recognition caption track in YouTube's json3 format: one cue with word times.
+const JSON3 = { events: [{ tStartMs: 400, dDurationMs: 1200, segs: [{ utf8: 'where' }, { utf8: ' is', tOffsetMs: 300 }, { utf8: ' the', tOffsetMs: 600 }, { utf8: ' library?', tOffsetMs: 800 }] }] };
+// Stand-in for the player's own API (YouTube's page code), in the page itself: turning captions on loads them.
+function fakePlayerApi() {
+  addEventListener('DOMContentLoaded', () => {
+    const p = document.getElementById('movie_player');
+    p.getVideoData = () => ({ video_id: 'dQw4w9WgXcQ' });
+    p.getPlayerResponse = () => ({ captions: { playerCaptionsTracklistRenderer: { captionTracks: [{ languageCode: 'en', kind: 'asr', vssId: 'a.en' }] } } });
+    p.loadModule = () => {};
+    p.setOption = (m, o, v) => { if (m === 'captions' && o === 'track') void fetch(`/api/timedtext?v=dQw4w9WgXcQ&lang=${v.languageCode}&kind=asr&fmt=json3&pot=x`); };
+  });
+}
+
 // --- stand-in service
 // The plan arrives after this many polls (about 0.4 s each), like a slow laptop translating a sentence.
 const PLAN_AT = 30;
 let polls = 0, audioChunks = 0;
 // Whole-video preparation, driven by the test: a plan is sent and the job finishes when the test says so.
 let prepPolls = 0, sendPlan = false, finishPrep = false, planSent = false;
+let sentCaptions = null, streamGuide = null;   // what the extension sent: the caption track, and the job its stream follows
 async function service(route) {
   const req = route.request(), url = new URL(req.url()), p = url.pathname;
   const json = (status, body) => route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(body) });
   if (req.method() === 'OPTIONS') return route.fulfill({ status: 204 });
-  if (p === '/v1/prepare' && req.method() === 'POST') return json(201, { jobId: STREAM });
+  if (p === '/v1/prepare' && req.method() === 'POST') {
+    const b = JSON.parse(req.postData() || '{}');
+    if (b.captions) sentCaptions = b.captions;
+    return json(201, { jobId: b.captions ? CAPTION_JOB : STREAM });
+  }
   if (p.startsWith('/v1/prepare/') && p.endsWith('/status')) {
     prepPolls++;
     const b = JSON.parse(req.postData() || '{}'), at = b.positionMs ?? 0;
+    if (p.includes(CAPTION_JOB)) return json(200, { plans: [], status: { phase: prepPolls < 3 ? 'signing' : 'complete', error: null, total: 4, finished: prepPolls < 3 ? 2 : 4,
+      readyUntilMs: null, durationMs: 30000 } });
     if (FALLBACK) return json(200, { plans: [], status: { phase: prepPolls < 3 ? 'downloading' : 'failed', error: prepPolls < 3 ? null : 'download_failed', total: 0, finished: 0, readyUntilMs: at, durationMs: null } });
     const phase = prepPolls < 4 ? 'downloading' : finishPrep ? 'complete' : 'signing';
     const plans = sendPlan && !planSent ? [{ ...fixture.plan, seq: 1, videoStartMs: at + 2500, videoEndMs: at + 4000 }] : [];
@@ -89,8 +120,8 @@ async function service(route) {
   }
   if (p.startsWith('/v1/prepare/') && req.method() === 'DELETE') return route.fulfill({ status: 204 });
   if (p === '/v1/rehearsal') return json(200, { plans: [] });
-  if (p === '/v1/info') return json(200, { ...fixture.info, prepare: { available: true }, recipients: fixture.info.recipients.map(r => r.role === 'generation_service' ? { ...r, origin: 'http://127.0.0.1:8788' } : r) });
-  if (p === '/v1/streams' && req.method() === 'POST') return json(201, { streamId: STREAM });
+  if (p === '/v1/info') return json(200, { ...fixture.info, prepare: { available: true, captions: CAPTIONS }, recipients: fixture.info.recipients.map(r => r.role === 'generation_service' ? { ...r, origin: 'http://127.0.0.1:8788' } : r) });
+  if (p === '/v1/streams' && req.method() === 'POST') { streamGuide = JSON.parse(req.postData() || '{}').prepareJobId ?? null; return json(201, { streamId: STREAM }); }
   if (p.endsWith('/audio')) { audioChunks++; return route.fulfill({ status: 204 }); }
   if (p.endsWith('/reset')) return route.fulfill({ status: 204 });
   if (p.endsWith('/plans')) {
@@ -118,12 +149,24 @@ try {
   await context.route('https://www.youtube.com/**', route => {
     const u = new URL(route.request().url());
     if (u.pathname === '/e2e/clip.wav') return route.fulfill({ status: 200, contentType: 'audio/wav', body: CLIP });
-    return route.fulfill({ status: 200, contentType: 'text/html', body: PAGE });
+    if (u.pathname === '/api/timedtext') return route.fulfill({ status: 200, contentType: 'application/json', body: CAPTIONS ? JSON.stringify(JSON3) : '' });
+    return route.fulfill({ status: 200, contentType: 'text/html', headers: { 'content-security-policy': YT_CSP }, body: PAGE });
   });
   let [sw] = context.serviceWorkers();
   sw ??= await context.waitForEvent('serviceworker');
+  if (CAPTIONS) await context.addInitScript(fakePlayerApi);
   const page = await context.newPage();
-  page.on('console', m => { if (m.type() === 'error') console.log('  [page error]', m.text()); });
+  // Deprecated features fail the run: Chrome's own reports (the old ScriptProcessorNode, for one) and library
+  // warnings such as three.js's "THREE.Clock ... deprecated" from the avatar frame.
+  const deprecated = [];
+  page.on('console', m => {
+    if (m.type() !== 'error' && m.type() !== 'warning') return;
+    console.log(`  [page ${m.type()}]`, m.text());
+    if (/deprecated/i.test(m.text())) deprecated.push(m.text());
+  });
+  const log = await context.newCDPSession(page);
+  log.on('Log.entryAdded', ({ entry }) => { if (entry.source === 'deprecation') deprecated.push(entry.text); });
+  await log.send('Log.enable');
   await page.goto('https://www.youtube.com/watch?v=dQw4w9WgXcQ');
 
   const cdp = await context.newCDPSession(page);
@@ -193,7 +236,15 @@ try {
   step('starts as the signer only, see-through, at the bottom-right of the video');
 
   // 4. Wait for the avatar to report where the character is, and to sign the plan.
-  if (FALLBACK) {
+  if (CAPTIONS) {
+    await until(async () => audioChunks > 0, 'audio to reach the service', 40000);
+    assert(sentCaptions, 'the caption track was sent ahead');
+    assert.equal(sentCaptions.kind, 'asr');
+    assert.deepEqual(sentCaptions.cues, [{ startMs: 400, endMs: 1600, words: [[0, 'where'], [300, 'is'], [600, 'the'], [800, 'library?']] }]);
+    assert.equal(streamGuide, CAPTION_JOB, 'the live stream follows the caption job');
+    step(`captions sent ahead (${sentCaptions.cues.length} cue), and the live audio is listened to (${audioChunks} chunks so far)`);
+    await until(async () => /captions|voice/.test(await pillText() ?? ''), 'the captions note under the signer', 20000);
+  } else if (FALLBACK) {
     await until(async () => audioChunks > 0, 'audio to reach the service after the download failed', 40000);
     step(`download failed, so it listens as the video plays (${audioChunks} audio chunks so far)`);
     await until(async () => (await pillText()) !== null, 'the "translating" note under the signer', 20000);
@@ -214,7 +265,7 @@ try {
   }, 'the avatar to load', 120000);
   await page.waitForTimeout(800);
   assert((await pillText()) !== null, 'the note under the signer is still showing after the avatar loaded');
-  await shot(FALLBACK ? '3-fallback-translating' : '3-compact-preparing');
+  await shot(CAPTIONS ? '3-captions-listening' : FALLBACK ? '3-fallback-translating' : '3-compact-preparing');
   step('note shows under the signer: ' + await pillText());
 
   const hb0 = await box(hit);
@@ -262,7 +313,7 @@ try {
   step('"Hide" goes back to the signer only');
 
   // 7. A plan arrives and is signed.
-  if (FALLBACK) {
+  if (LIVE) {
     await until(async () => polls > PLAN_AT, 'the plan to be delivered', 40000);
     await page.waitForTimeout(1500);
     await shot('6-signing');
@@ -296,7 +347,9 @@ try {
   assert.equal(await asl.getAttribute('aria-pressed'), 'false');
   step('turning it off from the player bar removes the window');
   void host;
-  console.log('PASS: extension e2e on the stand-in YouTube page');
+  assert.deepEqual([...new Set(deprecated)], [], 'Chrome reported deprecated features');
+  step('no deprecated features reported');
+  console.log('PASS: extension e2e on the stand-in YouTube page' + (CAPTIONS ? ' (captions)' : FALLBACK ? ' (fallback)' : ''));
 } catch (e) {
   console.error('FAIL:', e instanceof Error ? e.stack : e);
   process.exitCode = 1;
