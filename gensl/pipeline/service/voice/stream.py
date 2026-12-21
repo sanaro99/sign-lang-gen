@@ -38,6 +38,7 @@ CLOSE_SILENCE_MS = 500
 DISCONTINUITY_MS = 400
 MAX_CHUNK_SAMPLES = 2 * SAMPLE_RATE
 MAX_BACKLOG = 4
+CAPTION_TAIL_MS = 300       # audio heard past a caption sentence's end before it is cut
 
 
 @dataclass
@@ -101,8 +102,13 @@ class Rehearsal:
 
 class AudioStream:
     def __init__(self, stream_id: str, video_key: str, deps: Dependencies, rehearsal: Rehearsal | None = None,
-                 persist: bool = False) -> None:
+                 persist: bool = False, guide=None) -> None:
         self.id, self.video_key, self.deps = stream_id, video_key, deps
+        # A caption preparation job for this video (voice/prepare.py CaptionPrepareJob), or None. With one, the
+        # stream cuts the audio at the captions' sentences, takes their words from the captions instead of speech
+        # recognition, and signs each with the gloss the job made ahead of time: only the voice is analysed live.
+        self.guide = guide
+        self._guided: set[int] = set()       # caption sentences already handed on in this epoch
         self.rehearsal, self.persist = rehearsal, persist
         self.epoch = 0
         self.closed = False
@@ -138,6 +144,16 @@ class AudioStream:
             while q is not None and not q.empty():
                 q.get_nowait()
         self._reset_buffers()
+        self._guided = set()
+
+    def audio_ms(self, video_ms: float) -> float:
+        """The audio clock at a video time (the inverse of video_ms, within the current epoch)."""
+        if not self.anchors:
+            return video_ms
+        a = np.array([x[0] for x in self.anchors])
+        v = np.array([x[1] for x in self.anchors])
+        order = np.argsort(v, kind="stable")
+        return float(np.interp(video_ms, v[order], a[order]))
 
     def video_ms(self, audio_ms: float) -> float:
         if not self.anchors:
@@ -184,8 +200,12 @@ class AudioStream:
         if len(frames) < 50:
             return
         act = speech_activity(frames)
-        spans = utterances(frames, act)
         end = float(frames.t_ms[-1]) + 10          # last final frame, not the raw buffer end
+        if self.guide is not None and self.guide.phase != "failed":   # a failed job: recognise speech as usual
+            self._scan_captions(epoch, buf, start, end, frames, act)
+            self._trim(epoch, start, end)
+            return
+        spans = utterances(frames, act)
         new = [s for s in spans if s.start_ms >= self.processed_until - 10]
         for i, s in enumerate(new):
             forced = i + 1 < len(new) and new[i + 1].start_ms - s.end_ms < CLOSE_SILENCE_MS
@@ -199,6 +219,35 @@ class AudioStream:
                                     "speechEndWall": self._wall(s.end_ms)})
             self.counters["utterances"] += 1
             self.processed_until = s.end_ms
+        self._trim(epoch, start, end)
+
+    def _scan_captions(self, epoch: int, buf, start: float, end: float, frames, act) -> None:
+        """Queue each caption sentence whose audio has fully arrived, cut at the caption's times."""
+        from .delivery import Word
+        v_from, v_to = self.video_ms(start), self.video_ms(end)
+        groups = self.guide.groups
+        for s in self.guide.sentences:
+            if s.index in self._guided:
+                continue
+            if s.start_ms < v_from - 50:          # began before this audio did (a seek into it): not signed
+                if s.end_ms <= v_to:
+                    self._guided.add(s.index)
+                continue
+            if s.end_ms + CAPTION_TAIL_MS > v_to:
+                break                             # sentences are in time order: the rest are not heard yet
+            a0, a1 = self.audio_ms(s.start_ms), self.audio_ms(s.end_ms)
+            words = [Word(w.text, int(self.audio_ms(w.start_ms)), int(self.audio_ms(w.end_ms)))
+                     for w in groups[s.index]]
+            i0, i1 = int((a0 - start) * SAMPLE_RATE / 1000), int((a1 - start) * SAMPLE_RATE / 1000)
+            self._guided.add(s.index)
+            self._queue.put_nowait({"epoch": epoch, "id": f"c{s.index + 1}", "span": Span(int(a0), int(a1)),
+                                    "audio": buf[max(0, i0):max(0, i1)].copy(), "frames": frames, "act": act,
+                                    "closedAt": time.monotonic(), "speechEndWall": self._wall(a1),
+                                    "words": words, "captionIndex": s.index})
+            self.counters["utterances"] += 1
+            self.processed_until = max(self.processed_until, a1)
+
+    def _trim(self, epoch: int, start: float, end: float) -> None:
         # Drop audio already handed on, keeping 5 s for the noise floor; never exceed 30 s.
         keep_from = max(self.processed_until - FLOOR_CONTEXT_MS, end - MAX_BUFFER_MS, start)
         cut_frames = int((keep_from - start) // 10)
@@ -243,10 +292,13 @@ class AudioStream:
         span: Span = job["span"]
         timings: dict[str, float] = job.setdefault("timings", {})
         audio = job.pop("audio")
-        t = time.perf_counter()
-        words = await self.deps.heavy(asyncio.to_thread, self.deps.recogniser.transcribe, audio, int(span.start_ms))
-        timings["asrMs"] = (time.perf_counter() - t) * 1000
-        words = [w for w in words if span.start_ms - 100 <= w.start_ms <= span.end_ms + 100]
+        if job.get("words") is not None:       # a caption sentence: its words come from the captions
+            words = job.pop("words")
+        else:
+            t = time.perf_counter()
+            words = await self.deps.heavy(asyncio.to_thread, self.deps.recogniser.transcribe, audio, int(span.start_ms))
+            timings["asrMs"] = (time.perf_counter() - t) * 1000
+            words = [w for w in words if span.start_ms - 100 <= w.start_ms <= span.end_ms + 100]
         if not words or job["epoch"] != self.epoch:
             self.counters["empty"] += 1
             return
@@ -273,7 +325,18 @@ class AudioStream:
         timings["waitMs"] = (time.monotonic() - job["listenedAt"]) * 1000
         alive = lambda: job["epoch"] == self.epoch and not self.closed
         slot = who.slot if len(self.speakers.centroids) > 1 else None
-        body = await sign_utterance(self.deps, self.ctx, d, job["id"], who.speaker, who.confidence, slot, alive, timings)
+        if job.get("captionIndex") is not None and self.guide is not None:
+            # The gloss was made ahead of time from the captions; only the voice-shaped plan is made now.
+            t = time.perf_counter()
+            g = await self.guide.gloss_for(job["captionIndex"], self.ctx, d, alive, timings)
+            timings["glossWaitMs"] = (time.perf_counter() - t) * 1000
+            body = g if g is None or isinstance(g, dict) else \
+                await plan_utterance(self.deps, self.ctx, d, g, job["id"], who.speaker, who.confidence, slot, timings)
+            if body is not None and not alive():
+                body = None
+        else:
+            body = await sign_utterance(self.deps, self.ctx, d, job["id"], who.speaker, who.confidence, slot, alive,
+                                        timings)
         if body is None:
             if alive():
                 self.counters["empty"] += 1
@@ -336,13 +399,31 @@ class SignContext:
     affect_state: dict = field(default_factory=dict)
 
 
+@dataclass
+class Glossed:
+    """A sentence's checked gloss: the slow part of signing it (translation, best-of-several, gloss check)."""
+    tr: Translation
+    checked: Any            # voice.gloss_check.Review
+    choice: Any = None      # voice.choose.Choice, when best-of-several ran
+
+
 async def sign_utterance(deps: Dependencies, ctx: SignContext, d, utt_id: str, speaker: str, confidence: float,
                          slot, alive: Callable[[], bool], timings: dict) -> dict | None:
     """Translation, gloss check, signing plan and motion for one sentence's Delivery.
 
-    Shared by live audio (AudioStream) and whole-video preparation from captions (voice/prepare.py).
+    Shared by live audio (AudioStream) and whole-video preparation (voice/prepare.py).
     Returns the plan body without video times, a failure body (outcome other than ok/truncated), or None
     when nothing should be signed (only fillers, or `alive()` turned false while working)."""
+    g = await gloss_utterance(deps, ctx, d, alive, timings)
+    if g is None or isinstance(g, dict):
+        return g
+    return await plan_utterance(deps, ctx, d, g, utt_id, speaker, confidence, slot, timings)
+
+
+async def gloss_utterance(deps: Dependencies, ctx: SignContext, d, alive: Callable[[], bool],
+                          timings: dict) -> Glossed | dict | None:
+    """The gloss for one sentence, checked: a Glossed, a failure body, or None (nothing to sign, or stale).
+    Caption preparation (voice/prepare.py) runs this ahead of time; live audio then only plans."""
     t = time.perf_counter()
     tr = await deps.heavy(deps.translator.translate, ctx.conv, d)
     timings["translateMs"] = (time.perf_counter() - t) * 1000
@@ -379,13 +460,21 @@ async def sign_utterance(deps: Dependencies, ctx: SignContext, d, utt_id: str, s
         tr = Translation(tr.english, checked.gloss, "ok", tr.usage, tr.extras)
     if hasattr(deps.translator, "remember"):
         deps.translator.remember(ctx.conv, tr.english, tr.gloss)
-    t = time.perf_counter()
-    duration = deps.duration
     if deps.motion is not None and deps.motion.available:
         from .motion import names_in, tidy_gloss
         tidy = tidy_gloss(tr.gloss, deps.motion, names_in(tr.gloss, [w.text for w in d.words]))
         if tidy != tr.gloss:   # NOVEMBER2000 -> NOVEMBER 2000, FOR-FUN -> FOR FUN: signed, not spelled
             tr = Translation(tr.english, tidy, tr.outcome, tr.usage, {**(tr.extras or {}), "tidied": True})
+    return Glossed(tr, checked, choice)
+
+
+async def plan_utterance(deps: Dependencies, ctx: SignContext, d, g: Glossed, utt_id: str, speaker: str,
+                         confidence: float, slot, timings: dict) -> dict:
+    """Signing plan and motion for one sentence's Delivery and its checked gloss. Quick: no model calls."""
+    tr, checked, choice = g.tr, g.checked, g.choice
+    t = time.perf_counter()
+    duration = deps.duration
+    if deps.motion is not None and deps.motion.available:
         duration = deps.motion.lookup_for(tr.gloss, [w.text for w in d.words])   # names are spelled
     plan = await asyncio.to_thread(build_plan, d, tr.gloss, duration, deps.params, None, ctx.affect_state, slot)
     timings["planMs"] = (time.perf_counter() - t) * 1000

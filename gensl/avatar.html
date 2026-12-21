@@ -291,7 +291,7 @@ function playNow(item){
   const rate = item.duration > 0 ? THREE.MathUtils.clamp(natural / item.duration, 0.7, 2) : 1;
   const S = {en: item.text || '', words: words.length ? words : ['…'], face: faceFor(item.nmm, item.face),
              mouthing: item.mouthing !== false, rest: item.rest, skip};
-  if(item.mouth && MOUTHS[item.mouth]){ mouthBefore ??= mouth; mouth = item.mouth; mouthT0 = clock.elapsedTime; }
+  if(item.mouth && MOUTHS[item.mouth]){ mouthBefore ??= mouth; mouth = item.mouth; mouthT0 = clock.getElapsed(); }
   return new Promise(res => startSeq(S, keys, rate, r => res({...r, skipped: words.filter((w, i) => skip.has(i)), seconds: +(natural / rate).toFixed(2)})));
 }
 const signAvatar = window.signAvatar = {
@@ -306,7 +306,7 @@ const signAvatar = window.signAvatar = {
   },
   stop(){ if(seq) seq.t = seq.end; if(mseq) endMotion(true); },
   setFace(name, strength){ if(FACES[name]) face = name; if(strength != null) amount = +strength; },
-  setMouth(name){ if(MOUTHS[name]){ mouth = name; mouthT0 = clock.elapsedTime; } },
+  setMouth(name){ if(MOUTHS[name]){ mouth = name; mouthT0 = clock.getElapsed(); } },
   setHandshape(name){ if(name in HANDS){ if(seq) seq.t = seq.end; hand = name; } },
   setSpeed(x){ speed = THREE.MathUtils.clamp(Number.isFinite(+x) ? +x : 1, 0, 3); }   // 0 pauses (e.g. when the video pauses)
 };
@@ -967,8 +967,8 @@ function buttons(el, names, onPick, start){
 let mouthBefore = null;
 let face = 'Neutral', hand = 'Rest', amount = 0.8, ready = false, mouth = 'None', mouthT0 = 0, mouthW = 0, mouthDbg = '';
 buttons($('faces'), Object.keys(FACES), n=>{face=n}, face);
-buttons($('mouths'), Object.keys(MOUTHS), n=>{ mouth = n; mouthT0 = clock.elapsedTime; $('mouthHint').textContent = MOUTHS[n].hint ? n + ': ' + MOUTHS[n].hint + '.' : 'No mouth shape.'; }, mouth);
-window._mouth = n=>{ mouth = n; mouthT0 = clock.elapsedTime; };
+buttons($('mouths'), Object.keys(MOUTHS), n=>{ mouth = n; mouthT0 = clock.getElapsed(); $('mouthHint').textContent = MOUTHS[n].hint ? n + ': ' + MOUTHS[n].hint + '.' : 'No mouth shape.'; }, mouth);
+window._mouth = n=>{ mouth = n; mouthT0 = clock.getElapsed(); };
 window._mouthDbg = ()=>mouthDbg;
 buttons($('hands'), Object.keys(HANDS), n=>{ if(seq){ seq.t = seq.end; } hand=n; }, hand);
 buttons($('cams'), Object.keys(CAMS), n=>frame(CAMS[n], true), 'Upper body');
@@ -1605,7 +1605,7 @@ function frame(which, smooth){
 const tmpM = new THREE.Matrix4(); let syncList = [], syncRoot = null; const tmpA = new THREE.Quaternion(), tmpB = new THREE.Quaternion(), tmpC = new THREE.Quaternion();
 
 const weights = new Map(); let blinkAt = 2, blink = 0, signMix = 0, shake = 0;
-const clock = new THREE.Clock();
+const clock = new THREE.Timer();   // THREE.Clock is deprecated in three.js; a Timer needs update() once a frame
 const tmpQ = new THREE.Quaternion();
 window._dbg = ()=>({ready, RAW, signMix, hand, n:Object.keys(bones).length, sync:syncPairs.filter(([d,c])=>d===window._bones['upperarm_l']||c===window._bones['upperarm_l']).map(([d,c])=>d.name+'->'+c.name)});
 // The draw loop. The next frame is requested first, so an error in one frame can never stop the avatar for good
@@ -1627,7 +1627,8 @@ function recoverFrame(err){
   if(tickErrors === 1 && window.parent !== window) window.parent.postMessage({type: 'gensl.error', message: 'avatar frame error: ' + String(err && err.message || err)}, '*');
 }
 function drawFrame(){
-  const dt = Math.min(clock.getDelta(), 0.05), t = clock.elapsedTime;
+  clock.update();
+  const dt = Math.min(clock.getDelta(), 0.05), t = clock.getElapsed();
   if(camAnim){ const k = Math.min((performance.now()-camAnim.s)/700, 1), e = k<.5?2*k*k:1-(-2*k+2)**2/2;
     camera.position.lerpVectors(camAnim.p0, camAnim.p1, e); controls.target.lerpVectors(camAnim.t0, camAnim.t1, e); if(k===1) camAnim=null; }
   if(ready && !RAW){

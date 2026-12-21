@@ -20,7 +20,8 @@ from fastapi.responses import JSONResponse, Response, HTMLResponse
 from generator import LocalGenerator
 import config
 from voice.stream import AudioStream, Dependencies, Rehearsal, decode_chunk
-from voice.prepare import VIDEO_ID, PrepareJob, download_audio, downloader_available
+from voice.prepare import VIDEO_ID, CaptionPrepareJob, PrepareJob, download_audio, downloader_available
+from voice.captions import CaptionError, parse as parse_captions
 
 MAX_STREAMS = 4
 STREAM_IDLE_S = 900
@@ -58,6 +59,9 @@ def create_app(generator=None, allowed_origin=None, timeout=120, recogniser=None
     # Whole-video preparation downloads YouTube audio: a demo-only stand-in (voice/prepare.py). Off with
     # "prepare": false in config.json.
     prepare_enabled = config.load().get("prepare", True) is not False if prepare is None else prepare
+    # Preparation from the captions the viewer's browser sends (voice/captions.py): nothing is downloaded, so it
+    # also works on a hosted server. Off with "captionPrepare": false.
+    captions_enabled = config.load().get("captionPrepare", True) is not False
     streams: dict[str, AudioStream] = {}
     jobs: dict[str, PrepareJob] = {}             # whole-video preparation (voice/prepare.py), by job id
     rehearsal = Rehearsal(Path(rehearsal_dir) if rehearsal_dir else Path(__file__).resolve().parent / "rehearsal")
@@ -180,7 +184,8 @@ def create_app(generator=None, allowed_origin=None, timeout=120, recogniser=None
                 "recogniser": getattr(d.recogniser, "name", "unknown"),
                 "motion": d.motion.info() if d.motion is not None else {"available": False},
                 "signir": {"available": bool(d.signir and d.signir.available), "scorer": getattr(d.signir, "scorer", None)},
-                "prepare": {"available": prepare_enabled and fetch_audio is not None and (fetch_audio is not download_audio or downloader_available())},
+                "prepare": {"available": prepare_enabled and fetch_audio is not None and (fetch_audio is not download_audio or downloader_available()),
+                            "captions": captions_enabled},
                 "translation": {**base.get("generation", {}), **(d.translator.info() if hasattr(d.translator, "info") else {}),
                                 "choose": d.choose if (d.choose or {}).get("mode", "off") != "off" else None},
                 "prompts": base.get("prompts", [])}
@@ -195,14 +200,19 @@ def create_app(generator=None, allowed_origin=None, timeout=120, recogniser=None
     async def open_stream(request: Request):
         try:
             body = await body_json(request)
-            assert set(body) <= {"videoKey", "keepRehearsal"} and isinstance(body.get("videoKey"), str)
+            assert set(body) <= {"videoKey", "keepRehearsal", "prepareJobId"} and isinstance(body.get("videoKey"), str)
             assert 0 < len(body["videoKey"]) <= 200 and isinstance(body.get("keepRehearsal", False), bool)
+            assert isinstance(body.get("prepareJobId", ""), str)
         except (ValueError, AssertionError, TypeError):
             return error("invalid_request")
         if len(streams) >= MAX_STREAMS:
             return error("config_error", "Too many active streams")
+        # With a caption job for the same video, the stream signs its sentences with the prepared glosses.
+        guide = jobs.get(body.get("prepareJobId", ""))
+        if not isinstance(guide, CaptionPrepareJob) or guide.video_key != body["videoKey"]:
+            guide = None
         sid = str(uuid.uuid4())
-        streams[sid] = AudioStream(sid, body["videoKey"], deps(), rehearsal, body.get("keepRehearsal", False))
+        streams[sid] = AudioStream(sid, body["videoKey"], deps(), rehearsal, body.get("keepRehearsal", False), guide)
         return JSONResponse({"streamId": sid}, status_code=201)
 
     @app.post("/v1/streams/{sid}/audio")
@@ -260,25 +270,33 @@ def create_app(generator=None, allowed_origin=None, timeout=120, recogniser=None
     async def open_prepare(request: Request):
         try:
             body = await body_json(request)
-            assert set(body) <= {"videoKey", "videoId", "keepRehearsal", "fromMs"}
+            assert set(body) <= {"videoKey", "videoId", "keepRehearsal", "fromMs", "captions"}
             assert isinstance(body.get("videoKey"), str) and 0 < len(body["videoKey"]) <= 200
             assert isinstance(body.get("videoId"), str) and VIDEO_ID.fullmatch(body["videoId"])
             assert isinstance(body.get("keepRehearsal", False), bool)
             assert isinstance(body.get("fromMs", 0), (int, float)) and body.get("fromMs", 0) >= 0
-        except (ValueError, AssertionError, TypeError):
+            captions = parse_captions(body["captions"]) if "captions" in body else None
+        except (ValueError, AssertionError, TypeError, CaptionError):
             return error("invalid_request")
-        if not prepare_enabled or fetch_audio is None:
+        if captions is not None and not captions_enabled:
+            return error("config_error", "Preparation from captions is turned off")
+        if captions is None and (not prepare_enabled or fetch_audio is None):
             return error("config_error", "Whole-video preparation is turned off")
+        kind = CaptionPrepareJob if captions is not None else PrepareJob
         for jid, j in jobs.items():          # the same video again (another tab, or a reload): share the job
-            if j.video_key == body["videoKey"] and j.phase != "failed" and not j.closed:
+            if j.video_key == body["videoKey"] and type(j) is kind and j.phase != "failed" and not j.closed:
                 j.seek(body.get("fromMs", 0))
                 return JSONResponse({"jobId": jid}, status_code=201)
         if len(jobs) >= MAX_STREAMS:
             oldest = min(jobs, key=lambda k: jobs[k].touched)
             await jobs.pop(oldest).close()
         jid = str(uuid.uuid4())
-        jobs[jid] = PrepareJob(jid, body["videoKey"], body["videoId"], deps(), rehearsal,
-                               body.get("keepRehearsal", False), body.get("fromMs", 0), fetch_audio)
+        if captions is not None:
+            jobs[jid] = CaptionPrepareJob(jid, body["videoKey"], captions, deps(), rehearsal,
+                                          body.get("keepRehearsal", False), body.get("fromMs", 0))
+        else:
+            jobs[jid] = PrepareJob(jid, body["videoKey"], body["videoId"], deps(), rehearsal,
+                                   body.get("keepRehearsal", False), body.get("fromMs", 0), fetch_audio)
         return JSONResponse({"jobId": jid}, status_code=201)
 
     @app.post("/v1/prepare/{jid}/status")

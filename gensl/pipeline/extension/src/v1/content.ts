@@ -2,6 +2,11 @@
  * Content script for the audio-driven ASL avatar (spec asl-interpreter-avatar, Phase 3).
  *
  * Flow: ASL button -> consent (trusted click) -> then one of:
+ * - **Captions + voice** (first choice): the page's own caption track (captionsMain.ts) is sent to the service,
+ *   which translates every sentence into gloss ahead of time, from the viewer's position on. The video's audio
+ *   is still captured as it plays: when a sentence has been spoken, its ready gloss is planned with the
+ *   speaker's live voice (pace, stress, pauses) and signed about half a second later. Only the parts that need
+ *   the voice run live, so the live work is small.
  * - **Prepared** (normal): the local service downloads the video's whole audio once and signs every
  *   sentence in the background, starting at the viewer's position, even while paused. Finished
  *   sentences are played at their speech times, in sync with the video. Playback is never blocked: a
@@ -14,6 +19,7 @@ import { classifyPage } from '../core/page';
 import { sha256Hex } from '../core/consent';
 import { focusPlayer, player, video as findVideo } from '../content/youtubeDom';
 import { AudioCapture } from './audioCapture';
+import { captionsFor } from './captionsBridge';
 import { AvatarFrame } from './avatarFrame';
 import { motionGaps, toAvatarItem, unknownSigns } from './avatarItem';
 import { Overlay, type StatusTone } from './overlay';
@@ -29,6 +35,7 @@ const OFFLINE=__SLG_HOSTED__
  ?'The GenSL signing server is not answering right now. It may be switched off or busy; try again later.'
  :'The signing service on this computer is not running. Start it, then retry.';
 const PREPARE_POLL_MS=1000;
+const GUIDE_KEEP_MS=60_000;   // a finished caption job is still asked about now and then, so the service keeps it
 type Mode='off'|'consent'|'connecting'|'prepared'|'live'|'rehearsal'|'offline'|'no_audio'|'declined';
 
 let settings:V1Settings={...DEFAULTS};
@@ -52,6 +59,7 @@ let jobId:string|null=null;   // whole-video preparation job
 let jobSeq=0;
 let jobTimer:ReturnType<typeof setInterval>|null=null;
 let prep:PrepareStatus|null=null;
+let guided=false;             // the live stream signs glosses made ahead from the captions (jobId is that job)
 let noteUntil=0;              // a note that must stay readable for a while (why signing fell back to listening)
 
 const send=(m:V1Request):Promise<V1Reply>=>chrome.runtime.sendMessage(m).catch(()=>({ok:false,failure:'service_unreachable'} as V1Reply));
@@ -107,8 +115,8 @@ function setStatus(text:string,tone:StatusTone='live',retry=false){
 /** Status while nothing is being signed: translating (the slow part, about 6 s a sentence on a laptop), listening, or waiting. */
 function idleStatus(){
  if(mode!=='live'||queue.isBusy||queue.waitingCount>0||Date.now()<noteUntil)return;
- if(pending>0){setStatus('Translating what was just said…','busy');return;}
- setStatus(attachedVideo&&!attachedVideo.paused?'Listening':'Waiting for the video to play');
+ if(pending>0){setStatus(guided?'Fitting the next sentence to the voice…':'Translating what was just said…','busy');return;}
+ setStatus((attachedVideo&&!attachedVideo.paused?'Listening':'Waiting for the video to play')+guideNote());
 }
 /** The player-bar button when YouTube's bar is there, otherwise the floating fallback button. */
 function showToggle(){
@@ -239,9 +247,61 @@ async function begin(){
  attach(v);
  mode='connecting';setStatus('Connecting to the signing service…','busy');
  const key=await videoKey(videoId);
+ if(await startGuided(key,v,gen))return;
+ if(gen!==generation)return;
  if(await startPrepared(key,gen))return;
  if(gen!==generation)return;
  await startLive(key,v,gen);
+}
+
+/** How far the translation from captions has got, for the status line (empty when not used). */
+function guideNote(){
+ if(!guided||!prep)return '';
+ if(prep.phase==='failed')return ' · captions could not be used, so speech is recognised live';
+ if(prep.phase==='complete')return ' · whole video translated from captions';
+ return ` · ${Math.round(prepFraction()*100)}% translated from captions`;
+}
+
+// ---------------------------------------------------------------- captions + voice
+/**
+ * Sends the page's captions to the service to translate the whole video ahead of time, and opens a live stream
+ * that signs those glosses in time with the speaker's voice. False when there are no captions or the service
+ * cannot use them (then the other ways are tried).
+ */
+async function startGuided(key:string,v:HTMLVideoElement,gen:number):Promise<boolean>{
+ setStatus('Reading the video’s captions…','busy');
+ const track=await captionsFor(videoId!);
+ if(gen!==generation)return true;
+ if(!track)return false;
+ const r=await send({kind:'v1.prepare',videoKey:key,videoId:videoId!,keepRehearsal:settings.keepRehearsal,fromMs:videoMs(),captions:track});
+ if(gen!==generation){if(r.ok&&'jobId' in r)void send({kind:'v1.prepareClose',jobId:r.jobId});return true;}
+ if(!r.ok||!('jobId' in r)){
+  if(!r.ok&&r.failure!=='service_error'){onServiceFailure(r.failure);return true;}
+  return false;
+ }
+ jobId=r.jobId;jobSeq=0;prep=null;guided=true;
+ await startLive(key,v,gen,r.jobId);
+ if(gen!==generation)return true;
+ if(mode!=='live'){await closeJob();return true;}      // saved rehearsal plans, or the stream did not open
+ jobTimer=setInterval(()=>void pollGuide(),PREPARE_POLL_MS);
+ void pollGuide();
+ return true;
+}
+let guideAskedAt=0;
+async function pollGuide(){
+ if(mode!=='live'||!guided||!jobId)return;
+ const done=prep?.phase==='complete'||prep?.phase==='failed';
+ if(done&&Date.now()-guideAskedAt<GUIDE_KEEP_MS)return;
+ guideAskedAt=Date.now();
+ const id=jobId,gen=generation;
+ const r=await send({kind:'v1.prepareStatus',jobId:id,after:jobSeq,positionMs:videoMs()});
+ if(gen!==generation||id!==jobId)return;
+ if(!r.ok||!('prepare' in r))return;          // the live stream reports a service that went away
+ prep=r.prepare;
+ const progress=prep.phase==='complete'||prep.phase==='failed'?null:prepFraction();
+ overlay.progress(progress);
+ button.set(settings.enabled,undefined,undefined,progress);
+ idleStatus();
 }
 
 // ---------------------------------------------------------------- whole-video preparation
@@ -318,12 +378,12 @@ async function fallBackToLive(error:string|null){
 }
 async function closeJob(){
  if(jobTimer)clearInterval(jobTimer);jobTimer=null;
- const id=jobId;jobId=null;prep=null;overlay.progress(null);button.set(settings.enabled,undefined,undefined,null);
+ const id=jobId;jobId=null;prep=null;guided=false;guideAskedAt=0;overlay.progress(null);button.set(settings.enabled,undefined,undefined,null);
  if(id)await send({kind:'v1.prepareClose',jobId:id});
 }
 
 // ---------------------------------------------------------------- live (fallback)
-async function startLive(key:string,v:HTMLVideoElement,gen:number){
+async function startLive(key:string,v:HTMLVideoElement,gen:number,prepareJobId?:string){
  if(settings.keepRehearsal){
   const r=await send({kind:'v1.rehearsal',videoKey:key,fromMs:0,toMs:24*3600_000});
   if(gen!==generation)return;
@@ -334,7 +394,7 @@ async function startLive(key:string,v:HTMLVideoElement,gen:number){
   }
   if(!r.ok&&r.failure!=='service_error'){onServiceFailure(r.failure);return;}
  }
- const r=await send({kind:'v1.open',videoKey:key,keepRehearsal:settings.keepRehearsal});
+ const r=await send({kind:'v1.open',videoKey:key,keepRehearsal:settings.keepRehearsal,...(prepareJobId?{prepareJobId}:{})});
  if(gen!==generation){if(r.ok&&'streamId' in r)void send({kind:'v1.close',streamId:r.streamId});return;}
  if(!r.ok||!('streamId' in r)){onServiceFailure(r.ok?'malformed':r.failure);if(mode==='connecting'){mode='offline';setStatus('Could not start signing. Retry?','warn',true);}return;}
  streamId=r.streamId;lastSeq=0;pending=0;queue.clear();queue.resetSeen();

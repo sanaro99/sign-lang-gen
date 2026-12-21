@@ -7,7 +7,7 @@
 import { sha256Hex } from '../core/consent';
 import type { AudioDisclosure } from './protocol';
 
-export type AudioDataKind='video_audio'|'video_address'|'recognised_text'|'gloss';
+export type AudioDataKind='video_audio'|'video_address'|'caption_text'|'recognised_text'|'gloss';
 export interface AudioRecipient {
  role:'generation_service'|'model_provider'|'signing_renderer';
  name:string; origin?:string; model?:string;
@@ -17,6 +17,7 @@ export interface AudioRecipient {
 
 const KIND_LABEL:Record<AudioDataKind,string>={video_audio:'audio of the current video',
  video_address:'which video you are watching, to download its whole audio from YouTube and prepare the signing ahead of time',
+ caption_text:'the video\u2019s captions, read from YouTube\u2019s player in this browser, to translate the signing ahead of time',
  recognised_text:'text recognised from that audio',gloss:'ASL gloss and signing plans'};
 const ROLE_LABEL:Record<AudioRecipient['role'],string>={generation_service:'Local service',
  model_provider:'Translation model',signing_renderer:'Signing avatar'};
@@ -29,8 +30,9 @@ export class InfoError extends Error {}
 
 /** Validates the parts of `/v1/info` the disclosure needs. Throws InfoError. */
 export function recipientsFromInfo(raw:unknown,serviceOrigin:string):AudioRecipient[]{
- const info=raw as {contractVersion?:unknown;recipients?:unknown;prepare?:{available?:unknown}}|null;
+ const info=raw as {contractVersion?:unknown;recipients?:unknown;prepare?:{available?:unknown;captions?:unknown}}|null;
  const prepares=info?.prepare?.available===true;
+ const captions=info?.prepare?.captions===true;
  if(!info||info.contractVersion!=='1'||!Array.isArray(info.recipients)||info.recipients.length===0||info.recipients.length>8)
   throw new InfoError('Service info is not contract v1');
  const out:AudioRecipient[]=[];
@@ -39,7 +41,9 @@ export function recipientsFromInfo(raw:unknown,serviceOrigin:string):AudioRecipi
   if(role!=='generation_service'&&role!=='model_provider')throw new InfoError('Unknown recipient role');
   if(typeof name!=='string'||!name.trim()||name.length>200)throw new InfoError('Recipient has no name');
   if(loc!=='this_device'&&loc!=='remote')throw new InfoError('Recipient has no declared location');
-  const receives:AudioDataKind[]=role==='generation_service'?(prepares?['video_audio','video_address']:['video_audio']):['recognised_text'];
+  const receives:AudioDataKind[]=role==='generation_service'
+   ?['video_audio',...(prepares?['video_address' as const]:[]),...(captions?['caption_text' as const]:[])]
+   :['recognised_text',...(captions?['caption_text' as const]:[])];
   const rec:AudioRecipient={role,name,declaredLocation:loc,receives};
   if(role==='generation_service')rec.origin=serviceOrigin;
   else if(typeof r['origin']==='string')rec.origin=r['origin'];

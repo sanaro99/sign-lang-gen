@@ -38,6 +38,10 @@ export const DEFAULT_ENTRIES = Object.freeze([
   // Audio-driven overlay with the Bruce avatar (spec asl-interpreter-avatar). The caption-driven
   // November demo (src/content, src/sw) stays in the source tree and its tests, but is no longer built.
   { name: 'content', entry: 'src/v1/content.ts', format: 'iife' },
+  // Runs in the page itself to read the caption track YouTube's player loads (captionsMain.ts).
+  { name: 'captions', entry: 'src/v1/captionsMain.ts', format: 'iife' },
+  // The audio worklet that copies the video's sound for listening (audioCapture.ts).
+  { name: 'capture-worklet', entry: 'src/v1/captureWorklet.ts', format: 'iife' },
   { name: 'sw', entry: 'src/v1/sw.ts', format: 'esm' },
 ]);
 
