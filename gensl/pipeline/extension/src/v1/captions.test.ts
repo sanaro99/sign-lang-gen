@@ -63,12 +63,28 @@ describe('captions through the service worker', () => {
   expect(await router.route({kind:'v1.open',videoKey:vkey,keepRehearsal:false,prepareJobId:job},'1')).toEqual({ok:true,streamId:job});
   expect((bodies['/v1/streams'] as {prepareJobId:unknown}).prepareJobId).toBe(job);
  });
+ it('does not send captions the viewer was not told about', async () => {
+  const info={contractVersion:'1',mode:'live',prepare:{available:true},
+   recipients:[{role:'generation_service',name:'Local service',declaredLocation:'this_device',receives:['video_audio']}]};
+  const paths:string[]=[];
+  const fetcher=(async(url:string)=>{
+   paths.push(url.replace('http://s',''));
+   return url.endsWith('/v1/info')?new Response(JSON.stringify(info)):new Response(JSON.stringify({jobId:job}),{status:201});
+  }) as unknown as typeof fetch;
+  const fp=(await buildAudioDisclosure(recipientsFromInfo(info,'http://s'))).fingerprint;
+  const router=createV1Router({fetcher,origin:'http://s',flavor:'demo',loadConsent:async()=>({fingerprint:fp,decision:'accepted'})});
+  expect(await router.route({kind:'v1.prepare',videoKey:vkey,videoId:vid,keepRehearsal:false,fromMs:0,captions:track},'1')).toEqual({ok:false,failure:'service_error'});
+  expect(paths).not.toContain('/v1/prepare');
+ });
  it('tells the viewer that captions are sent, and asks again when that changes', async () => {
   const base={contractVersion:'1',mode:'live',prepare:{available:false},
    recipients:[{role:'generation_service',name:'Local service',declaredLocation:'this_device',receives:['video_audio']}]};
   const without=await buildAudioDisclosure(recipientsFromInfo(base,'http://s'));
   const withCaps=await buildAudioDisclosure(recipientsFromInfo({...base,prepare:{available:false,captions:true}},'http://s'));
   expect(withCaps.lines.join(' ')).toMatch(/captions/);
+  expect(withCaps.summary).toMatch(/captions/);
+  expect(withCaps.captions).toBe(true);
+  expect(without.captions).toBe(false);
   expect(without.lines.join(' ')).not.toMatch(/captions/);
   expect(withCaps.fingerprint).not.toBe(without.fingerprint);
  });

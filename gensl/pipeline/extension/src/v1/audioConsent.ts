@@ -71,9 +71,11 @@ export async function buildAudioDisclosure(recipients:readonly AudioRecipient[])
   return `${id.join(', ')}. Location: ${r.declaredLocation==='this_device'?'this device':'off this device'}. Receives: ${r.receives.map(k=>KIND_LABEL[k]).join(', ')}.`;
  });
  const downloads=all.some(r=>r.receives.includes('video_address'));
+ const captions=all.some(r=>r.receives.includes('caption_text'));
  const summary=allOnDevice
   ?'The audio of the video you are watching is processed on this computer. Nothing is sent off your device. Audio is kept in memory only and discarded once each sentence is processed.'
+   +(captions?' To translate ahead of time, the video\u2019s captions are read from YouTube\u2019s player in this browser and sent to the local service.':'')
    +(downloads?' To have the signing ready ahead of time, the local service downloads the video\u2019s whole audio from YouTube; the downloaded file is deleted as soon as it is read.':'')
   :'The audio of the video you are watching, or text recognised from it, will be sent off your device to the recipients below.';
- return {fingerprint:await sha256Hex(canonical(all)),summary,lines,allOnDevice};
+ return {fingerprint:await sha256Hex(canonical(all)),summary,lines,allOnDevice,captions};
 }

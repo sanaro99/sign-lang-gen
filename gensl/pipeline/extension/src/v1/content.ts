@@ -59,6 +59,7 @@ let jobId:string|null=null;   // whole-video preparation job
 let jobSeq=0;
 let jobTimer:ReturnType<typeof setInterval>|null=null;
 let prep:PrepareStatus|null=null;
+let captionsAgreed=false;     // the consent the viewer gave covers reading the video's captions
 let guided=false;             // the live stream signs glosses made ahead from the captions (jobId is that job)
 let noteUntil=0;              // a note that must stay readable for a while (why signing fell back to listening)
 
@@ -269,8 +270,9 @@ function guideNote(){
  * cannot use them (then the other ways are tried).
  */
 async function startGuided(key:string,v:HTMLVideoElement,gen:number):Promise<boolean>{
+ if(!captionsAgreed)return false;            // this service does not take captions, so the viewer was not asked
  setStatus('Reading the video’s captions…','busy');
- const track=await captionsFor(videoId!);
+ const track=await captionsFor(videoId!,adPlaying()?30_000:10_000);   // an advertisement plays first: wait for the video
  if(gen!==generation)return true;
  if(!track)return false;
  const r=await send({kind:'v1.prepare',videoKey:key,videoId:videoId!,keepRehearsal:settings.keepRehearsal,fromMs:videoMs(),captions:track});
@@ -462,6 +464,7 @@ function unmountOverlay(){
 async function askConsent(){
  const r=await send({kind:'v1.disclosure'});
  if(!r.ok||!('disclosure' in r)){mode='offline';setStatus(OFFLINE,'warn',true);return;}
+ captionsAgreed=r.disclosure.captions;
  if(settings.consent?.decision==='accepted'&&settings.consent.fingerprint===r.disclosure.fingerprint&&mode!=='consent'){overlay.hideConsent();return;}
  mode='consent';setStatus('Waiting for your consent to process this video’s audio','note');
  overlay.showConsent(r.disclosure);
@@ -491,6 +494,7 @@ async function activate(){
  const r=await send({kind:'v1.disclosure'});
  if(!r.ok||!('disclosure' in r)){mode='offline';setStatus(OFFLINE,'warn',true);return;}
  const c=settings.consent;
+ captionsAgreed=r.disclosure.captions;
  if(c?.decision==='accepted'&&c.fingerprint===r.disclosure.fingerprint)await begin();
  else if(c?.decision==='declined'&&c.fingerprint===r.disclosure.fingerprint){mode='declined';setStatus('Audio processing declined. Click the signer, then Settings, to review.','note');}
  else{mode='consent';setStatus('Waiting for your consent to process this video’s audio','note');overlay.showConsent(r.disclosure);}

@@ -7,7 +7,7 @@ from pathlib import Path
 import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from voice.captions import CaptionError, parse, sentences, text_delivery
+from voice.captions import CaptionError, parse, sentences, span, text_delivery
 from voice.delivery import Word
 from test_voice_stream import ORIGIN, FakeRecogniser, FakeSignIR, FakeTranslator, Generator, chunks, poll, run, speech
 
@@ -26,6 +26,21 @@ def asr_cues(words, offset=START):
     return {"kind": "asr", "cues": cues}
 
 
+def test_rolling_speech_recognition_lines_do_not_stretch_words_over_pauses():
+    # As YouTube sends them: each line stays on screen about 5 s while the next rolls in 2 s later, and a stray
+    # full stop or zero-width space can sit in a word list.
+    c = parse({"kind": "asr", "lang": "en", "cues": [
+        {"startMs": 0, "endMs": 5000, "words": [[0, "we"], [300, "made"], [600, "bread\u200b"]]},
+        {"startMs": 2000, "endMs": 7000, "words": [[0, "."], [1200, "then"], [1500, "we"], [1800, "ate"]]},
+        {"startMs": 6000, "endMs": 11000, "words": [[0, "it"], [400, "all"]]}]})
+    assert [w.text for w in c.words] == ["we", "made", "bread.", "then", "we", "ate", "it", "all"]
+    bread = c.words[2]
+    assert bread.end_ms == 600 + 400 + 70 * len("bread.")    # not 3200, where "then" starts after a pause
+    groups = sentences(c.words)
+    assert [" ".join(w.text for w in g) for g in groups] == ["we made bread.", "then we ate", "it all"]
+    assert span(groups[0]).end_ms < 1500
+
+
 def test_speech_recognition_captions_become_timed_words_without_repeats_or_labels():
     c = parse({"kind": "asr", "lang": "en", "cues": [
         {"startMs": 1000, "endMs": 3000, "words": [[0, "so"], [400, "today"]]},
@@ -33,7 +48,8 @@ def test_speech_recognition_captions_become_timed_words_without_repeats_or_label
         {"startMs": 3000, "endMs": 4000, "text": "[Music]"},
         {"startMs": 5000, "endMs": 6000, "words": [[0, "we"], [300, "cook"]]}]})
     assert [(w.text, w.start_ms) for w in c.words] == [("so", 1000), ("today", 1400), ("we", 5000), ("cook", 5300)]
-    assert c.words[0].end_ms == 1400 and c.words[-1].end_ms == 6000
+    assert c.words[0].end_ms == 1400                        # the next word's start
+    assert c.words[-1].end_ms == 5300 + 400 + 70 * 4        # not the line's end: a guess at the word's length
 
 
 def test_uploaded_captions_share_each_line_time_evenly():

@@ -5,8 +5,9 @@ browser already loads the video's captions. The extension sends them here (see a
 `captions`), and preparation then works from the caption text: every sentence is translated and planned
 ahead of time, even while the video is paused, with no speech recognition.
 
-The cost is the voice. Captions carry words and their times, not how they were said, so each sentence gets a
-neutral Delivery: normal voice level, the speaker's usual rate, no emphasis. Questions and negation still
+The cost is the voice. Captions carry words and their times, not how they were said. When the video's audio is
+also heard as it plays (voice/stream.py with a guide), each sentence's ready gloss is planned with the live voice;
+otherwise it gets a neutral Delivery: normal voice level, the speaker's usual rate, no emphasis. Questions and negation still
 come from the words (voice/plan.py reads English question word order when captions lose the "?").
 
 Captions come in two kinds. Speech-recognition captions ("asr") have a time for every word but usually no
@@ -30,6 +31,9 @@ MAX_VIDEO_MS = 3 * 3600_000
 SENTENCE_GAP_MS = 700          # a pause this long ends a sentence when captions have no punctuation
 MAX_SENTENCE_WORDS = 28
 MAX_SENTENCE_MS = 12_000
+MAX_WORD_MS = 1500             # captions give when a word starts, not how long it lasts: see word_end_ms
+ZERO_WIDTH = re.compile("[\u200b\u200c\u200d\ufeff]")
+ONLY_PUNCT = re.compile(r"^[^\w]+$")
 SENTENCE_END = re.compile(r"[.?!]+[\"')\]]*$")
 NOT_SPEECH = re.compile(r"^[\[(♪].*[\])♪]$|^♪+$")      # [Music], (applause), ♪
 
@@ -75,9 +79,9 @@ def parse(raw: object) -> Captions:
                         and not isinstance(p[0], bool) and math.isfinite(p[0]) and 0 <= p[0] <= MAX_VIDEO_MS
                         and isinstance(p[1], str) and len(p[1]) <= 100):
                     raise CaptionError("cue word")
-                timed += [(s + p[0], t) for t in p[1].split()]
+                timed += [(s + p[0], t) for t in ZERO_WIDTH.sub("", p[1]).split()]
         else:
-            tokens = text.split()
+            tokens = ZERO_WIDTH.sub("", text).split()
             step = (e - s) / max(1, len(tokens))
             timed = [(s + i * step, t) for i, t in enumerate(tokens)]
         for i, (t0, w) in enumerate(timed):
@@ -86,23 +90,36 @@ def parse(raw: object) -> Captions:
     return Captions(kind, _tidy(words))
 
 
+def word_end_ms(w: Word, next_start: float | None) -> int:
+    """When a caption word ends. Captions only say when it starts; the end they imply (the next word, or the end of
+    the caption line, which stays on screen through any pause) can be seconds late. Speech-recognition lines also
+    overlap: each stays up while the next one rolls in. So a word ends at the next word's start, but no later than
+    a generous guess at its spoken length. That keeps real pauses visible (they split sentences) and lets a
+    sentence's signing start soon after its last word, not after the pause that follows it."""
+    longest = min(MAX_WORD_MS, 400 + 70 * len(w.text))
+    end = w.start_ms + longest
+    if next_start is not None:
+        end = min(end, next_start)
+    if w.end_ms > w.start_ms:
+        end = min(end, w.end_ms)
+    return int(max(w.start_ms, end))
+
+
 def _tidy(words: list[Word]) -> list[Word]:
-    """Time order, no repeats (speech-recognition captions roll each line twice), no [Music]-style labels, and
-    each word ending no later than the next one starts."""
+    """Time order, no repeats (speech-recognition captions roll each line twice), no [Music]-style labels, stray
+    punctuation joined to the word before it, and word ends from word_end_ms."""
     seen, out = set(), []
     for w in sorted(words, key=lambda w: (w.start_ms, w.text)):
         if (w.start_ms, w.text) in seen or NOT_SPEECH.match(w.text):
             continue
         seen.add((w.start_ms, w.text))
+        if ONLY_PUNCT.match(w.text):
+            if out:
+                out[-1] = Word(out[-1].text + w.text, out[-1].start_ms, out[-1].end_ms)
+            continue
         out.append(w)
-    for i in range(len(out) - 1):
-        nxt = out[i + 1].start_ms
-        if out[i].end_ms > nxt or out[i].end_ms <= out[i].start_ms:
-            out[i] = Word(out[i].text, out[i].start_ms, max(out[i].start_ms, nxt))
-    if out and out[-1].end_ms <= out[-1].start_ms:
-        last = out[-1]
-        out[-1] = Word(last.text, last.start_ms, last.start_ms + 400)
-    return out
+    return [Word(w.text, w.start_ms, word_end_ms(w, out[i + 1].start_ms if i + 1 < len(out) else None))
+            for i, w in enumerate(out)]
 
 
 def sentences(words: list[Word]) -> list[list[Word]]:

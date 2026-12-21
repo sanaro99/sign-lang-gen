@@ -113,6 +113,8 @@ export interface AudioDisclosure {
  summary:string;
  lines:string[];
  allOnDevice:boolean;
+ /** The viewer is told that the video's captions are read and sent (only then are they). */
+ captions:boolean;
 }
 
 export type V1Reply =

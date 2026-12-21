@@ -21,7 +21,8 @@ interface Player extends HTMLElement {
  setOption?(module:string,option:string,value:unknown):void;
 }
 
-const tracks=new Map<string,CaptionTrack>();      // by video id; the newest response wins
+const tracks=new Map<string,CaptionTrack>();      // by video id; an English track wins over any other
+const english=(lang:string)=>/^en\b/i.test(lang);
 const waiting=new Map<string,((t:CaptionTrack|null)=>void)[]>();
 
 function keep(url:string,text:string){
@@ -34,10 +35,13 @@ function keep(url:string,text:string){
  try{json=JSON.parse(text);}catch{return;}            // only the json3 format is read
  const cues=cuesFromJson3(json);
  if(cues.length===0)return;
- const t:CaptionTrack={kind:u.searchParams.get('kind')==='asr'?'asr':'manual',lang:(u.searchParams.get('lang')??'').slice(0,20),cues};
- // A translated track ("tlang") is not the speech: keep it only if nothing better came.
- if(u.searchParams.get('tlang')&&tracks.has(id))return;
+ // A translated track ("tlang") is in the language it was translated to, not the speaker's.
+ const lang=(u.searchParams.get('tlang')||u.searchParams.get('lang')||'').slice(0,20);
+ const t:CaptionTrack={kind:u.searchParams.get('kind')==='asr'?'asr':'manual',lang,cues};
+ const had=tracks.get(id);
+ if(had&&english(had.lang)&&!english(lang))return;    // the service translates English: keep the English one
  tracks.set(id,t);
+ if(!english(lang))return;                             // a request waits for English
  for(const done of waiting.get(id)??[])done(t);
  waiting.delete(id);
 }
@@ -61,37 +65,53 @@ function patch(){
  XMLHttpRequest.prototype.send=function(this:XMLHttpRequest&{__gensl?:string},...a:unknown[]){
   const u=this.__gensl??'';
   if(u.includes('/api/timedtext'))this.addEventListener('load',()=>{
-   try{keep(u,this.responseType===''||this.responseType==='text'?this.responseText:typeof this.response==='string'?this.response:'');}catch{/* ignore */}
+   try{
+    const r=this.responseType===''||this.responseType==='text'?this.responseText
+     :this.responseType==='json'&&this.response?JSON.stringify(this.response):typeof this.response==='string'?this.response:'';
+    keep(u,r);
+   }catch{/* ignore */}
   });
   return (sendX as (...a:unknown[])=>void).apply(this,a);
  } as typeof XMLHttpRequest.prototype.send;
 }
 
-/** Asks the player to load a caption track for the current video: the speaker's language when it is listed
- *  as speech recognition, else an English track, else the first. Captions show on screen as a result. */
+/** Asks the player to load the video's English captions (uploaded ones before automatic ones, which the player
+ *  does by itself). They show on screen as a result. False when the video has no English captions. */
 function loadTrack(p:Player):boolean{
  const list=p.getPlayerResponse?.()?.captions?.playerCaptionsTracklistRenderer?.captionTracks??[];
- if(list.length===0)return false;
- const pick=list.find(t=>t.kind!=='asr'&&t.languageCode?.startsWith('en'))??list.find(t=>t.languageCode?.startsWith('en'))
-  ??list.find(t=>t.kind==='asr')??list[0]!;
+ const pick=list.find(t=>english(t.languageCode??''));
+ if(!pick)return false;
  try{
   p.loadModule?.('captions');
-  p.setOption?.('captions','track',{languageCode:pick.languageCode,...(pick.kind?{kind:pick.kind}:{})});
+  p.setOption?.('captions','track',{languageCode:pick.languageCode});
   return true;
  }catch{return false;}
 }
 
+/**
+ * Answers the extension with this video's captions. While an advertisement plays the player shows another video,
+ * and the captions module may not be ready at once, so this keeps trying (asking the player again every 1.5 s)
+ * until the track arrives or the time is up.
+ */
 function request(videoId:string,timeoutMs:number){
- const reply=(r:CaptionReply)=>window.postMessage(r,location.origin);
+ const reply=(track:CaptionTrack|null,reason?:string)=>window.postMessage({source:MSG,type:'captions',videoId,track,...(reason?{reason}:{})} satisfies CaptionReply,location.origin);
  const have=tracks.get(videoId);
- if(have){reply({source:MSG,type:'captions',videoId,track:have});return;}
- const p=document.getElementById('movie_player') as Player|null;
- if(!p||p.getVideoData?.()?.video_id!==videoId){reply({source:MSG,type:'captions',videoId,track:null,reason:'no_player'});return;}
- if(!loadTrack(p)){reply({source:MSG,type:'captions',videoId,track:null,reason:'no_captions'});return;}
- let settled=false;
- const done=(t:CaptionTrack|null)=>{if(settled)return;settled=true;reply({source:MSG,type:'captions',videoId,track:t,...(t?{}:{reason:'timeout'})});};
- waiting.set(videoId,[...(waiting.get(videoId)??[]),done]);
- setTimeout(()=>done(null),timeoutMs);
+ if(have&&english(have.lang)){reply(have);return;}
+ const until=Date.now()+timeoutMs;
+ let askedAt=0,settled=false;
+ const done=(t:CaptionTrack|null,reason?:string)=>{if(settled)return;settled=true;clearInterval(timer);reply(t,reason);};
+ waiting.set(videoId,[...(waiting.get(videoId)??[]),t=>done(t)]);
+ const step=()=>{
+  if(settled)return;
+  if(Date.now()>until){done(null,'timeout');return;}
+  const p=document.getElementById('movie_player') as Player|null;
+  if(!p||p.getVideoData?.()?.video_id!==videoId)return;       // not this video yet (an advertisement, or loading)
+  if(Date.now()-askedAt<1500)return;
+  askedAt=Date.now();
+  if(!loadTrack(p))done(null,'no_captions');
+ };
+ const timer=setInterval(step,250);
+ step();
 }
 
 if(!window.__genslCaptions){
@@ -101,6 +121,6 @@ if(!window.__genslCaptions){
   if(e.source!==window)return;
   const d=e.data as {source?:unknown;type?:unknown;videoId?:unknown;timeoutMs?:unknown}|null;
   if(!d||d.source!==MSG||d.type!=='request'||typeof d.videoId!=='string'||!/^[A-Za-z0-9_-]{11}$/.test(d.videoId))return;
-  request(d.videoId,typeof d.timeoutMs==='number'?Math.min(Math.max(d.timeoutMs,1000),20000):8000);
+  request(d.videoId,typeof d.timeoutMs==='number'?Math.min(Math.max(d.timeoutMs,1000),30000):8000);
  });
 }

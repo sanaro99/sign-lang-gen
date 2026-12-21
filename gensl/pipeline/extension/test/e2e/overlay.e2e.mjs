@@ -120,7 +120,7 @@ async function service(route) {
   }
   if (p.startsWith('/v1/prepare/') && req.method() === 'DELETE') return route.fulfill({ status: 204 });
   if (p === '/v1/rehearsal') return json(200, { plans: [] });
-  if (p === '/v1/info') return json(200, { ...fixture.info, prepare: { available: true }, recipients: fixture.info.recipients.map(r => r.role === 'generation_service' ? { ...r, origin: 'http://127.0.0.1:8788' } : r) });
+  if (p === '/v1/info') return json(200, { ...fixture.info, prepare: { available: true, captions: CAPTIONS }, recipients: fixture.info.recipients.map(r => r.role === 'generation_service' ? { ...r, origin: 'http://127.0.0.1:8788' } : r) });
   if (p === '/v1/streams' && req.method() === 'POST') { streamGuide = JSON.parse(req.postData() || '{}').prepareJobId ?? null; return json(201, { streamId: STREAM }); }
   if (p.endsWith('/audio')) { audioChunks++; return route.fulfill({ status: 204 }); }
   if (p.endsWith('/reset')) return route.fulfill({ status: 204 });

@@ -172,6 +172,7 @@ export function createV1Router(deps:Deps){
    }
    if(!(await consented()))return fail('consent_blocked');
    if(msg.kind==='v1.prepare'){
+    if(msg.captions&&!(await disclosure()).captions)return fail('service_error');   // not in what the viewer agreed to
     const r=await call('/v1/prepare',{method:'POST',body:JSON.stringify({videoKey:msg.videoKey,videoId:msg.videoId,keepRehearsal:msg.keepRehearsal,
      fromMs:msg.fromMs,...(msg.captions?{captions:msg.captions}:{})})});
     if(r.status!==201)return fail('service_error');
