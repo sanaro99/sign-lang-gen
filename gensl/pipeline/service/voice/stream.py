@@ -382,6 +382,10 @@ async def sign_utterance(deps: Dependencies, ctx: SignContext, d, utt_id: str, s
     t = time.perf_counter()
     duration = deps.duration
     if deps.motion is not None and deps.motion.available:
+        from .motion import names_in, tidy_gloss
+        tidy = tidy_gloss(tr.gloss, deps.motion, names_in(tr.gloss, [w.text for w in d.words]))
+        if tidy != tr.gloss:   # NOVEMBER2000 -> NOVEMBER 2000, FOR-FUN -> FOR FUN: signed, not spelled
+            tr = Translation(tr.english, tidy, tr.outcome, tr.usage, {**(tr.extras or {}), "tidied": True})
         duration = deps.motion.lookup_for(tr.gloss, [w.text for w in d.words])   # names are spelled
     plan = await asyncio.to_thread(build_plan, d, tr.gloss, duration, deps.params, None, ctx.affect_state, slot)
     timings["planMs"] = (time.perf_counter() - t) * 1000

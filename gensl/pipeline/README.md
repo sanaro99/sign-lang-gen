@@ -177,7 +177,13 @@ python tools/eval_translation.py report --run ../motion-assets/eval/run-01 --dum
   PROBABLY plays MAYBE, DO plays DID, which is the same sign). Both are marked as approximations in the handoff.
   The lists are in `service/voice/wordforms.py`; keep `SAME_SIGN` to clear one-sign pairs.
 - **Pointing glosses with extra marks** (`IX-2P-PL`, `IX-LOC-A`) are pointed, not spelled. Numbers use the
-  number clips.
+  number clips; a number with no clip of its own (60, SIXTY, 2000) is signed digit by digit in one place.
+- **Not spelled needlessly (2026-12-21).** IT, HE and HIM point to the side; US plays WE and ITS plays HIS.
+  Capitalised words that are not names (Earth, Monday, Christmas, English, Deaf, ...) are signed when there
+  is a sign; other capitalised words are still spelled as names. A word and a number run together by the
+  recogniser (NOVEMBER2000) are split, and a hyphenated compound with no sign whose parts have signs (FOR-FUN)
+  plays its parts. On the first minute of a NASA video Bruce spent 40 of 109 seconds of signing spelling words;
+  capitalised words with a sign were about 7 of those seconds.
 - **Third-person points with extra marks aim to the side**, not at the viewer.
 - **A retry that adds stray points or grows much longer is thrown away**, even when SignIR prefers it.
 - **Left behind:** the recorded-video (WLASL) path, because those clips are non-commercial, along with the

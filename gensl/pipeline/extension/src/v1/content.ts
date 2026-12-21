@@ -19,7 +19,7 @@ import { motionGaps, toAvatarItem, unknownSigns } from './avatarItem';
 import { Overlay, type StatusTone } from './overlay';
 import { PlayerButton, type Tone } from './playerButton';
 import type { AudioChunk, PrepareStatus, ServicePlan, V1Reply, V1Request } from './protocol';
-import { PLAY_GRACE_MS, RehearsalTimeline, settleWithin, SignQueue } from './signQueue';
+import { CatchUp, PLAY_GRACE_MS, RehearsalTimeline, settleWithin, SignQueue, type Start } from './signQueue';
 import { DEFAULTS, load, save, type V1Settings } from './settings';
 
 const POLL_MS=400;
@@ -38,6 +38,8 @@ let timeline:RehearsalTimeline|null=null;
 let wasAd=false;
 let generation=0;            // bumps on every teardown; late async results from older generations are ignored
 const queue=new SignQueue();
+const catchUp=new CatchUp();      // prepared and rehearsal sentences, in step with the video
+let contentMs=0;                  // the video's own time, kept while an advertisement plays
 let audioChain:Promise<unknown>=Promise.resolve();
 let audioPending=0;
 let pending=0;                // sentences the service is still translating (from the last poll)
@@ -45,6 +47,7 @@ let jobId:string|null=null;   // whole-video preparation job
 let jobSeq=0;
 let jobTimer:ReturnType<typeof setInterval>|null=null;
 let prep:PrepareStatus|null=null;
+let noteUntil=0;              // a note that must stay readable for a while (why signing fell back to listening)
 
 const send=(m:V1Request):Promise<V1Reply>=>chrome.runtime.sendMessage(m).catch(()=>({ok:false,failure:'service_unreachable'} as V1Reply));
 
@@ -78,6 +81,13 @@ const overlay=new Overlay({
 });
 
 function adPlaying(){return player()?.classList.contains('ad-showing')??false;}
+/** Where the video is, in ms. During an advertisement the <video> element plays the ad, so its time is not the
+ * video's: the last time seen before the ad is used instead. */
+function videoMs(){
+ const v=attachedVideo;
+ if(v&&!adPlaying())contentMs=v.currentTime*1000;
+ return contentMs;
+}
 const button=new PlayerButton(()=>void setEnabled(!settings.enabled));
 function layout(){
  const p=player(),rect=(e:Element|null|undefined)=>{if(!e)return null;const r=e.getBoundingClientRect();return r.width>0&&r.height>0?{x:r.x,y:r.y,width:r.width,height:r.height}:null;};
@@ -91,7 +101,7 @@ function setStatus(text:string,tone:StatusTone='live',retry=false){
 }
 /** Status while nothing is being signed: translating (the slow part, about 6 s a sentence on a laptop), listening, or waiting. */
 function idleStatus(){
- if(mode!=='live'||queue.isBusy||queue.waitingCount>0)return;
+ if(mode!=='live'||queue.isBusy||queue.waitingCount>0||Date.now()<noteUntil)return;
  if(pending>0){setStatus('Translating what was just said…','busy');return;}
  setStatus(attachedVideo&&!attachedVideo.paused?'Listening':'Waiting for the video to play');
 }
@@ -182,24 +192,36 @@ async function sign(plan:ServicePlan,moreQueued:boolean){
 
 // ---------------------------------------------------------------- rehearsal
 function rehearsalTick(){
- if(mode!=='rehearsal'&&mode!=='prepared'||!timeline||!attachedVideo||!avatar?.ready)return;
- const {due}=timeline.due(attachedVideo.currentTime*1000);
- const say=()=>mode==='prepared'?preparedStatus():setStatus('Rehearsal: signing aligned with speech');
+ if(mode!=='rehearsal'&&mode!=='prepared'||!timeline||!attachedVideo||!avatar?.ready||adPlaying())return;
+ const t=videoMs(),next=()=>timeline?.nextStart(t)??null;
+ const {due}=timeline.due(t);
+ const motion=due.filter(p=>p.motion&&avatar!.motion);
  for(const p of due){
-  if(p.motion&&avatar.motion){
-   overlay.explain(p,motionGaps(p.motion));
-   say();
-   overlay.gloss(p.gloss??null);
-   void avatar.playMotion(p.motion,{rest:false}).catch(()=>{});
-   continue;
-  }
+  if(p.motion&&avatar.motion)continue;
   const item=toAvatarItem(p,{moreQueued:false});
   if(!item)continue;
   item.duration=Math.max(0.8,(p.videoEndMs-p.videoStartMs)/1000);
   overlay.explain(p,unknownSigns(item,avatar.signs));
-  say();
+  scheduledStatus();
+  catchUp.clear();
   void avatar.play(item).catch(()=>{});      // a newer item interrupts an older one, keeping step with the video
  }
+ const s=motion.length?catchUp.due(motion,t,next()):catchUp.tick(t,next());
+ if(s)playScheduled(s);
+}
+function scheduledStatus(){if(mode==='prepared')preparedStatus();else setStatus('Rehearsal: signing aligned with speech');}
+/** Signs one prepared sentence; when it ends, the next waiting one starts (see CatchUp). */
+function playScheduled(s:Start){
+ const a=avatar,gen=generation;
+ if(!a||!s.plan.motion)return;
+ overlay.explain(s.plan,motionGaps(s.plan.motion),s.lagMs>=1500?s.lagMs:null);
+ scheduledStatus();
+ overlay.gloss(s.plan.gloss??null);
+ void a.playMotion(s.plan.motion,{rest:false,rate:s.rate}).catch(()=>{}).then(()=>{
+  if(gen!==generation||a!==avatar)return;
+  const t=videoMs(),n=catchUp.finished(s.id,t,timeline?.nextStart(t)??null);
+  if(n)playScheduled(n);else if(!catchUp.busy)overlay.gloss(null);
+ });
 }
 
 // ---------------------------------------------------------------- lifecycle
@@ -212,7 +234,7 @@ async function begin(){
  attach(v);
  mode='connecting';setStatus('Connecting to the signing service…','busy');
  const key=await videoKey(videoId);
- if(await startPrepared(key,v,gen))return;
+ if(await startPrepared(key,gen))return;
  if(gen!==generation)return;
  await startLive(key,v,gen);
 }
@@ -223,8 +245,8 @@ const mmss=(ms:number)=>{const s=Math.max(0,Math.floor(ms/1000));const h=Math.fl
 function prepFraction(){return prep&&prep.total>0?prep.finished/prep.total:0;}
 
 /** Asks the service to download and sign the whole video. False when that is not possible here. */
-async function startPrepared(key:string,v:HTMLVideoElement,gen:number):Promise<boolean>{
- const r=await send({kind:'v1.prepare',videoKey:key,videoId:videoId!,keepRehearsal:settings.keepRehearsal,fromMs:v.currentTime*1000});
+async function startPrepared(key:string,gen:number):Promise<boolean>{
+ const r=await send({kind:'v1.prepare',videoKey:key,videoId:videoId!,keepRehearsal:settings.keepRehearsal,fromMs:videoMs()});
  if(gen!==generation){if(r.ok&&'jobId' in r)void send({kind:'v1.prepareClose',jobId:r.jobId});return true;}
  if(!r.ok||!('jobId' in r)){
   if(!r.ok&&r.failure!=='service_error'){onServiceFailure(r.failure);return true;}
@@ -236,7 +258,7 @@ async function startPrepared(key:string,v:HTMLVideoElement,gen:number):Promise<b
  // Sentences already done for this video (earlier visit, other tab) play straight away.
  const saved=await send({kind:'v1.rehearsal',videoKey:key,fromMs:0,toMs:48*3600_000});
  if(gen!==generation)return true;
- if(saved.ok&&'plans' in saved)timeline.add(saved.plans,v.currentTime*1000);
+ if(saved.ok&&'plans' in saved)timeline.add(saved.plans,videoMs());
  jobTimer=setInterval(()=>void pollPrepared(),PREPARE_POLL_MS);
  setStatus('Getting the video’s audio…','busy');
  void pollPrepared();
@@ -245,13 +267,13 @@ async function startPrepared(key:string,v:HTMLVideoElement,gen:number):Promise<b
 
 async function pollPrepared(){
  if(mode!=='prepared'||!jobId||!attachedVideo)return;
- const id=jobId,gen=generation,t=attachedVideo.currentTime*1000;
+ const id=jobId,gen=generation,t=videoMs();
  const r=await send({kind:'v1.prepareStatus',jobId:id,after:jobSeq,positionMs:t});
  if(gen!==generation||id!==jobId)return;
  if(!r.ok){onServiceFailure(r.failure);return;}
  if(!('prepare' in r))return;
  for(const p of r.plans)jobSeq=Math.max(jobSeq,p.seq);
- timeline?.add(r.plans,(attachedVideo?.currentTime??0)*1000);
+ timeline?.add(r.plans,videoMs());
  prep=r.prepare;
  if(prep.phase==='failed'){void fallBackToLive(prep.error);return;}
  preparedStatus();
@@ -260,7 +282,7 @@ async function pollPrepared(){
 /** Status while prepared: progress, how far ahead it is ready, and whether this part is signed. */
 function preparedStatus(){
  if(mode!=='prepared')return;
- const t=(attachedVideo?.currentTime??0)*1000;
+ const t=videoMs();
  const p=prep;
  const progress=p&&p.phase!=='complete'?prepFraction():null;
  const set=(text:string,tone:StatusTone)=>{overlay.status(text,{tone});overlay.progress(progress);button.set(settings.enabled,TONE[tone],text,progress);};
@@ -284,7 +306,10 @@ async function fallBackToLive(error:string|null){
  const gen=generation;
  const key=await videoKey(videoId);
  await startLive(key,v,gen);
- if(gen===generation&&mode==='live')setStatus(`${why[error??'']??'The video’s audio could not be downloaded'}, so signing follows as it plays (a few seconds behind).`,'note');
+ if(gen===generation&&mode==='live'){
+  setStatus(`${why[error??'']??'The video’s audio could not be downloaded'}, so signing follows as it plays (a few seconds behind).`,'note');
+  noteUntil=Date.now()+8000;   // "Listening" used to replace it at once, so the reason was never seen
+ }
 }
 async function closeJob(){
  if(jobTimer)clearInterval(jobTimer);jobTimer=null;
@@ -298,7 +323,7 @@ async function startLive(key:string,v:HTMLVideoElement,gen:number){
   const r=await send({kind:'v1.rehearsal',videoKey:key,fromMs:0,toMs:24*3600_000});
   if(gen!==generation)return;
   if(r.ok&&'plans' in r&&r.plans.length>0){
-   timeline=new RehearsalTimeline(r.plans);timeline.seek(v.currentTime*1000);
+   timeline=new RehearsalTimeline(r.plans);timeline.seek(videoMs());
    mode='rehearsal';setStatus(`Rehearsal: ${r.plans.length} saved sentences, signed in sync with speech`);
    return;
   }
@@ -325,14 +350,14 @@ async function stopAll(){
  generation++;
  capture.stop();
  await closeStream();
- queue.clear();timeline=null;
+ queue.clear();catchUp.clear();timeline=null;noteUntil=0;
  void avatar?.stop();
 }
 
 function attach(v:HTMLVideoElement){
  if(attachedVideo===v)return;
  detach();
- attachedVideo=v;
+ attachedVideo=v;contentMs=adPlaying()?0:v.currentTime*1000;
  for(const [name,fn] of handlers)v.addEventListener(name,fn);
 }
 function detach(){
@@ -346,7 +371,7 @@ const handlers:[string,()=>void][]=[
  ['seeking',()=>{
   capture.flush();
   const t=(attachedVideo?.currentTime??0)*1000;
-  queue.clear();void avatar?.stop();overlay.gloss(null);
+  queue.clear();catchUp.clear();void avatar?.stop();overlay.gloss(null);
   if(mode==='live'&&streamId)void send({kind:'v1.reset',streamId,videoTimeMs:t});
   if(mode==='rehearsal'||mode==='prepared')timeline?.seek(t);
   if(mode==='prepared')void pollPrepared();      // work from the new spot first
@@ -422,6 +447,11 @@ function watchAds(){
  if(ad!==wasAd){
   wasAd=ad;capture.flush();
   if(!ad&&mode==='live'&&streamId&&attachedVideo)void send({kind:'v1.reset',streamId,videoTimeMs:attachedVideo.currentTime*1000});
+  if(mode==='prepared'||mode==='rehearsal'){
+   catchUp.clear();
+   if(ad){void avatar?.stop();overlay.gloss(null);}
+   else timeline?.seek(videoMs());           // an ad's own time may have run past sentences of the video
+  }
   if(mode==='live'){if(ad)setStatus('Paused during the advertisement','note');else idleStatus();}
  }
  // YouTube may replace the <video> element; follow it.

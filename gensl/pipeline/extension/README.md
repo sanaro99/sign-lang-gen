@@ -22,7 +22,14 @@ running on this computer (`../README.md` has the setup). Experimental machine si
   video's audio and translates it in the background, even while the video is paused. A blue line under the
   ASL button and a note under Bruce show how far it has got. Playback is never blocked: play whenever you
   like, and Bruce signs every part that is ready. Pause for a while to let it get ahead. This download is a
-  demo-only approach (see the pipeline README). If it fails, signing follows the audio live instead.
+  demo-only approach (see the pipeline README). If it fails, the note under Bruce says why and signing
+  follows the audio live instead.
+- **Signing keeps step with the video.** Signing a sentence usually takes longer than saying it, so Bruce
+  finishes each sentence and the next one starts after it, up to 1.2 times faster when the next sentence is
+  close. A sentence that would start more than 3 seconds late cuts the one before it short, and one whose speech
+  ended more than 4 seconds ago is left out. (Before, every new sentence cut the one being signed short. Replayed
+  on the first minute of a NASA video: 10 of 21 sentences signed to the end instead of 4, 68 of 97 signs shown
+  instead of 53.) Nothing is signed during an advertisement.
 - **While a sentence is being translated** (live listening only) (about 6 seconds a sentence on a laptop) a small note with three
   dots appears under him, so it is clear that signing is on its way. When signing runs behind, the status
   says how many seconds behind the speaker it is.

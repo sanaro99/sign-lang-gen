@@ -95,12 +95,77 @@ export class RehearsalTimeline {
  add(more:readonly ServicePlan[],t:number){
   const fresh=more.filter(p=>p.plan?.signs.length);
   if(!fresh.length)return;
+  // Plans not yet released stay so: a plan the video reached since the last due() call is still released by the
+  // next one (it used to be skipped for good when new plans arrived in between).
+  const cursor=this.plans[this.next]?.videoStartMs??Infinity;
   const byStart=new Map(this.plans.map(p=>[p.videoStartMs,p]));
   for(const p of fresh)byStart.set(p.videoStartMs,p);
   this.plans=[...byStart.values()].sort((a,b)=>a.videoStartMs-b.videoStartMs);
-  this.next=this.plans.findIndex(p=>p.videoStartMs>t);
+  this.next=this.plans.findIndex(p=>p.videoStartMs>=cursor||p.videoStartMs>t);
   if(this.next<0)this.next=this.plans.length;
  }
  /** True when a plan covers video time `t` (the speech there will be signed). */
  has(t:number){return this.plans.some(p=>p.videoStartMs<=t&&t<p.videoEndMs);}
+ /** Start of the next plan after video time `t`, or null when none is known. */
+ nextStart(t:number):number|null{return this.plans.find(p=>p.videoStartMs>t)?.videoStartMs??null;}
 }
+
+/** Fastest the avatar plays a sentence to keep up with the video. On top of the planner's own pace (recorded signs at
+ * most 1.8x their recorded speed, letters at least 230 ms), so at most about 2.2x and 190 ms. 1.3 showed 4 more signs
+ * of 97 on the replay below; 1.0 showed 14 fewer. */
+export const MAX_CATCHUP_RATE=1.2;
+/** A sentence waiting this long after its speech started cuts the one being signed short. */
+export const CATCHUP_MAX_LAG_MS=3000;
+/** A sentence whose speech ended this long ago is no longer signed. */
+export const CATCHUP_STALE_MS=4000;
+
+/**
+ * Signing prepared sentences in step with the video. Signing a sentence takes longer than saying it (recorded
+ * signs, fingerspelling), so sentences overlap. Each sentence is signed to its end when it can be: the next one
+ * waits, the avatar speeds up a little to fit the time before the next sentence, and only a sentence that would
+ * start more than CATCHUP_MAX_LAG_MS late cuts the current one short. When several are waiting only the latest
+ * is kept. Replayed on the plans of the first 66 s of a NASA video (21 sentences, 97 signs, each sentence taking
+ * its planned time): 68 signs shown instead of 53, and 10 sentences signed to the end instead of 4, at most 3 s
+ * behind the speaker. Pure and time-free (video time is passed in), so it is unit tested directly.
+ */
+export class CatchUp {
+ private playing:{id:number;plan:ServicePlan}|null=null;
+ private waiting:ServicePlan|null=null;
+ private ids=0;
+ counters={played:0,cut:0,dropped:0};
+
+ /** Plans the video has reached. Returns the one to start now, if any. */
+ due(plans:readonly ServicePlan[],t:number,nextStart:number|null):Start|null{
+  for(const p of plans){if(this.waiting)this.counters.dropped++;this.waiting=p;}
+  return this.tick(t,nextStart);
+ }
+ /** Called often: starts the waiting sentence when the avatar is free, or when it would otherwise fall too far behind. */
+ tick(t:number,nextStart:number|null):Start|null{
+  const w=this.waiting;
+  if(!w)return null;
+  if(this.playing&&t-w.videoStartMs<=CATCHUP_MAX_LAG_MS)return null;
+  this.waiting=null;
+  if(t>w.videoEndMs+CATCHUP_STALE_MS){this.counters.dropped++;return null;}
+  if(this.playing)this.counters.cut++;
+  return this.start(w,t,nextStart);
+ }
+ /** The avatar finished (or stopped) the sentence `id`. Returns the next one to start, if one is waiting. */
+ finished(id:number,t:number,nextStart:number|null):Start|null{
+  if(this.playing?.id!==id)return null;          // an older sentence, already cut short
+  this.playing=null;
+  return this.tick(t,nextStart);
+ }
+ /** Seek, ad or stop: forget the waiting sentence and the one playing. */
+ clear(){this.playing=null;this.waiting=null;}
+ get busy(){return !!this.playing;}
+
+ private start(plan:ServicePlan,t:number,nextStart:number|null):Start{
+  const id=++this.ids;
+  this.playing={id,plan};this.counters.played++;
+  const need=plan.motion?.durationMs??0;
+  const room=(nextStart??Infinity)-t;
+  const rate=need>0&&room>0?Math.min(MAX_CATCHUP_RATE,Math.max(1,need/room)):need>0&&nextStart!==null?MAX_CATCHUP_RATE:1;
+  return {id,plan,rate:Math.round(rate*100)/100,lagMs:Math.max(0,t-plan.videoStartMs)};
+ }
+}
+export interface Start {id:number;plan:ServicePlan;rate:number;lagMs:number}
