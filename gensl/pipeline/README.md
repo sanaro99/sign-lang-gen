@@ -103,7 +103,7 @@ YouTube's player loads in your browser and sends it to the service when you turn
 translates every sentence into gloss ahead of time, starting where you are watching, even while the video is paused.
 The video's audio is still listened to as it plays, but only for what needs the voice: when the speaker finishes a
 sentence, its ready gloss is shaped by how it was said (pace, stress, pauses, a rising question) and Bruce signs it
-shortly after (about half a second on the test server). No speech recognition or translation has to run live, so a small server keeps up.
+well under a second later (0.5 to 0.7 s on the AWS test server, against about 2.5 s when the sentence is also recognised and translated live). No speech recognition or translation has to run live, so a small server keeps up.
 
 - If captions are off, the extension turns them on in the player so that they load (you will see them on screen).
 - **Progress** shows under the ASL button and in the note under Bruce ("Listening · 40% translated from captions").
