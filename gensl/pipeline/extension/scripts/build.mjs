@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Builds the extension for one flavor.
 //
-//   node scripts/build.mjs --flavor demo|dev [--port <1-65535>] [--service-url https://host] [--access-token T]
+//   node scripts/build.mjs --flavor demo|dev [--port <1-65535>] [--service-url https://host] [--access-token T] [--store]
 //
 // Output goes to dist/<flavor>/: content.js (classic script), sw.js (module service worker), and
 // manifest.json rendered from manifest.template.json. The service port (proposed default 8787)
@@ -108,6 +108,7 @@ export function compileTimeDefines(flavor, port, { serviceUrl = '', accessToken 
     __SLG_DEV__: String(flavor === 'dev'),
     __SLG_SERVICE_ORIGIN__: JSON.stringify(serviceOrigin(port, serviceUrl)),
     __SLG_ACCESS_TOKEN__: JSON.stringify(String(accessToken)),
+    __SLG_HOSTED__: String(Boolean(serviceUrl)),
   };
 }
 
@@ -140,9 +141,21 @@ export function renderManifest(templateText, values) {
 }
 
 /**
+ * The store description: where the audio goes depends on whether the build points at a hosted server.
+ * @param {string} [serviceUrl]
+ */
+export function manifestDescription(serviceUrl = '') {
+  return serviceUrl
+    ? 'Experimental ASL signing avatar for YouTube videos. With your permission, the video\'s audio is sent to the GenSL server to be turned into signing.'
+    : 'Experimental ASL signing avatar for YouTube videos, driven by each video\'s audio and processed on this computer.';
+}
+
+/**
  * Builds one flavor into `<outRoot>/<flavor>/`, replacing that directory.
  * @param {{ flavor: Flavor, port?: number, outRoot?: string, entries?: readonly EntrySpec[], avatar?: boolean,
- *   serviceUrl?: string, accessToken?: string }} options
+ *   serviceUrl?: string, accessToken?: string, store?: boolean }} options
+ *   `store`: a package for the Chrome Web Store, which assigns the extension's ID itself and refuses the
+ *   manifest's pinned `key` on a new listing. The server must then also allow the store ID (extensionOrigin).
  * @returns {Promise<{ outDir: string, files: string[], origin: string }>}
  */
 export async function buildExtension({
@@ -153,6 +166,7 @@ export async function buildExtension({
   avatar = true,
   serviceUrl = '',
   accessToken = '',
+  store = false,
 }) {
   const checkedFlavor = parseFlavor(flavor);
   const checkedPort = parsePort(port);
@@ -188,7 +202,9 @@ export async function buildExtension({
     FLAVOR: checkedFlavor,
     VERSION: String(pkg.version),
     SERVICE_ORIGIN: serviceOrigin(checkedPort, serviceUrl),
+    DESCRIPTION: manifestDescription(serviceUrl),
   });
+  if (store) delete /** @type {Record<string, unknown>} */ (manifest).key;
   await writeFile(path.join(outDir, 'manifest.json'), `${JSON.stringify(manifest, null, 2)}\n`);
 
   if (avatar) await packageAvatar(outDir, { extensionRoot: EXTENSION_ROOT, dev: checkedFlavor === 'dev' });
@@ -205,7 +221,7 @@ export async function buildExtension({
 /**
  * @param {readonly string[]} argv arguments after the script path
  * @param {Readonly<Record<string, string | undefined>>} [env]
- * @returns {{ flavor: Flavor, port: number, serviceUrl: string, accessToken: string }}
+ * @returns {{ flavor: Flavor, port: number, serviceUrl: string, accessToken: string, store: boolean }}
  */
 export function parseArgs(argv, env = process.env) {
   const { values } = parseCliArgs({
@@ -215,6 +231,7 @@ export function parseArgs(argv, env = process.env) {
       port: { type: 'string' },
       'service-url': { type: 'string' },
       'access-token': { type: 'string' },
+      store: { type: 'boolean' },
     },
     strict: true,
     allowPositionals: false,
@@ -225,6 +242,7 @@ export function parseArgs(argv, env = process.env) {
     port: parsePort(values.port ?? env['SLG_SERVICE_PORT'] ?? DEFAULT_SERVICE_PORT),
     serviceUrl: values['service-url'] ?? env['SLG_SERVICE_URL'] ?? '',
     accessToken: values['access-token'] ?? env['SLG_ACCESS_TOKEN'] ?? '',
+    store: values.store ?? false,
   };
 }
 

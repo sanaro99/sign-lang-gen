@@ -12,7 +12,10 @@ the pipeline/ folder.
   signirRepo      SLG_SIGNIR_REPO    The SignIR checkout. Empty: the gloss check is skipped and says so.
   motionLibrary   SLG_MOTION_LIBRARY The built motion library (tools/build_motion_library.py).
   modelsDir       SLG_MODELS_DIR     Speech and speaker models (tools/fetch_models.py puts them here).
-  extensionOrigin SLG_EXTENSION_ORIGIN  The browser extension allowed to call the service.
+  extensionOrigin SLG_EXTENSION_ORIGIN  The browser extension allowed to call the service. Several, separated by commas
+                                     (a hosted server allowing both the unpacked build and the Chrome Web Store listing).
+  llm.dailyCalls  SLG_DAILY_CALLS    Most model calls per day (UTC); 0 (default) = no limit. On a hosted server with a
+                                     pay-per-use model it caps what a public extension can spend.
   publicUrl       SLG_PUBLIC_URL     Empty (default) for this computer. On a hosted server its https address: the consent
                                      list then says audio goes to that server, not "this device".
   accessToken     SLG_ACCESS_TOKEN   Empty (default) for a service on this computer. On a hosted server, a shared secret
@@ -41,7 +44,8 @@ CONFIG_FILE = Path(os.getenv("SLG_CONFIG", PIPELINE / "config.json"))
 
 DEFAULTS = {
     "llm": {"baseUrl": "http://127.0.0.1:11434/v1", "model": "gemma4:e4b", "apiKey": "",
-            "temperature": 0, "maxTokens": 256, "timeoutS": 115, "reasoningEffort": "none"},
+            "temperature": 0, "maxTokens": 256, "timeoutS": 115, "reasoningEffort": "none",
+            "dailyCalls": 0},
     "glossRepo": "../..",  # this repository (gensl/pipeline -> repo root)
     "signirRepo": "../../../signir",  # a SignIR checkout next to this repository
     "motionLibrary": "motion-assets/library",
@@ -87,6 +91,8 @@ def load() -> dict:
     for key, var in LLM_ENV.items():
         if os.getenv(var):
             cfg["llm"][key] = os.environ[var]
+    if os.getenv("SLG_DAILY_CALLS"):
+        cfg["llm"]["dailyCalls"] = int(os.environ["SLG_DAILY_CALLS"])
     return cfg
 
 
