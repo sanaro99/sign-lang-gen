@@ -287,3 +287,30 @@ def test_only_a_signable_word_is_split_from_its_number(tmp_path):
     from voice.motion import tidy_gloss
     lib = make_library(tmp_path, ("NOVEMBER", "NUM:2", "NUM:0"))
     assert tidy_gloss("20TH MP3 NOVEMBER2", lib) == "20TH MP3 NOVEMBER 2"
+
+
+def test_translator_name_plural_and_negation_marks_are_not_spelled(tmp_path):
+    from voice.motion import names_in, tidy_gloss
+    letters = tuple("FS:" + c for c in "MARYSEATLNOFHVEWCIGUD")
+    lib = make_library(tmp_path, ("CHICAGO", "STUDENT", "HAVE", "WANT", "NOT", "YOU") + letters)
+    english = "Mary went to Chicago and Seattle , but the students of the school have none .".split()
+    raw = "ns-fs-MARY GO ns-CHICAGO ns-SEATTLE STUDENT-PL OF SCHOOL HAVENEG WANT-NEG"
+    names = names_in(raw, english)
+    assert "CHICAGO" not in names and "SEATTLE" not in names    # the translator marked them as name signs
+    tidy = tidy_gloss(raw, lib, names)
+    assert tidy == "fs-MARY GO ns-CHICAGO fs-SEATTLE STUDENT SCHOOL HAVE NOT WANT NOT"
+    names = names_in(tidy, english)
+    assert lib.resolve("fs-MARY", names=names).keys == [lib._lookup("FS:" + c)[0] for c in "MARY"]   # no N-S-F-S
+    assert lib.resolve("ns-CHICAGO", names=names).kind == "clip"
+    assert lib.resolve("fs-SEATTLE", names=names).kind == "fingerspell"
+    # a real word that merely ends like a mark, a name, and a word with its own sign are left alone
+    assert tidy_gloss("OF-COURSE SCHOOL-PL fs-OF", lib, frozenset()) == "OF-COURSE SCHOOL-PL fs-OF"
+
+
+def test_all_capitals_words_are_not_names(tmp_path):
+    from voice.motion import names_in
+    lib = make_library(tmp_path, ("TV", "SHOW", "FS:T", "FS:V", "FS:N", "FS:A", "FS:S"))
+    names = names_in("TV SHOW NASA", "We saw a quiz TV show about NASA .".split())
+    assert "TV" not in names and "NASA" not in names
+    assert lib.resolve("TV", names=names).kind == "clip"            # has a sign: signed
+    assert lib.resolve("NASA", names=names).kind == "fingerspell"   # no sign: still spelled

@@ -51,7 +51,7 @@ def norm_word(text: str) -> str:
 def norm_token(token: str) -> str:
     """Canonical sign key for ASLLRP-style gloss tokens.
 
-    `(2h)GROW-UP` -> GROW-UP, `1:GIVE:3` / `i:GIVE:j` -> GIVE, `fs-TONY` -> TONY,
+    `(2h)GROW-UP` -> GROW-UP, `1:GIVE:3` / `i:GIVE:j` -> GIVE, `fs-TONY` -> TONY, `ns-CHICAGO` -> CHICAGO,
     `#ALL` -> ALL, `IX-1p` -> IX-1P. Depicting constructions (DCL:..., 5"...") keep
     their prefix so they never match an English word.
     """
@@ -61,6 +61,7 @@ def norm_token(token: str) -> str:
     if len(parts) == 3 and parts[1]:
         t = parts[1]
     t = t.upper()
+    t = re.sub(r"^NS-", "", t)   # ns-CHICAGO: ASLLRP's mark for a name sign
     t = re.sub(r"^(FS-|#)", "", t)
     return re.sub(r"[^\w'\-:\"]", "", t)
 
