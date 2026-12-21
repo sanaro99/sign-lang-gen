@@ -35,6 +35,15 @@ describe('hosted service build options', () => {
     expect(manifestDescription('https://a.example')).toMatch(/sent to the GenSL server/);
   });
 
+  it('takes a wake address only with a hosted server', () => {
+    expect(compileTimeDefines('demo', 8788).__SLG_WAKE_URL__).toBe('""');
+    const d = compileTimeDefines('demo', 8788, { serviceUrl: 'https://a.example', wakeUrl: 'https://w.example/' });
+    expect(d.__SLG_WAKE_URL__).toBe('"https://w.example"');
+    expect(() => compileTimeDefines('demo', 8788, { wakeUrl: 'https://w.example' })).toThrow(/service-url/);
+    expect(() => compileTimeDefines('demo', 8788, { serviceUrl: 'https://a.example', wakeUrl: 'http://w.example' })).toThrow();
+    expect(parseArgs(['--flavor', 'demo', '--wake-url', 'https://w.example'], {}).wakeUrl).toBe('https://w.example');
+  });
+
   it('reads --store for a Chrome Web Store package', () => {
     expect(parseArgs(['--flavor', 'demo'], {}).store).toBe(false);
     expect(parseArgs(['--flavor', 'demo', '--store'], {}).store).toBe(true);

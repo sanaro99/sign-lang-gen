@@ -267,6 +267,23 @@ def test_plans_carry_the_motion_handoff_when_a_library_is_present(tmp_path):
     run(app, check)
 
 
+def test_health_work_goes_up_with_audio_but_not_with_polling(tmp_path):
+    """The hosted server switches itself off when "work" stands still, also with a paused video open in a tab."""
+    app, *_ = make_app(tmp_path)
+
+    async def act(c):
+        async def work():
+            return (await c.get("/health")).json()["work"]
+        sid = (await c.post("/v1/streams", json={"videoKey": "vid-w"})).json()["streamId"]
+        seen = [await work()]
+        for ch in list(chunks(speech()[0]))[:2]:
+            await c.post(f"/v1/streams/{sid}/audio", json=ch)
+            seen.append(await work())
+        await c.post(f"/v1/streams/{sid}/plans", json={"after": 0})
+        return [*seen, await work()]
+    assert run(app, act) == [0, 1, 2, 2]
+
+
 def test_contract_validation(tmp_path):
     app, _, _ = make_app(tmp_path)
 

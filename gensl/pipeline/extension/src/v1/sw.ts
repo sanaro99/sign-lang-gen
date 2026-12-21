@@ -7,7 +7,7 @@ const fetcher:typeof fetch=__SLG_ACCESS_TOKEN__?(input,init)=>{
  const headers=new Headers(init?.headers);headers.set('X-SLG-Token',__SLG_ACCESS_TOKEN__);
  return fetch(input,{...init,headers});
 }:fetch.bind(globalThis);
-const router=createV1Router({fetcher,origin:__SLG_SERVICE_ORIGIN__,
+const router=createV1Router({fetcher,origin:__SLG_SERVICE_ORIGIN__,wakeUrl:__SLG_WAKE_URL__,
  flavor:__SLG_DEV__?'dev':'demo',loadConsent:async()=>(await load()).consent??null});
 
 chrome.runtime.onMessage.addListener((input:unknown,sender,respond)=>{

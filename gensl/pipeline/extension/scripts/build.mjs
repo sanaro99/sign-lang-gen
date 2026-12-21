@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 // Builds the extension for one flavor.
 //
-//   node scripts/build.mjs --flavor demo|dev [--port <1-65535>] [--service-url https://host] [--access-token T] [--store]
+//   node scripts/build.mjs --flavor demo|dev [--port <1-65535>] [--service-url https://host] [--access-token T]
+//     [--wake-url https://host] [--store]
 //
 // Output goes to dist/<flavor>/: content.js (classic script), sw.js (module service worker), and
 // manifest.json rendered from manifest.template.json. The service port (proposed default 8787)
@@ -10,6 +11,7 @@
 // --service-url (or SLG_SERVICE_URL) points the extension at a hosted service instead (an https origin, no path;
 // deploy/aws/README.md); the port is then ignored. --access-token (or SLG_ACCESS_TOKEN) is the shared token that
 // service asks for; it is compiled into the bundle, so it only keeps strangers out, it is not a password.
+// --wake-url (or SLG_WAKE_URL) is the function that switches a stopped hosted server on (deploy/aws/create-wake.sh).
 
 import { build } from 'esbuild';
 import { mkdir, readFile, rm, writeFile } from 'node:fs/promises';
@@ -103,16 +105,18 @@ export function parseServiceUrl(value) {
  * Compile-time constants. Vitest uses the same map (vitest.config.ts).
  * @param {Flavor} flavor
  * @param {number} port
- * @param {{ serviceUrl?: string, accessToken?: string }} [hosted]
+ * @param {{ serviceUrl?: string, accessToken?: string, wakeUrl?: string }} [hosted]
  * @returns {Record<string, string>}
  */
-export function compileTimeDefines(flavor, port, { serviceUrl = '', accessToken = '' } = {}) {
+export function compileTimeDefines(flavor, port, { serviceUrl = '', accessToken = '', wakeUrl = '' } = {}) {
+  if (wakeUrl && !serviceUrl) throw new Error('--wake-url needs --service-url: only a hosted server can be switched on.');
   return {
     __SLG_FLAVOR__: JSON.stringify(parseFlavor(flavor)),
     __SLG_DEV__: String(flavor === 'dev'),
     __SLG_SERVICE_ORIGIN__: JSON.stringify(serviceOrigin(port, serviceUrl)),
     __SLG_ACCESS_TOKEN__: JSON.stringify(String(accessToken)),
     __SLG_HOSTED__: String(Boolean(serviceUrl)),
+    __SLG_WAKE_URL__: JSON.stringify(wakeUrl ? parseServiceUrl(wakeUrl) : ''),
   };
 }
 
@@ -157,7 +161,7 @@ export function manifestDescription(serviceUrl = '') {
 /**
  * Builds one flavor into `<outRoot>/<flavor>/`, replacing that directory.
  * @param {{ flavor: Flavor, port?: number, outRoot?: string, entries?: readonly EntrySpec[], avatar?: boolean,
- *   serviceUrl?: string, accessToken?: string, store?: boolean }} options
+ *   serviceUrl?: string, accessToken?: string, wakeUrl?: string, store?: boolean }} options
  *   `store`: a package for the Chrome Web Store, which assigns the extension's ID itself and refuses the
  *   manifest's pinned `key` on a new listing. The server must then also allow the store ID (extensionOrigin).
  * @returns {Promise<{ outDir: string, files: string[], origin: string }>}
@@ -170,12 +174,13 @@ export async function buildExtension({
   avatar = true,
   serviceUrl = '',
   accessToken = '',
+  wakeUrl = '',
   store = false,
 }) {
   const checkedFlavor = parseFlavor(flavor);
   const checkedPort = parsePort(port);
   const outDir = path.join(path.resolve(outRoot), checkedFlavor);
-  const define = compileTimeDefines(checkedFlavor, checkedPort, { serviceUrl, accessToken });
+  const define = compileTimeDefines(checkedFlavor, checkedPort, { serviceUrl, accessToken, wakeUrl });
 
   await rm(outDir, { recursive: true, force: true });
   await mkdir(outDir, { recursive: true });
@@ -208,6 +213,7 @@ export async function buildExtension({
     SERVICE_ORIGIN: serviceOrigin(checkedPort, serviceUrl),
     DESCRIPTION: manifestDescription(serviceUrl),
   });
+  if (wakeUrl) /** @type {{ host_permissions: string[] }} */ (manifest).host_permissions.push(`${parseServiceUrl(wakeUrl)}/*`);
   if (store) delete /** @type {Record<string, unknown>} */ (manifest).key;
   await writeFile(path.join(outDir, 'manifest.json'), `${JSON.stringify(manifest, null, 2)}\n`);
 
@@ -225,7 +231,7 @@ export async function buildExtension({
 /**
  * @param {readonly string[]} argv arguments after the script path
  * @param {Readonly<Record<string, string | undefined>>} [env]
- * @returns {{ flavor: Flavor, port: number, serviceUrl: string, accessToken: string, store: boolean }}
+ * @returns {{ flavor: Flavor, port: number, serviceUrl: string, accessToken: string, wakeUrl: string, store: boolean }}
  */
 export function parseArgs(argv, env = process.env) {
   const { values } = parseCliArgs({
@@ -235,6 +241,7 @@ export function parseArgs(argv, env = process.env) {
       port: { type: 'string' },
       'service-url': { type: 'string' },
       'access-token': { type: 'string' },
+      'wake-url': { type: 'string' },
       store: { type: 'boolean' },
     },
     strict: true,
@@ -246,6 +253,7 @@ export function parseArgs(argv, env = process.env) {
     port: parsePort(values.port ?? env['SLG_SERVICE_PORT'] ?? DEFAULT_SERVICE_PORT),
     serviceUrl: values['service-url'] ?? env['SLG_SERVICE_URL'] ?? '',
     accessToken: values['access-token'] ?? env['SLG_ACCESS_TOKEN'] ?? '',
+    wakeUrl: values['wake-url'] ?? env['SLG_WAKE_URL'] ?? '',
     store: values.store ?? false,
   };
 }
