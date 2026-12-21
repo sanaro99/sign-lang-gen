@@ -42,14 +42,17 @@ def create_app(generator=None, allowed_origin=None, timeout=120, recogniser=None
         embedder = embedder if embedder.available else None
     generator = generator or LocalGenerator()
     allowed_origin = allowed_origin or config.load().get("extensionOrigin", "")
-    if not allowed_origin.startswith("chrome-extension://"):
+    # One origin, or several separated by commas: a hosted server can allow both the unpacked build's ID and the
+    # Chrome Web Store listing's ID, which the store assigns itself.
+    extension_origins = [o.strip() for o in allowed_origin.split(",") if o.strip()]
+    if not extension_origins or not all(o.startswith("chrome-extension://") for o in extension_origins):
         raise ValueError("Set extensionOrigin in pipeline/config.json to the extension's chrome-extension:// origin")
     # Local web pages allowed besides the extension (the live demo page). Loopback http origins only.
     pages = config.load().get("pageOrigins", []) if page_origins is None else page_origins
     for o in pages:
         if not LOOPBACK_ORIGIN.fullmatch(o):
             raise ValueError(f"pageOrigins accepts only http://127.0.0.1:<port> or http://localhost:<port>, not {o!r}")
-    allowed = {allowed_origin, *pages}
+    allowed = {*extension_origins, *pages}
     # A hosted server also needs a shared token (deploy/aws/README.md): the Origin check alone stops browsers, not scripts.
     token = (config.load().get("accessToken") or "") if access_token is None else access_token
     # Whole-video preparation downloads YouTube audio: a demo-only stand-in (voice/prepare.py). Off with

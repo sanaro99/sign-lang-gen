@@ -13,6 +13,10 @@
 #   GENSL_REGION   AWS region of the Bedrock endpoint and the secrets (default us-west-2)
 #   GENSL_MODEL    Bedrock model id (default qwen.qwen3-235b-a22b-2507; the /gensl/model parameter wins)
 #   GENSL_IDLE_MIN minutes with no viewers before the server switches itself off (default 30; 0 = never)
+#   GENSL_EXTENSION_IDS  extension IDs allowed to call the server, separated by commas (default: the unpacked build's
+#                  ID). Add the Chrome Web Store listing's ID here once it has one: the store assigns its own.
+#   GENSL_DAILY_CALLS    most model calls a day before translation pauses until midnight UTC (default 10000 for
+#                  bedrock, about $3 a day at most with Qwen3; 0 for local, which costs nothing per call)
 #
 # Secrets never pass through this script's arguments. bedrock: the service reads the Bedrock API key and the
 # extension's access token from SSM Parameter Store (/gensl/bedrock-api-key, /gensl/access-token) at start.
@@ -25,8 +29,15 @@ set -euo pipefail
 MODE="${GENSL_MODE:-bedrock}"; OLLAMA_MODEL="${GENSL_OLLAMA_MODEL:-gemma4:e4b}"
 case "$MODE" in bedrock) : "${GENSL_BUCKET:?set GENSL_BUCKET}";; local) GENSL_BUCKET="";; *) echo "GENSL_MODE must be bedrock or local"; exit 2;; esac
 BRANCH="${GENSL_BRANCH:-main}"; REGION="${GENSL_REGION:-us-west-2}"; IDLE_MIN="${GENSL_IDLE_MIN:-30}"
+EXT_IDS="${GENSL_EXTENSION_IDS:-cpcohlbhfkfccielappglkngmmlojjnh}"
+[[ "$EXT_IDS" =~ ^[a-p]{32}(,[a-p]{32})*$ ]] || { echo "GENSL_EXTENSION_IDS: 32-letter extension IDs (a-p), separated by commas"; exit 2; }
+EXT_ORIGINS=$(echo "$EXT_IDS" | sed 's#\([a-p]\{32\}\)#chrome-extension://\1#g')
+if [ "$MODE" = bedrock ]; then DAILY_CALLS="${GENSL_DAILY_CALLS:-10000}"; else DAILY_CALLS="${GENSL_DAILY_CALLS:-0}"; fi
+[[ "$DAILY_CALLS" =~ ^[0-9]+$ ]] || { echo "GENSL_DAILY_CALLS must be a whole number"; exit 2; }
 ROOT=/opt/gensl; SLG="$ROOT/sign-lang-gen"; PIPE="$SLG/gensl/pipeline"
 export DEBIAN_FRONTEND=noninteractive
+# The first-boot script and systemd units run without HOME, and the ollama CLI panics without it.
+export HOME="${HOME:-/root}"
 
 echo "== packages"
 apt-get update -q
@@ -93,9 +104,9 @@ elif [ "$MODE" = bedrock ]; then "$AWS" s3 cp --only-show-errors --region "$REGI
 
 echo "== settings"
 if [ "$MODE" = local ]; then
-  LLM='{"baseUrl": "http://127.0.0.1:11434/v1", "model": "'"$OLLAMA_MODEL"'", "reasoningEffort": "none", "timeoutS": 115}'
+  LLM='{"baseUrl": "http://127.0.0.1:11434/v1", "model": "'"$OLLAMA_MODEL"'", "reasoningEffort": "none", "timeoutS": 115, "dailyCalls": '"$DAILY_CALLS"'}'
 else
-  LLM='{"baseUrl": "https://bedrock-mantle.'"$REGION"'.api.aws/v1", "model": "'"${GENSL_MODEL:-qwen.qwen3-235b-a22b-2507}"'", "reasoningEffort": "none", "timeoutS": 60}'
+  LLM='{"baseUrl": "https://bedrock-mantle.'"$REGION"'.api.aws/v1", "model": "'"${GENSL_MODEL:-qwen.qwen3-235b-a22b-2507}"'", "reasoningEffort": "none", "timeoutS": 60, "dailyCalls": '"$DAILY_CALLS"'}'
 fi
 cat > "$PIPE/config.json" <<JSON
 {
@@ -104,7 +115,7 @@ cat > "$PIPE/config.json" <<JSON
   "signirRepo": "$ROOT/signir",
   "motionLibrary": "$ROOT/motion-assets/library",
   "modelsDir": "$ROOT/models",
-  "extensionOrigin": "chrome-extension://cpcohlbhfkfccielappglkngmmlojjnh",
+  "extensionOrigin": "$EXT_ORIGINS",
   "publicUrl": "https://$GENSL_HOST",
   "prepare": false,
   "gloss": {"signLibrary": true, "snapToLibrary": true, "discourseMemory": true, "retrieval": {"k": 0}}
@@ -117,6 +128,8 @@ GENSL_HOST=$GENSL_HOST
 GENSL_BRANCH=$BRANCH
 GENSL_REGION=$REGION
 GENSL_IDLE_MIN=$IDLE_MIN
+GENSL_EXTENSION_IDS=$EXT_IDS
+GENSL_DAILY_CALLS=$DAILY_CALLS
 GENSL_MODE=$MODE
 GENSL_OLLAMA_MODEL=$OLLAMA_MODEL
 ENV

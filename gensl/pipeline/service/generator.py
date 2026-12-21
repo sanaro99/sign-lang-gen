@@ -41,6 +41,34 @@ def service_recipient() -> dict:
             "receives": ["caption_text"]}
 
 
+class DailyLimitReached(RuntimeError):
+    """llm.dailyCalls model calls were made today (UTC): no more until midnight UTC."""
+
+
+class DailyBudget:
+    """Counts model calls per UTC day. A limit of 0 means no limit. Thread-safe: the translator calls the model
+    from worker threads."""
+
+    def __init__(self, limit: int, today=lambda: time.strftime("%Y-%m-%d", time.gmtime())):
+        self.limit = max(0, int(limit or 0))
+        self.today = today
+        self.day, self.used = today(), 0
+        self._lock = threading.Lock()
+
+    def take(self) -> None:
+        with self._lock:
+            day = self.today()
+            if day != self.day:
+                self.day, self.used = day, 0
+            if self.limit and self.used >= self.limit:
+                raise DailyLimitReached(f"{self.limit} model calls today")
+            self.used += 1
+
+    def info(self) -> dict:
+        with self._lock:
+            return {"limit": self.limit, "used": self.used if self.day == self.today() else 0}
+
+
 class LocalGenerator:
     def __init__(self, repo=None, llm: dict | None = None):
         self.repo = repo or config.path("glossRepo")
@@ -53,6 +81,7 @@ class LocalGenerator:
         self.model = self.llm["model"]
         self.prompt = resolve_prompt("asllrp_gloss.md")
         self.limit = asyncio.Semaphore(1)
+        self.budget = DailyBudget(self.llm.get("dailyCalls", 0))
         self.gloss_cfg = {**config.DEFAULTS["gloss"], **config.load().get("gloss", {})}
         self.sign_library, self.memory, self.retriever = self._extras(self.gloss_cfg)
         # Versioned text appended to the library's system prompt (voice/translate.py).
@@ -101,12 +130,7 @@ class LocalGenerator:
             self.memory.extra.pop(doc_id, None)
 
     def info(self):
-        base = self.llm["baseUrl"].rstrip("/")
-        return {"contractVersion": "1", "mode": "live", "recipients": [
-            service_recipient(),
-            {"role": "model_provider", "name": "OpenAI-style model server", "origin": base, "model": self.model,
-             "declaredLocation": "this_device" if re.match(r"https?://(127\.0\.0\.1|localhost)", base) else "remote",
-             "receives": ["caption_text"]}],
+        return {"contractVersion": "1", "mode": "live", "recipients": [service_recipient(), self._model_recipient()],
             "generation": {"shotsSource": "retrieval" if self.retriever else "none",
                            "retrieval": bool(self.retriever),
                            **({"retrievalK": self.retriever.k} if self.retriever else {}),
@@ -115,12 +139,26 @@ class LocalGenerator:
                                             "synonyms": bool(self.sign_library.synonyms),
                                             "snap": bool(self.gloss_cfg.get("snapToLibrary", True))}
                                            if self.sign_library else None),
-                           "nmm": False},
+                           "nmm": False,
+                           "dailyCalls": self.budget.info()},
             "prompts": [{"name": self.prompt.name, "sha256": hashlib.sha256(self.prompt.read_bytes()).hexdigest(),
                          "resolvedFrom": "tracked_prompts"}]}
 
+    def _model_recipient(self) -> dict:
+        """The model server in the consent list. A model on the service's own machine is on the viewer's device only
+        when the service is; on a hosted server it is on that server."""
+        base = self.llm["baseUrl"].rstrip("/")
+        loopback = bool(re.match(r"https?://(127\.0\.0\.1|localhost)", base))
+        public = (config.load().get("publicUrl") or "").rstrip("/")
+        if loopback and public:
+            return {"role": "model_provider", "name": "Model on the GenSL hosted service", "origin": public,
+                    "model": self.model, "declaredLocation": "remote", "receives": ["caption_text"]}
+        return {"role": "model_provider", "name": "OpenAI-style model server", "origin": base, "model": self.model,
+                "declaredLocation": "this_device" if loopback else "remote", "receives": ["caption_text"]}
+
     async def _complete(self, system, user, overrides: dict | None = None):
         """One chat request. `overrides`: per-request temperature, seed or maxTokens (best-of-several sampling)."""
+        self.budget.take()
         started = time.perf_counter()
         o = overrides or {}
         headers = {"Authorization": f"Bearer {self.llm['apiKey']}"} if self.llm.get("apiKey") else {}

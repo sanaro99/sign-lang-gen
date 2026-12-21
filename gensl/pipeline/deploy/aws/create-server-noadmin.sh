@@ -13,6 +13,7 @@
 #   GENSL_REGION (us-west-2)  GENSL_TYPE (c7g.2xlarge: 8 Arm cores, 16 GB)  GENSL_BRANCH (main)
 #   GENSL_OLLAMA_MODEL (gemma4:e4b)
 set -euo pipefail
+export MSYS_NO_PATHCONV=1   # Git Bash on Windows: keep /aws/... parameter names as they are
 MYIP="${1:-}"; [[ "$MYIP" =~ ^[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "Use: bash create-server-noadmin.sh <your public IP, e.g. 203.0.113.7>"; exit 2; }
 REGION="${GENSL_REGION:-us-west-2}"; TYPE="${GENSL_TYPE:-c7g.2xlarge}"; BRANCH="${GENSL_BRANCH:-main}"; NAME=gensl-server
 MODEL="${GENSL_OLLAMA_MODEL:-gemma4:e4b}"
@@ -25,7 +26,7 @@ fi
 echo "== SSH key"
 if ! aws ec2 describe-key-pairs --key-names "$NAME" >/dev/null 2>&1; then
   umask 077
-  aws ec2 create-key-pair --key-name "$NAME" --key-type ed25519 --query KeyMaterial --output text > "$HOME/$NAME.pem"
+  aws ec2 create-key-pair --key-name "$NAME" --key-type ed25519 --query KeyMaterial --output text | tr -d '\r' > "$HOME/$NAME.pem"   # aws on Windows writes CRLF, which ssh refuses
   umask 022
 fi
 
@@ -42,11 +43,15 @@ echo "== fixed address"
 ALLOC=$(aws ec2 allocate-address --domain vpc --tag-specifications "ResourceType=elastic-ip,Tags=[{Key=Name,Value=$NAME}]" --query AllocationId --output text)
 IP=$(aws ec2 describe-addresses --allocation-ids "$ALLOC" --query 'Addresses[0].PublicIp' --output text)
 HOST="${IP//./-}.sslip.io"
+# If the server is not created below, give the address back (an unused address is still billed).
+trap '[ -z "${ID:-}" ] && { echo "Releasing $IP"; aws ec2 release-address --allocation-id "$ALLOC" || true; }' EXIT
 
 echo "== server ($TYPE, Ubuntu 24.04)"
 ARCH=arm64; case "$TYPE" in c7i*|c6i*|m7i*|t3*|c5*|m5*) ARCH=amd64;; esac
 AMI=$(aws ssm get-parameter --name "/aws/service/canonical/ubuntu/server/24.04/stable/current/$ARCH/hvm/ebs-gp3/ami-id" --query Parameter.Value --output text)
-cat > /tmp/gensl-user-data.sh <<UD
+# A temporary file that aws can read on Linux and in Git Bash on Windows (where /tmp is not C:/tmp).
+UD_FILE=$(mktemp); UD_URI="file://$(cygpath -m "$UD_FILE" 2>/dev/null || echo "$UD_FILE")"
+cat > "$UD_FILE" <<UD
 #!/bin/bash
 # Runs at the first start only. Waits up to 2 hours for the motion library, then installs (log: /var/log/gensl-setup.log).
 exec >>/var/log/gensl-setup.log 2>&1
@@ -59,8 +64,9 @@ UD
 ID=$(aws ec2 run-instances --image-id "$AMI" --instance-type "$TYPE" --security-group-ids "$SG" --key-name "$NAME" \
   --instance-initiated-shutdown-behavior stop \
   --block-device-mappings '[{"DeviceName":"/dev/sda1","Ebs":{"VolumeSize":40,"VolumeType":"gp3"}}]' \
-  --metadata-options HttpTokens=required --user-data file:///tmp/gensl-user-data.sh \
+  --metadata-options HttpTokens=required --user-data "$UD_URI" \
   --tag-specifications "ResourceType=instance,Tags=[{Key=Name,Value=$NAME}]" --query 'Instances[0].InstanceId' --output text)
+rm -f "$UD_FILE"
 aws ec2 wait instance-running --instance-ids "$ID"
 aws ec2 associate-address --instance-id "$ID" --allocation-id "$ALLOC" >/dev/null
 

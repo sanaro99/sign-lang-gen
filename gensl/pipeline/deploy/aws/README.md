@@ -4,7 +4,9 @@ This runs the GenSL service on a small AWS server so viewers need nothing instal
 The English-to-gloss model is Amazon Bedrock (pay per use). Speech-to-text (Parakeet), the SignIR check
 and Bruce's motion library run on the server, the same as on your computer.
 
-**Status: written but not yet run end to end.** Treat the first run as a test.
+**Status:** the no-admin version below ran end to end on 2026-12-21 (Oregon, c7g.2xlarge, Gemma 4 E4B): about
+1.4 seconds to translate a sentence, and each sentence ready about 2.5 seconds after the speaker finished it.
+The Bedrock version is still untested.
 
 ## What it costs (December 2026 prices, us-west-2)
 
@@ -92,6 +94,28 @@ restart the server, and rebuild the extension.
 Because audio now leaves the viewer's computer, the extension's consent screen says so: the service declares
 itself as "GenSL hosted service, off this device" (`publicUrl` in the settings).
 
+## Opening it to the public
+
+A public extension carries its access token, so anyone who unpacks it can read the token. The token then only
+keeps out casual callers, and these limits protect the credits:
+
+- **Spending.** Watch it in the AWS Billing console, or in the CloudBank portal for a CloudBank account (CloudBank
+  blocks AWS Budgets alerts in its accounts).
+- **Daily model limit.** On Bedrock the server stops translating after 10,000 model calls in a day (about $3 at
+  most with Qwen3) and starts again at midnight UTC. Change it with `GENSL_DAILY_CALLS` (`0` = no limit); the
+  current count is in `/v1/info` under `translation.dailyCalls`. The Gemma version has no limit, since it costs
+  nothing per call.
+- **Viewers at once.** At most 4 videos are signed at the same time, and their sentences take turns on one
+  translator, so a busy server is slower for everyone.
+
+**Chrome Web Store.** Build the store package with `--store` (for example
+`node scripts/build.mjs --flavor demo --service-url https://<address> --access-token <TOKEN> --store`). It leaves
+out the manifest's pinned `key`, which the store refuses on a new listing, so the listing gets its own ID. Add
+that ID to the server: `GENSL_EXTENSION_IDS=cpcohlbhfkfccielappglkngmmlojjnh,<store ID>` in
+`/etc/gensl/setup.env`, then `sudo bash /root/setup-server.sh`. Before listing, check the licences: Bruce is a
+MetaHuman (Epic's MetaHuman licence) and about 145 signs come from WLASL videos (research and non-commercial
+only). The store also asks for a privacy policy, since video audio leaves the viewer's computer.
+
 ## Every test session
 
 ```bash
@@ -122,7 +146,11 @@ and about as slow (several seconds a sentence), not like Qwen3 on Bedrock.
 | Disk (40 GB) + fixed address | about $7 a month together | all the time |
 | Model | nothing extra | |
 
-1. Find your computer's public IP (search "what is my ip").
+These steps also work from Git Bash on Windows with a signed-in AWS CLI (`aws login --profile <name>`, then
+`AWS_PROFILE=<name> bash create-server-noadmin.sh <IP>`): the key is then saved in your home folder, so skip
+step 3 and move it to `~/.ssh`.
+
+1. Find your computer's public IP (search "what is my ip", or `curl https://checkip.amazonaws.com`).
 2. CloudShell:
    ```bash
    curl -fsSLO https://raw.githubusercontent.com/sanaro99/sign-lang-gen/main/gensl/pipeline/deploy/aws/create-server-noadmin.sh

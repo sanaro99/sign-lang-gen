@@ -23,6 +23,11 @@ import { CatchUp, PLAY_GRACE_MS, RehearsalTimeline, settleWithin, SignQueue, typ
 import { DEFAULTS, load, save, type V1Settings } from './settings';
 
 const POLL_MS=400;
+// What to say when the service does not answer: on this computer the viewer can start it; a hosted server may be
+// switched off or busy, which the viewer cannot fix.
+const OFFLINE=__SLG_HOSTED__
+ ?'The GenSL signing server is not answering right now. It may be switched off or busy; try again later.'
+ :'The signing service on this computer is not running. Start it, then retry.';
 const PREPARE_POLL_MS=1000;
 type Mode='off'|'consent'|'connecting'|'prepared'|'live'|'rehearsal'|'offline'|'no_audio'|'declined';
 
@@ -125,7 +130,7 @@ function sendAudio(c:AudioChunk){
 }
 function onServiceFailure(failure:string){
  if(failure==='consent_blocked'){void stopAll();mode='consent';setStatus('Audio consent is needed again.','warn');void askConsent();return;}
- if(failure==='service_unreachable'){mode='offline';setStatus('The signing service on this computer is not running. Start it, then retry.','warn',true);void closeStream();}
+ if(failure==='service_unreachable'){mode='offline';setStatus(OFFLINE,'warn',true);void closeStream();}
 }
 
 // ---------------------------------------------------------------- plans in
@@ -396,7 +401,7 @@ function unmountOverlay(){
 
 async function askConsent(){
  const r=await send({kind:'v1.disclosure'});
- if(!r.ok||!('disclosure' in r)){mode='offline';setStatus('The signing service on this computer is not running. Start it, then retry.','warn',true);return;}
+ if(!r.ok||!('disclosure' in r)){mode='offline';setStatus(OFFLINE,'warn',true);return;}
  if(settings.consent?.decision==='accepted'&&settings.consent.fingerprint===r.disclosure.fingerprint&&mode!=='consent'){overlay.hideConsent();return;}
  mode='consent';setStatus('Waiting for your consent to process this video’s audio','note');
  overlay.showConsent(r.disclosure);
@@ -424,7 +429,7 @@ async function activate(){
  if(!settings.enabled||!videoId)return;
  await mountOverlay();
  const r=await send({kind:'v1.disclosure'});
- if(!r.ok||!('disclosure' in r)){mode='offline';setStatus('The signing service on this computer is not running. Start it, then retry.','warn',true);return;}
+ if(!r.ok||!('disclosure' in r)){mode='offline';setStatus(OFFLINE,'warn',true);return;}
  const c=settings.consent;
  if(c?.decision==='accepted'&&c.fingerprint===r.disclosure.fingerprint)await begin();
  else if(c?.decision==='declined'&&c.fingerprint===r.disclosure.fingerprint){mode='declined';setStatus('Audio processing declined. Click the signer, then Settings, to review.','note');}
