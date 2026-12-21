@@ -183,7 +183,9 @@ python tools/eval_translation.py report --run ../motion-assets/eval/run-01 --dum
   is a sign; other capitalised words are still spelled as names. A word and a number run together by the
   recogniser (NOVEMBER2000) are split, and a hyphenated compound with no sign whose parts have signs (FOR-FUN)
   plays its parts. On the first minute of a NASA video Bruce spent 40 of 109 seconds of signing spelling words;
-  capitalised words with a sign were about 7 of those seconds.
+  capitalised words with a sign were about 7 of those seconds. The translator's ASLLRP marks are read, not
+  spelled: `ns-fs-MARY` is spelled MARY, `ns-CHICAGO` plays the CHICAGO sign, STUDENT-PL plays STUDENT,
+  HAVENEG plays HAVE NOT, and OF is dropped. All-capitals words (TV) are signed when there is a sign.
 - **Third-person points with extra marks aim to the side**, not at the viewer.
 - **A retry that adds stray points or grows much longer is thrown away**, even when SignIR prefers it.
 - **Left behind:** the recorded-video (WLASL) path, because those clips are non-commercial, along with the

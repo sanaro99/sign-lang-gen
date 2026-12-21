@@ -239,32 +239,63 @@ class MotionLibrary:
 
 def names_in(raw_gloss: str, words: list[str]) -> frozenset[str]:
     """Gloss tokens to fingerspell as names: `fs-` tokens, and English words capitalised mid-sentence
-    (the recogniser capitalises proper nouns). "I" and sentence-initial words do not count."""
+    (the recogniser capitalises proper nouns). "I", sentence-initial words, all-capitals words (TV) and words
+    the translator marked as a name sign (`ns-CHICAGO`) do not count."""
     out = {norm_token(r) for r in raw_gloss.split() if r.lower().startswith("fs-")}
+    # ns-X: the translator wrote a name sign, so X is signed even though it is capitalised in the English
+    name_signs = {norm_token(r) for r in raw_gloss.split() if r.lower().startswith("ns-") and not r.lower().startswith("ns-fs-")}
     start = True
     for w in words:
         core = re.sub(r"[^\w'-]", "", w)
+        # an all-capitals word (TV, NASA) is an abbreviation, not a name: it plays its sign when the library has
+        # one, and is spelled when it has none
+        acronym = len(core) > 1 and core.isupper()
         if core and not start and core[0].isupper() and core != "I" and not core.startswith("I'") \
-                and core.upper() not in SIGNED_PROPER:
+                and not acronym and core.upper() not in SIGNED_PROPER:
             out.add(core.upper())
         start = w.rstrip().endswith((".", "?", "!"))
-    return frozenset(t for t in out if t)
+    return frozenset(t for t in out if t and t not in name_signs)
 
 
 def tidy_gloss(gloss: str, library: "MotionLibrary", names: frozenset[str] = frozenset()) -> str:
-    """Splits gloss tokens the avatar could only spell, where their parts can be signed:
+    """Rewrites gloss tokens the avatar could only spell, where they can be signed or spelled shorter:
 
+    - ASLLRP name notation the translator copies: `ns-fs-MARY` (a name spelled) -> `fs-MARY`, so the letters
+      N-S-F-S are not spelled too; `ns-CHICAGO` (a name sign) stays, and plays CHICAGO, when the library has
+      that sign, else becomes `fs-CHICAGO`;
+    - plural and negation marks glued to a sign: STUDENT-PL -> STUDENT, HAVENEG -> HAVE NOT;
+    - OF, which ASL does not sign (the translator sometimes leaves it in, and it was spelled O-F);
     - a word and a number run together by the recogniser (NOVEMBER2000 -> NOVEMBER 2000; the number was lost);
     - a hyphenated compound with no recorded sign whose parts all have one (FOR-FUN -> FOR FUN).
 
-    Notation (IX-, POSS-, CL:, fs-, #) and names are left alone. Runs before planning, so the plan and the
+    Other notation (IX-, POSS-, CL:, fs-, #) and names are left alone. Runs before planning, so the plan and the
     motion see the same tokens.
     """
     if not library.available:
         return gloss
+
+    def signable(t: str) -> bool:
+        return library.resolve(t, names=names).kind in ("clip", "procedural")
+
     out = []
     for raw in gloss.split():
+        low = raw.lower()
+        if low.startswith("ns-fs-"):
+            out.append("fs-" + raw[6:])
+            continue
+        if low.startswith("ns-") and len(raw) > 3:
+            # kept as ns-X when the library has the sign: names_in then does not spell X as a name
+            out.append(raw if library.resolve(raw[3:]).kind in ("clip", "procedural") else "fs-" + raw[3:])
+            continue
         tok = norm_token(raw)
+        spelled = (tok and tok not in names and not low.startswith(("fs-", "#"))
+                   and library.resolve(raw, names=names).kind in ("fingerspell", "missing"))
+        if spelled and tok == "OF":
+            continue
+        mark = re.fullmatch(r"(.+?)-?(PL|NEG)", tok) if spelled else None
+        if mark and signable(mark.group(1)):
+            out += [mark.group(1)] + (["NOT"] if mark.group(2) == "NEG" else [])
+            continue
         m = re.fullmatch(r"([A-Z]{2,})(\d+)|(\d+)([A-Z]{2,})", tok) if tok else None
         if m and not raw.lower().startswith("fs-"):
             word = m.group(1) or m.group(4)
