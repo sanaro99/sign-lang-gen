@@ -33,7 +33,10 @@ VERSION = "slg-motion/1"
 LABEL = "Experimental machine signing, pending Deaf ASL review"
 PROCEDURAL = {"HELLO", "ME", "YOU", "DEAF", "NOT", "UNDERSTAND", "THANK-YOU", "I-LOVE-YOU"}
 POINTING = {"IX-1P": "ME", "IX-1": "ME", "I": "ME", "ME": "ME", "IX-2P": "YOU", "IX-2": "YOU",
-            "IX-3P": "IX-3", "IX-3": "IX-3", "IX-LOC": "IX-3"}
+            "IX-3P": "IX-3", "IX-3": "IX-3", "IX-LOC": "IX-3",
+            # English pronouns the library has no sign for: ASL points to the person or thing (they used to be
+            # fingerspelled, I-T, which reads as English)
+            "IT": "IX-3", "HE": "IX-3", "HIM": "IX-3"}
 POSSESSIVE = {"POSS-1P": "MY", "POSS-1": "MY", "MY": "MY"}
 LETTER_MS = 280
 LETTER_MIN_MS = 230
@@ -48,9 +51,21 @@ CITATION_TEMPO = 0.6
 MAX_SPEEDUP = 1.8
 CLIP_MIN_MS = 450
 CLIP_MAX_MS = 1400
-# Greetings the library has under another name.
-ALIASES = {"HI": "HELLO", "HEY": "HELLO"}
+# Greetings the library has under another name, and English words ASL signs with the same sign as another
+# (US = WE; ITS = HIS, the possessive flat hand toward the thing).
+ALIASES = {"HI": "HELLO", "HEY": "HELLO", "US": "WE", "ITS": "HIS"}
+# Numbers in words, signed as numbers rather than spelled out.
+NUMBER_WORDS = {w: n for n, w in enumerate(
+    "ZERO ONE TWO THREE FOUR FIVE SIX SEVEN EIGHT NINE TEN ELEVEN TWELVE THIRTEEN FOURTEEN FIFTEEN SIXTEEN "
+    "SEVENTEEN EIGHTEEN NINETEEN".split())} | {w: 10 * (k + 2) for k, w in enumerate(
+    "TWENTY THIRTY FORTY FIFTY SIXTY SEVENTY EIGHTY NINETY".split())}
+# Capitalised words that are not names: signers sign them (when the library has the sign) instead of spelling them.
+SIGNED_PROPER = frozenset(
+    "MONDAY TUESDAY WEDNESDAY THURSDAY FRIDAY SATURDAY SUNDAY EARTH MOON SUN GOD CHRISTMAS EASTER THANKSGIVING "
+    "HALLOWEEN DEAF ENGLISH AMERICA AMERICAN AMERICANS CANADA MEXICO ENGLAND FRANCE FRENCH SPAIN SPANISH GERMANY "
+    "GERMAN ITALY CHINA CHINESE JAPAN JAPANESE INDIA AFRICA EUROPE ASIA".split())
 THIRD_POINT_YAW = 40.0          # a point to a place or a third person with no referent yet
+HELD = "~held"                  # handoff key suffix of a clip's held middle (letters, digits spelled one by one)
 
 
 def _library_dir() -> Path:
@@ -146,8 +161,15 @@ class MotionLibrary:
             return Source("clip", rel[0], self._lookup(rel[0])[:1], approximation=rel[1])
         if tok in PROCEDURAL:
             return Source("procedural", tok, [], approximation="hand-made avatar sign (no recorded motion)")
-        if tok.isdigit() and self._lookup("NUM:" + str(int(tok))):
-            return Source("clip", "NUM:" + str(int(tok)), self._lookup("NUM:" + str(int(tok)))[:1])
+        num = int(tok) if tok.isdigit() else NUMBER_WORDS.get(tok)
+        if num is not None and self._lookup("NUM:" + str(num)):
+            return Source("clip", "NUM:" + str(num), self._lookup("NUM:" + str(num))[:1])
+        if num is not None:
+            # 60, SIXTY, 2000: the digits one after another, in one place (as letters are spelled), instead of
+            # spelling the English word or leaving the number out
+            keys = [self._lookup("NUM:" + c) for c in str(num)]
+            if all(keys):
+                return Source("fingerspell", tok, [k[0] for k in keys], approximation="number signed digit by digit")
         # Project decision: a word with no sign is fingerspelled, marked as such, rather than left blank.
         # Spelling an everyday word reads as English, so every such case is reported for the sign library.
         if letters and re.fullmatch(r"[A-Z][A-Z'-]*", tok):   # a word, not notation such as CL:3 or IX-LOC
@@ -191,9 +213,11 @@ class MotionLibrary:
         return lambda g: self.timing(g, names)
 
     def clip(self, key: str, letter: bool = False) -> dict:
-        """Embedded motion for one clip: its active span, int16-quantised [x,y,z,w] per bone."""
-        if key in self._cache:
-            return self._cache[key]
+        """Embedded motion for one clip: its active span, int16-quantised [x,y,z,w] per bone. With `letter`, only
+        the held middle of it (for spelling), keyed `key + HELD` so the same clip can also play whole."""
+        ck = key + HELD if letter else key
+        if ck in self._cache:
+            return self._cache[ck]
         meta = self.index["clips"][key]
         a, b = self.span(key)
         data = np.load(self.folder / f"{key}.npz")
@@ -202,14 +226,14 @@ class MotionLibrary:
             n = q.shape[0]
             q = q[int(n * 0.2): max(int(n * 0.2) + 2, int(n * 0.8))]
         q16 = np.clip(np.round(q * 32767), -32767, 32767).astype("<i2")
-        out = {"key": key, "id": meta["id"], "frames": int(q.shape[0]), "fps": self.index["fps"],
+        out = {"key": ck, "id": meta["id"], "frames": int(q.shape[0]), "fps": self.index["fps"],
                "bones": len(self.index["bones"]), "q16": base64.b64encode(q16.tobytes()).decode("ascii"),
                "handsUsed": meta["handsUsed"],
                # mocap or video: the avatar cleans video-derived joints (estimated fingers) more strongly
                "sourceKind": meta.get("sourceKind", "mocap")}
         if "rest" in data:               # the source rest pose: unit bone directions, bones x 3 (canonical frame)
             out["rest"] = [round(float(v), 4) for v in data["rest"].reshape(-1)]
-        self._cache[key] = out
+        self._cache[ck] = out
         return out
 
 
@@ -220,10 +244,41 @@ def names_in(raw_gloss: str, words: list[str]) -> frozenset[str]:
     start = True
     for w in words:
         core = re.sub(r"[^\w'-]", "", w)
-        if core and not start and core[0].isupper() and core != "I" and not core.startswith("I'"):
+        if core and not start and core[0].isupper() and core != "I" and not core.startswith("I'") \
+                and core.upper() not in SIGNED_PROPER:
             out.add(core.upper())
         start = w.rstrip().endswith((".", "?", "!"))
     return frozenset(t for t in out if t)
+
+
+def tidy_gloss(gloss: str, library: "MotionLibrary", names: frozenset[str] = frozenset()) -> str:
+    """Splits gloss tokens the avatar could only spell, where their parts can be signed:
+
+    - a word and a number run together by the recogniser (NOVEMBER2000 -> NOVEMBER 2000; the number was lost);
+    - a hyphenated compound with no recorded sign whose parts all have one (FOR-FUN -> FOR FUN).
+
+    Notation (IX-, POSS-, CL:, fs-, #) and names are left alone. Runs before planning, so the plan and the
+    motion see the same tokens.
+    """
+    if not library.available:
+        return gloss
+    out = []
+    for raw in gloss.split():
+        tok = norm_token(raw)
+        m = re.fullmatch(r"([A-Z]{2,})(\d+)|(\d+)([A-Z]{2,})", tok) if tok else None
+        if m and not raw.lower().startswith("fs-"):
+            word = m.group(1) or m.group(4)
+            if library.resolve(word, names=names).kind in ("clip", "procedural"):   # not 20TH or MP3
+                out += [x for x in m.groups() if x]
+                continue
+        if (tok and "-" in tok and raw == tok and tok not in names and not re.match(r"(IX|POSS|CL|DCL|FS)\b", tok)
+                and library.resolve(raw, names=names).kind == "fingerspell"):
+            parts = [x for x in tok.split("-") if x]
+            if len(parts) > 1 and all(library.resolve(x, names=names).kind in ("clip", "procedural") for x in parts):
+                out += parts
+                continue
+        out.append(raw)
+    return " ".join(out)
 
 
 def raw_tokens(gloss: str) -> list[str]:
@@ -272,9 +327,10 @@ def build_motion(plan: SigningPlan, raw_gloss: str, delivery, signir: dict, reso
             clips.setdefault(k, library.clip(k))
             entry["clip"] = k
         elif src.kind == "fingerspell":
+            # the held middle of each clip, under its own key: a digit clip can also play as a whole sign (2 and 2000)
             for k in src.keys:
-                clips.setdefault(k, library.clip(k, letter=True))
-            entry["letters"] = src.keys
+                clips.setdefault(k + HELD, library.clip(k, letter=True))
+            entry["letters"] = [k + HELD for k in src.keys]
         elif src.kind == "procedural":
             entry["procedural"] = src.gloss
         if src.kind == "missing":

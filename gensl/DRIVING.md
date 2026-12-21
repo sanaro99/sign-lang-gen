@@ -130,8 +130,11 @@ The pipeline service in this repository (`pipeline/service/voice/motion.py`, see
 handoff per sentence with recorded motion (Studio Galt mocap, CC0; 3D-LEX mocap, CC BY 4.0; motion estimated from WLASL videos,
 non-commercial) embedded. Play it with:
 
-- same page: `await signAvatar.playMotion(handoff)` (set `handoff.rest = false` to hold the last pose for up to 1.5 s, until the next sentence);
-- iframe: `{type: 'gensl.motion', id, handoff, rest}`; the reply is `gensl.done` with a report.
+- same page: `await signAvatar.playMotion(handoff, {rate})` (set `handoff.rest = false` to hold the last pose for up to 1.5 s, until the next sentence);
+- iframe: `{type: 'gensl.motion', id, handoff, rest, rate}`; the reply is `gensl.done` with a report.
+
+`rate` (optional, 0.5 to 1.5, default 1) plays that one sentence faster or slower, for example to keep step with a
+video when signing runs longer than the speech. It is separate from `gensl.speed`, which pauses and resumes.
 
 The handoff carries, per sign, `startMs`, `durationMs`, `holdMs`, `size`, `tension`, `space` (metres:
 forward, down, side), `aimYawDeg` (+ = signer's left) and the motion source: `clip` (a key into `clips`),

@@ -230,3 +230,60 @@ def test_words_that_only_look_inflected_are_not_cut_down(tmp_path):
 def test_a_recorded_sign_wins_over_a_related_one(tmp_path):
     lib = make_library(tmp_path, ("BEAUTIFUL", "PRETTY", "QUICKLY", "QUICK"))
     assert lib.resolve("BEAUTIFUL").gloss == "BEAUTIFUL" and lib.resolve("QUICKLY").gloss == "QUICKLY"
+
+
+# ---- signed, not spelled (2026-12-21, from a real video: about 7 s of a 66 s clip was spelled needlessly) ----
+
+
+def test_pronouns_with_no_sign_are_pointed_and_same_sign_words_play_that_sign(tmp_path):
+    lib = make_library(tmp_path, ("YOU", "WE", "HIS", "FS:I", "FS:T", "FS:H", "FS:E", "FS:U", "FS:S"))
+    for raw in ("IT", "HE", "HIM"):
+        s = lib.resolve(raw)
+        assert s.kind == "clip" and s.gloss == "YOU", raw    # a point, aimed to the side, not I-T
+    assert lib.resolve("US").gloss == "WE" and lib.resolve("ITS").gloss == "HIS"
+    m = handoff(lib, Discourse(), "It works.", "IT", "s0", "u1")
+    assert m["signs"][0]["aimYawDeg"] != 0
+
+
+def test_numbers_are_signed_digit_by_digit_not_spelled_or_lost(tmp_path):
+    lib = make_library(tmp_path, ("NUM:0", "NUM:2", "NUM:6", "NUM:10", "FS:S", "FS:I", "FS:X", "FS:T", "FS:Y"))
+    assert lib.resolve("10").kind == "clip"                  # a number with its own sign keeps it
+    for raw, digits in (("SIXTY", "60"), ("60", "60"), ("2000", "2000")):
+        s = lib.resolve(raw)
+        want = [lib._lookup("NUM:" + d)[0] for d in digits]
+        assert s.kind == "fingerspell" and s.keys == want and "digit by digit" in s.approximation, raw
+
+
+def test_capitalised_words_that_are_not_names_are_signed(tmp_path):
+    from voice.motion import names_in
+    lib = make_library(tmp_path, ("EARTH", "PEPPER", "FS:E", "FS:A", "FS:R", "FS:T", "FS:H", "FS:P"))
+    names = names_in("LOOK-AT EARTH PEPPER", "They look at Earth with Pepper .".split())
+    assert "EARTH" not in names and "PEPPER" in names
+    assert lib.resolve("EARTH", names=names).kind == "clip"
+    assert lib.resolve("PEPPER", names=names).kind == "fingerspell"   # a name is still spelled
+
+
+def test_glued_and_compound_tokens_are_split_when_their_parts_can_be_signed(tmp_path):
+    from voice.motion import tidy_gloss
+    lib = make_library(tmp_path, ("NOVEMBER", "FOR", "FUN", "LOOK-AT", "NUM:2", "NUM:0", "YOU",
+                                  "FS:F", "FS:O", "FS:R", "FS:U", "FS:N", "FS:J", "FS:E", "FS:A", "FS:L", "FS:C"))
+    assert tidy_gloss("SINCE NOVEMBER2000", lib) == "SINCE NOVEMBER 2000"
+    assert tidy_gloss("FOR-FUN LOOK-AT", lib) == "FOR FUN LOOK-AT"      # a compound with its own sign stays whole
+    assert tidy_gloss("JEAN-LUC IX-3p-pl fs-FOR-FUN", lib) == "JEAN-LUC IX-3p-pl fs-FOR-FUN"
+    assert tidy_gloss("FOR-FUN", lib, frozenset({"FOR-FUN"})) == "FOR-FUN"   # a name is left alone
+
+
+def test_a_digit_played_whole_and_spelled_in_one_sentence_keeps_both_forms(tmp_path):
+    lib = make_library(tmp_path, ("NUM:0", "NUM:2", "YOU"))
+    whole, held = lib.clip(lib._lookup("NUM:2")[0]), lib.clip(lib._lookup("NUM:2")[0], letter=True)
+    assert whole["frames"] > held["frames"] and whole["key"] != held["key"]
+    m = handoff(lib, Discourse(), "Two, then 2000.", "2 2000", "s0", "u1")
+    two, year = m["signs"]
+    assert two["kind"] == "clip" and m["clips"][two["clip"]]["frames"] == whole["frames"]
+    assert year["kind"] == "fingerspell" and all(m["clips"][k]["frames"] == held["frames"] for k in year["letters"][:1])
+
+
+def test_only_a_signable_word_is_split_from_its_number(tmp_path):
+    from voice.motion import tidy_gloss
+    lib = make_library(tmp_path, ("NOVEMBER", "NUM:2", "NUM:0"))
+    assert tidy_gloss("20TH MP3 NOVEMBER2", lib) == "20TH MP3 NOVEMBER 2"

@@ -807,7 +807,7 @@ function motionTick(){
   // speed 0 (video paused) stops it
   const m = mseq, now = performance.now(), dt = Math.min(1, (now - m.lastNow) / 1000);
   m.lastNow = now;
-  if(!window._hold) m.t += dt * speed;
+  if(!window._hold) m.t += dt * speed * (m.rate || 1);   // rate: the extension plays a sentence a little faster to keep up
   const mods = motionPose(m, m.t, m.pose), tMs = (m.t - LEAD_S) * 1000, fr = faceAt(m.h, tMs);
   m.faceNow = fr; m.mouthNow = null;
   if(mods.phase === 'sign'){ const g = m.segs[mods.i]; if(g.mouth && MOUTHS[g.mouth]){ const M = MOUTHS[g.mouth]; m.mouthNow = M.shape || stepsAt(M.steps, m.t - g.t0); } }
@@ -872,9 +872,11 @@ function checkMotion(h, fps = 60){
   return {fps, phases: res, missingBones: m.rig.missing, totalSeconds: +m.total.toFixed(3),
           signs: m.segs.map(g => ({gloss: g.gloss, kind: g.kind, t0: +g.t0.toFixed(3), t1: +g.t1.toFixed(3), t2: +g.t2.toFixed(3)}))};
 }
-signAvatar.playMotion = h => {
+// opts.rate (0.5 to 1.5, default 1): play this sentence's timeline that much faster, to keep step with a video
+signAvatar.playMotion = (h, opts) => {
   if(!signAvatar.ready) return Promise.reject(new Error('avatar not loaded yet'));
   const m = buildMotion(h);                       // throws on a malformed handoff, before anything stops
+  const r = +(opts && opts.rate); m.rate = Number.isFinite(r) && r > 0 ? Math.min(1.5, Math.max(0.5, r)) : 1;
   if(seq){ const fin = seq.done; seq.done = null; seq = null; if(fin) fin({stopped: true}); }
   if(mseq) endMotion(true, false);
   for(const x of $('faces').children) x.setAttribute('aria-pressed', 'false');
@@ -936,7 +938,7 @@ addEventListener('message', async e => {
   try {
     if(m.type === 'gensl.play') reply({type: 'gensl.done', ...(await signAvatar.play(m))});
     else if(m.type === 'gensl.motion'){ const h = m.handoff && typeof m.handoff === 'object' ? {...m.handoff} : null; if(h && m.rest === false) h.rest = false;
-      reply({type: 'gensl.done', ...(await signAvatar.playMotion(h))}); }
+      reply({type: 'gensl.done', ...(await signAvatar.playMotion(h, {rate: m.rate}))}); }
     else if(m.type === 'gensl.stop'){ signAvatar.stop(); reply({type: 'gensl.ok'}); }
     else if(m.type === 'gensl.face'){ signAvatar.setFace(m.name, m.strength); reply({type: 'gensl.ok'}); }
     else if(m.type === 'gensl.mouth'){ signAvatar.setMouth(m.name); reply({type: 'gensl.ok'}); }
@@ -1562,7 +1564,10 @@ fetchModel().then(buf=>new Promise((ok, bad)=>loader.parse(buf, './models/', ok,
   // The extension's window is narrow (4:5), so frame wider, face on, and centred a little toward the signer's right
   // (the viewer's left): his dominant hand stays in view on its widest signs (measured on recorded signs and
   // fingerspelling: fingertips stay inside the frame, where the page's framing lost them up to a frame-width out).
-  if(EMBED) frames.body = {t: frames.body.t.clone().add(R.clone().multiplyScalar(0.08)), d: 2.5, side: 0};
+  // Measured again on 21 sentences of a real video (1,237 frames): centred 8 cm to his right at 2.5 m, his left
+  // (weak) hand and elbow left the frame on the viewer's right in 113 frames; at 3 cm and 2.75 m in 7, with
+  // nothing lost on the left.
+  if(EMBED) frames.body = {t: frames.body.t.clone().add(R.clone().multiplyScalar(0.03)), d: 2.75, side: 0};
   key.position.copy(wp(head)).add(F.clone().multiplyScalar(2)).add(R.clone().multiplyScalar(-1.4)).add(V(0,1.6,0));
   key.target.position.copy(wp(b('Spine2'))); scene.add(key.target);
   rim.position.copy(wp(head)).add(F.clone().multiplyScalar(-2)).add(R.clone().multiplyScalar(1.6)).add(V(0,0.8,0));

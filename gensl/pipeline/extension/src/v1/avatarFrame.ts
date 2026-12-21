@@ -75,8 +75,9 @@ export class AvatarFrame {
   if(r['type']==='gensl.error')throw new Error(String(r['message']));
   return {stopped:r['stopped']===true,skipped:Array.isArray(r['skipped'])?(r['skipped'] as string[]):[],seconds:Number(r['seconds'])||0};
  }
- async playMotion(handoff:MotionHandoff,opts:{rest:boolean}):Promise<MotionReport>{
-  const r=await this.send({type:'gensl.motion',handoff,rest:opts.rest});
+ /** `rate` plays this sentence faster (1 = as planned), to keep step with the video. */
+ async playMotion(handoff:MotionHandoff,opts:{rest:boolean;rate?:number}):Promise<MotionReport>{
+  const r=await this.send({type:'gensl.motion',handoff,rest:opts.rest,...opts.rate&&opts.rate!==1?{rate:opts.rate}:{}});
   if(r['type']==='gensl.error')throw new Error(String(r['message']));
   return {...(r as unknown as MotionReport),stopped:r['stopped']===true,skipped:Array.isArray(r['skipped'])?(r['skipped'] as string[]):[],seconds:Number(r['seconds'])||0};
  }
