@@ -5,6 +5,11 @@ Uses the in-process service with Parakeet and the local Gemma model, sends
 numbers only to --out; prints a few example plans to the console.
 
     python tools/live_replay.py --wav talk.mp4 --seconds 90 --out bench/latency.json
+
+With --captions cues.json ({"kind": "asr"|"manual", "cues": [...]}, as the extension sends them), the captions are
+first sent for preparation and the stream follows that job: each sentence's gloss is made ahead from the
+captions, and the audio only shapes how it is signed. --captions-from plans.json builds manual cues from the
+English and times of an earlier run's --save-plans, which is handy for a clip that has no captions.
 """
 from __future__ import annotations
 
@@ -56,7 +61,24 @@ async def main(args) -> None:
             while not (await c.get("/health")).json()["modelsWarm"]:
                 await asyncio.sleep(0.5)
             print(f"models warm after {time.perf_counter() - t_warm:.1f}s", flush=True)
-            sid = (await c.post("/v1/streams", json={"videoKey": f"replay-{Path(source).stem}"})).json()["streamId"]
+            key = f"replay-{Path(source).stem}"
+            opened = {"videoKey": key}
+            caps = _captions(args)
+            if caps:
+                r = await c.post("/v1/prepare", json={"videoKey": key, "videoId": "replay00000", "keepRehearsal": False,
+                                                       "fromMs": 0, "captions": caps})
+                assert r.status_code == 201, r.text
+                job = r.json()["jobId"]
+                opened["prepareJobId"] = job
+                print(f"captions sent: {len(caps['cues'])} cues", flush=True)
+                if args.wait_prepared:      # the viewer waited (or the video was paused) until all of it was ready
+                    for _ in range(1200):
+                        st = (await c.post(f"/v1/prepare/{job}/status", json={"after": 0, "positionMs": 0})).json()["status"]
+                        if st["phase"] in ("complete", "failed"):
+                            break
+                        await asyncio.sleep(0.5)
+                    print(f"preparation {st['phase']}: {st['finished']}/{st['total']} sentences", flush=True)
+            sid = (await c.post("/v1/streams", json=opened)).json()["streamId"]
             t0 = time.perf_counter()
             for i in range(0, len(pcm), 4000):
                 part = pcm[i:i + 4000]
@@ -100,7 +122,7 @@ async def main(args) -> None:
         args.save_plans.parent.mkdir(parents=True, exist_ok=True)
         args.save_plans.write_text(json.dumps({"source": str(source), "plans": plans}, indent=1), encoding="utf-8")
     summary = {"clip": Path(source).stem, "audioS": args.seconds, "speed": args.speed, "status": status,
-               "stagesP50S": {k: pct(k, 50) for k in ("asrMs", "speakerMs", "analysisMs", "waitMs", "translateMs", "planMs")},
+               "stagesP50S": {k: pct(k, 50) for k in ("asrMs", "speakerMs", "analysisMs", "waitMs", "glossWaitMs", "translateMs", "planMs")},
                "speechEndToReadyS": {"p50": pct("speechEndToReadyMs", 50), "p90": pct("speechEndToReadyMs", 90),
                                      "max": pct("speechEndToReadyMs", 100)},
                # What a viewer experiences: the plan exists this long after the speaker started.
@@ -113,6 +135,17 @@ async def main(args) -> None:
     if args.out:
         args.out.parent.mkdir(parents=True, exist_ok=True)
         args.out.write_text(json.dumps(summary, indent=2), encoding="utf-8")
+
+
+def _captions(args) -> dict | None:
+    if args.captions:
+        return json.loads(args.captions.read_text(encoding="utf-8"))
+    if args.captions_from:
+        plans = json.loads(args.captions_from.read_text(encoding="utf-8"))["plans"]
+        cues = [{"startMs": round(p["videoStartMs"]), "endMs": round(p["videoEndMs"]), "text": p["english"]}
+                for p in plans if p.get("english")]
+        return {"kind": "manual", "lang": "en", "cues": cues}
+    return None
 
 
 def _lag_from_start(ok: list[dict]) -> dict:
@@ -132,5 +165,8 @@ if __name__ == "__main__":
     ap.add_argument("--out", type=Path)
     ap.add_argument("--debug", action="store_true", help="print every plan with its measurements")
     ap.add_argument("--wav", type=Path, required=True, help="the audio or video file to replay")
+    ap.add_argument("--captions", type=Path, help="caption cues to prepare from (the extension's format)")
+    ap.add_argument("--captions-from", type=Path, help="make manual caption cues from an earlier --save-plans file")
+    ap.add_argument("--wait-prepared", action="store_true", help="with captions: wait until all are glossed first")
     ap.add_argument("--save-plans", type=Path, help="write the full plans (with the slg-motion/1 handoffs) here")
     asyncio.run(main(ap.parse_args()))
