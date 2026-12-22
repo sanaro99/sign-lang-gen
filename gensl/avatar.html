@@ -444,28 +444,31 @@ function despikeHand(data, n, nb, list){
   }
   return fixed;
 }
-// Video finger joints can also come out bent or twisted further than a finger goes (SHE: the little finger turned
-// about 180 degrees from AND's, so the join between them spun it in one frame). Each video finger joint's turn from
-// Bruce's rest is split into a twist about the bone and a bend; the twist is kept within FINGER_TWIST_DEG and the
-// bend within FINGER_BEND_DEG. Mocap fingers are trusted as recorded.
-const FINGER_TWIST_DEG = 25, FINGER_BEND_DEG = 110;
-function limitFingers(clip, rig){
-  const nb = rig.names.length, d = new THREE.Quaternion(), L = new THREE.Quaternion(), tw = new THREE.Quaternion(), sw = new THREE.Quaternion();
-  const angOf = q => 2 * Math.acos(Math.min(1, Math.abs(q.w))) / DEG; let n = 0;
-  rig.names.forEach((nm, b) => {
-    const x = rig.list[b]; if(!x || !rig.finger[b]) return;
-    const kid = x.children.find(c => c.isBone), ax = (kid ? kid.position.clone() : x.position.clone()).normalize();
+// Video finger joints can also come out bent, spread or twisted further than a finger goes (SHE: the little finger
+// turned about 180 degrees from AND's; CONCERN: both thumbs folded back over the hand). So each joint's turn from
+// Bruce's rest is split the way a hand works: bend toward the palm (+) or back (-), sideways spread, and twist about the
+// bone, and each part stays inside what that joint can do. The ranges are what the cleaned studio recordings use, in
+// degrees from Bruce's slightly bent rest hand; left hand, the right one is mirrored. Studio recordings themselves only
+// get a wide limit, which catches single broken joints and leaves everything else as recorded.
+const FINGER_LIMITS = {video: {finger: [[[-30, 88], [-22, 22], [-15, 15]], [[-22, 105], [-8, 8], [-15, 15]], [[-10, 85], [-8, 8], [-8, 8]]],
+                               thumb: [[[-18, 50], [-15, 50], [-20, 60]], [[-15, 32], [-20, 20], [-15, 20]], [[-15, 60], [-10, 25], [-15, 15]]]},
+                       mocap: {finger: [[[-45, 100], [-50, 50], [-70, 70]], [[-35, 115], [-45, 45], [-45, 45]], [[-25, 115], [-45, 45], [-45, 45]]],
+                               thumb: [[[-45, 95], [-45, 75], [-130, 130]], [[-45, 60], [-50, 50], [-60, 60]], [[-45, 95], [-75, 75], [-60, 60]]]}};
+function limitFingers(clip, rig, kind){
+  const nb = rig.names.length, d = new THREE.Quaternion(), L = new THREE.Quaternion(), tw = new THREE.Quaternion(), sw = new THREE.Quaternion(), v = new THREE.Vector3(); let n = 0;
+  const wrap = x => x - 360*Math.round(x/360), keep = (x, [lo, hi]) => { if(x >= lo && x <= hi) return x; const m = (lo + hi)/2; return wrap(x - m) > 0 ? hi : lo; };   // the nearer end of the range
+  rig.names.forEach((nm, b) => { const x = rig.list[b], F = x && rig.finger[b] && fingers.find(g => g.j === x); if(!F) return;
+    const m = nm.match(FINGER_BONE), k = +nm.match(/_0(\d)_/)[1] - 1, next = x.children.find(c => /^(thumb|index|middle|ring|pinky)_0[123]_[lr](_\d)?$/.test(c.name));
+    const R = FINGER_LIMITS[kind === 'video' ? 'video' : 'mocap'][m[1] === 'thumb' ? 'thumb' : 'finger'][k], mir = m[2] === 'r' ? ([lo, hi]) => [-hi, -lo] : r => r, lim = [R[0], mir(R[1]), mir(R[2])];
+    const ax = (next || x).position.clone().normalize(), a = F.axisL.clone().addScaledVector(ax, -F.axisL.dot(ax)).normalize(), s = a.clone().cross(ax);   // along the bone, the bending axis, and the palm side
     const rest = x.userData.rest, ri = rest.clone().invert();
     for(let f = 0; f < clip.n; f++){ const o = (f*nb + b)*4;
       L.set(clip.data[o], clip.data[o+1], clip.data[o+2], clip.data[o+3]); d.copy(ri).multiply(L);
-      const p = d.x*ax.x + d.y*ax.y + d.z*ax.z;
-      tw.set(ax.x*p, ax.y*p, ax.z*p, d.w); if(tw.lengthSq() < 1e-9) tw.identity(); else tw.normalize();
-      sw.copy(d).multiply(tw.clone().invert());
-      const ta = angOf(tw), sa = angOf(sw);
-      if(ta <= FINGER_TWIST_DEG && sa <= FINGER_BEND_DEG) continue;
-      if(ta > FINGER_TWIST_DEG) qpow(tw, FINGER_TWIST_DEG / ta, tw);
-      if(sa > FINGER_BEND_DEG) qpow(sw, FINGER_BEND_DEG / sa, sw);
-      L.copy(rest).multiply(sw.multiply(tw)); n++;
+      v.copy(ax).applyQuaternion(d);
+      const ang = [Math.atan2(v.dot(s), v.dot(ax))/DEG, Math.asin(Math.max(-1, Math.min(1, v.dot(a))))/DEG, wrap(2*Math.atan2(d.x*ax.x + d.y*ax.y + d.z*ax.z, d.w)/DEG)], to = ang.map((q, i) => keep(q, lim[i]));
+      if(to.every((q, i) => q === ang[i])) continue;
+      const [fl, sp, t] = to.map(q => q*DEG); v.copy(ax).multiplyScalar(Math.cos(fl)).addScaledVector(s, Math.sin(fl)).multiplyScalar(Math.cos(sp)).addScaledVector(a, Math.sin(sp));
+      L.copy(rest).multiply(sw.setFromUnitVectors(ax, v).multiply(tw.setFromAxisAngle(ax, t))); n++;
       if(f){ const q = o - nb*4; if(clip.data[q]*L.x + clip.data[q+1]*L.y + clip.data[q+2]*L.z + clip.data[q+3]*L.w < 0) L.set(-L.x, -L.y, -L.z, -L.w); }
       clip.data[o] = L.x; clip.data[o+1] = L.y; clip.data[o+2] = L.z; clip.data[o+3] = L.w; }
   });
@@ -474,7 +477,7 @@ function limitFingers(clip, rig){
 function cleanClip(clip, rig, kind){
   if(!NATURAL) return clip;
   const W = SG_WIN[kind === 'video' ? 'video' : 'mocap'], nb = rig.names.length;
-  if(kind === 'video') clip.limited = limitFingers(clip, rig);
+  clip.limited = limitFingers(clip, rig, kind);
   if(kind === 'video') clip.despiked = ['l', 'r'].map(sd => despikeHand(clip.data, clip.n, nb,
     rig.names.map((nm, b) => (rig.finger[b] || nm === 'hand_' + sd) && nm.endsWith('_' + sd) && rig.list[b] ? b : -1).filter(b => b >= 0)));
   rig.names.forEach((nm, b) => {
@@ -804,6 +807,7 @@ function applyMotion(m, pose, mods, fr){
   hunchShoulders(hunch);
   if(NATURAL) holdFingerspellSpot(m, mods);
   reachArms(mods.space, body + yaw);
+  dropElbows();
   const hy = (fr.headYawDeg || 0) * DEG, hp = (fr.headPitchDeg || 0) * DEG;   // pitch + = chin down
   if(hy || hp) worldTurn(bones.head, _mq[0].setFromAxisAngle(U, hy).multiply(new THREE.Quaternion().setFromAxisAngle(_mv.copy(R).applyAxisAngle(U, body + 0.35 * yaw), hp)));
 }
@@ -1143,6 +1147,32 @@ function moveArm(s, A){   // turn the shoulder and elbow so the joints land on A
   worldTurn(lo, _q1.setFromUnitVectors(_ru, _rv));
   ha.parent.getWorldQuaternion(_rq); ha.quaternion.copy(_rq.invert().multiply(_rp));
 }
+// ---- A forearm turns about 85 degrees each way from thumb-up. In some recordings, mostly palm-up signs (SAINT, BAIT,
+// BARTER), Bruce's elbow sits high and out, and his forearm then has to turn up to 160 degrees to show the palm. A person
+// lowers the elbow instead. So when the turn passes what a forearm can do, the elbow swings round the line from shoulder
+// to wrist. The hand keeps its place and direction, so the sign reads the same.
+const ELBOW_DROP = !new URLSearchParams(location.search).has('noelbow'), TURN_LO = -80, TURN_HI = 65, TURN_KNEE = 20, TURN_MID = -20, SWING_MAX = 55, ELBOW_ROOM = 0.01;
+const _ed = {q: Array.from({length: 6}, () => new THREE.Quaternion()), v: Array.from({length: 9}, () => new THREE.Vector3()), rest: {}};
+function dropElbows(){
+  if(!ELBOW_DROP) return; poseChain(); let posed = false;
+  const [Q, R, HW, B] = _ed.q, [S, E, W, u, f, n, ax, a, b] = _ed.v;
+  for(const x of ['l', 'r']){ const up = bones['upperarm_'+x], lo = bones['lowerarm_'+x], ha = bones['hand_'+x], sg = x === 'l' ? 1 : -1;
+    const Z = _ed.rest[x] ||= (() => { const S = up.userData.restP, E = lo.userData.restP, H = ha.userData.restP, a = E.clone().sub(S).normalize(), f = H.clone().sub(E).normalize(), inv = ha.userData.restW.clone().invert(); return {f, n: a.cross(f).normalize(), inv}; })();
+    S.setFromMatrixPosition(up.matrixWorld); E.setFromMatrixPosition(lo.matrixWorld); W.setFromMatrixPosition(ha.matrixWorld);
+    u.subVectors(E, S).normalize(); f.subVectors(W, E).normalize(); n.crossVectors(u, f); const bent = ramp(n.length(), 0.25, 0.6); if(bent <= 0) continue; n.normalize();
+    ha.matrixWorld.decompose(a, HW, b); Q.copy(HW).multiply(Z.inv);                                                   // the hand's turn from rest
+    a.copy(Z.f).applyQuaternion(Q); b.copy(Z.n).applyQuaternion(Q).applyQuaternion(B.setFromUnitVectors(a, f));      // its share about the forearm
+    let turn = sg*Math.atan2(a.crossVectors(n, b).dot(f), n.dot(b))/DEG; turn -= 360*Math.round((turn - TURN_MID)/360);
+    const over = turn < TURN_LO ? TURN_LO - turn : turn > TURN_HI ? turn - TURN_HI : 0; if(!over) continue;
+    const far = over < TURN_KNEE ? over*over/(2*TURN_KNEE) : over - TURN_KNEE/2, edge = 1 - ramp(Math.abs(turn - TURN_MID), 150, 180);   // eases in, and lets go before the turn could flip sides
+    ax.subVectors(W, S).normalize();   // on a very sharply bent arm this swing hardly changes the turn, so it is left out
+    const gain = ax.dot(f), want = far/Math.max(0.35, gain); let swing = SWING_MAX*Math.tanh(want/SWING_MAX)*bent*edge*ramp(gain, 0.1, 0.4)*(turn < 0 ? -1 : 1)*sg;
+    // no further than his side allows
+    if(CONTACT && FIELD.d && Math.abs(swing) > 0.5){ if(!posed){ setBodyPose(); posed = true; } n.subVectors(E, S);
+      const room = k => { b.copy(n).applyAxisAngle(ax, k*swing*DEG); let d = 1; for(const q of [0.7, 0.85, 1]) d = Math.min(d, bodyDistance(S.x + b.x*q, S.y + b.y*q, S.z + b.z*q, null)); return d - UPPER_R[1] + ELBOW_ROOM; };
+      if(room(1) < 0){ let lo2 = 0, hi2 = 1; for(let i = 0; i < 7; i++){ const k = (lo2 + hi2)/2; if(room(k) < 0) hi2 = k; else lo2 = k; } swing *= lo2; } }
+    worldTurn(up, R.setFromAxisAngle(ax, swing*DEG)); lo.parent.updateWorldMatrix(false, false); lo.updateWorldMatrix(false, false);
+    lo.matrixWorld.decompose(a, Q, b); ha.quaternion.copy(Q.invert().multiply(HW)); ha.updateWorldMatrix(false, false); } }
 const _co = new Float32Array(12);
 function keepClear(m, t){   // after applyMotion: move the arms by this moment's offsets
   if(!CONTACT || !FIELD.d) return;
@@ -1449,6 +1479,106 @@ function hideUnderJacket(fm, root, rule){
   m.customProgramCacheKey = () => 'skin-hide'; m.needsUpdate = true;
   (window._hidden ||= []).push(fm.name + ' ' + nh + ' of ' + P.count);
 }
+// ---- Bruce's skin and sleeves -------------------------------------------------------------------------------------
+// Unreal moves about a hundred small helper joints (knuckle pads, elbow and shoulder shapes) with rig logic that is not
+// in the exported file. Held still, they pull single points of the skin the wrong way, which tears bent knuckles and
+// elbows. So their weights go back to the joint they belong to, are evened out over the surface, and the arms get weights
+// that depend only on the place along the arm, so that both sleeve layers bend and turn together.
+const SKIN = !QS.has('noskin'), SKIN_HAND = 6, SHOULDER_CELL = 0.025, SHOULDER_ROUNDS = 8, ELBOW_R = 0.055, WRIST_R = 0.035, CUFF_TUCK = 0.5;
+const WEIGHT_TO = n => { let m;
+  if(m = n.match(/^(thumb|index|middle|ring|pinky)_0([123])_(bulge|side_out|side_inn|palmMid)_([lr])$/)) return `${m[1]}_0${m[2]}_${m[4]}`;
+  if(m = n.match(/^(thumb|index|middle|ring|pinky)_0([123])_(mcp|palm|in|pip|dip)_([lr])$/)) return `${m[1]}_0${m[3] === 'dip' || (m[1] === 'thumb' && m[3] === 'pip') ? 3 : m[2]}_half_${m[4]}`;
+  if(m = n.match(/^(\w+_metacarpal)_slide_([lr])$/)) return `${m[1]}_${m[2]}`;
+  if(m = n.match(/^wrist_(inner|outer)_([lr])$/)) return `hand_${m[2]}`;
+  if(m = n.match(/^clavicle_(pec|out|scap)_([lr])$/)) return `clavicle_${m[2]}`;
+  return n; };
+const HAND_J = /^(thumb|index|middle|ring|pinky|hand|wrist)_/, ARM_J = /^(upperarm|lowerarm)(_|$)/, SHOULDER_J = /^(clavicle|spine_04_lat)/;
+// the joints that carry the arm's skin, from shoulder to wrist: [joint, place along its segment]
+const UPPER = [['upperarm_correctiveRoot', 0], ['upperarm_twist_01', 1/3], ['upperarm_twist_02', 2/3], ['upperarm_tricep', 1]];
+const FORE = [['lowerarm_in', 0], ['lowerarm_twist_02', 1/3], ['lowerarm_twist_01', 2/3], ['lowerarm_out', 1]], ELBOW = 'lowerarm_correctiveRoot', WRIST = 'wrist_inner';
+function tidyWeights(o){
+  const G = o.geometry, SI = G.attributes.skinIndex, SW = G.attributes.skinWeight, P = G.attributes.position, ix = G.index, n = P.count;
+  const nm = o.skeleton.bones.map(x => x.name.replace(/_[12]$/, '')), at = new Map(nm.map((x, i) => [x, i]));
+  const to = nm.map((x, i) => at.get(WEIGHT_TO(x)) ?? i), kind = nm.map(x => HAND_J.test(x) ? 1 : ARM_J.test(x) ? 2 : SHOULDER_J.test(x) ? 3 : 0), wrist = nm.map(x => /^hand_[lr]$/.test(x));
+  // points in the same place (texture seams) are one point
+  const key = new Map(), grp = new Int32Array(n), first = [];
+  for(let i = 0; i < n; i++){ const k = Math.round(P.getX(i)*2e4)+','+Math.round(P.getY(i)*2e4)+','+Math.round(P.getZ(i)*2e4); let g = key.get(k); if(g === undefined){ key.set(k, g = key.size); first.push(i); } grp[i] = g; }
+  const N = key.size, nb = Array.from({length: N}, () => new Set());
+  for(let t = 0; t < ix.count; t += 3){ const a = grp[ix.getX(t)], b = grp[ix.getX(t+1)], c = grp[ix.getX(t+2)]; if(a !== b){ nb[a].add(b); nb[b].add(a); } if(b !== c){ nb[b].add(c); nb[c].add(b); } if(a !== c){ nb[a].add(c); nb[c].add(a); } }
+  let cur = new Array(N); const rounds = new Uint8Array(N), near = new Uint8Array(N);
+  for(let g = 0; g < N; g++){ const m = new Map(), s = [0, 0, 0, 0], i = first[g];
+    for(let k = 0; k < 4; k++){ const w = SW.getComponent(i, k), j = SI.getComponent(i, k); if(w > 0){ m.set(to[j], (m.get(to[j]) || 0) + w); s[kind[j]] += w; } }
+    cur[g] = m; rounds[g] = s[1] > 0.3 ? SKIN_HAND : 0; near[g] = s[1] <= 0.3 && s[2] + s[3] > 0.02 ? 1 : 0; }
+  for(let r = 0; r < SKIN_HAND; r++){ const next = cur.slice();
+    for(let g = 0; g < N; g++){ if(r >= rounds[g] || !nb[g].size) continue; const m = new Map(), f = 0.5/nb[g].size;
+      for(const [j, w] of cur[g]) m.set(j, w*0.5); for(const h of nb[g]) for(const [j, w] of cur[h]) m.set(j, (m.get(j) || 0) + w*f); next[g] = m; }
+    cur = next; }
+  const p = new THREE.Vector3(), pos = first.map(i => o.getVertexPosition(i, new THREE.Vector3()).applyMatrix4(o.matrixWorld));
+  // round the shoulder the jacket is several loose pieces: even out through space, in small cells, so that touching pieces agree
+  const cellOf = v => [v.x, v.y, v.z].map(c => c/SHOULDER_CELL - 0.5), id = (i, j, k) => (i+512) + 1024*((j+512) + 1024*(k+512)), mix = (m, a, f) => { for(const [j, w] of a) m.set(j, (m.get(j) || 0) + w*f); };
+  let cells = new Map(); for(let g = 0; g < N; g++) if(near[g]){ const q = id(...cellOf(pos[g]).map(Math.round)); let c = cells.get(q); if(!c) cells.set(q, c = {m: new Map(), n: 0}); mix(c.m, cur[g], 1); c.n++; }
+  for(const c of cells.values()){ for(const [j, w] of c.m) c.m.set(j, w/c.n); }
+  for(let r = 0; r < SHOULDER_ROUNDS; r++){ const next = new Map(); for(const [q, c] of cells){ const m = new Map(); let n = 2; mix(m, c.m, 2); for(const d of [1, -1, 1024, -1024, 1048576, -1048576]){ const h = cells.get(q+d); if(h){ mix(m, h.m, 1); n++; } } for(const [j, w] of m) m.set(j, w/n); next.set(q, {m}); } cells = next; }
+  for(let g = 0; g < N; g++) if(near[g]){ const c = cellOf(pos[g]), b = c.map(Math.floor), e = c.map((x, i) => x - b[i]), m = new Map(); let tot = 0;
+    for(let q = 0; q < 8; q++){ const h = cells.get(id(b[0]+(q&1), b[1]+(q>>1&1), b[2]+(q>>2))), w = (q&1 ? e[0] : 1-e[0])*(q>>1&1 ? e[1] : 1-e[1])*(q>>2 ? e[2] : 1-e[2]); if(h && w > 0){ mix(m, h.m, w); tot += w; } }
+    if(tot > 0.05){ for(const [j, w] of m) m.set(j, w/tot); cur[g] = m; } }
+  // the arm's share of each point, handed out by its place along the arm
+  const soft = k => k*k*(3-2*k), knots = (list, x, t, w, m) => { const z = Math.min(Math.max(t, 0), 1)*3, k = Math.min(2, Math.floor(z)), e = z - k; for(const [q, v] of [[k, 1-e], [k+1, e]]) if(v*w > 0){ const j = at.get(`${list[q][0]}_${x}`); m.set(j, (m.get(j) || 0) + v*w); } };
+  for(const x of ['l', 'r']){ if(![...UPPER, ...FORE].every(([q]) => at.has(`${q}_${x}`)) || !at.has(`${ELBOW}_${x}`) || !at.has(`${WRIST}_${x}`)) continue;
+    const S = bones['upperarm_'+x].userData.restP, E = bones['lowerarm_'+x].userData.restP, H = bones['hand_'+x].userData.restP, a = E.clone().sub(S), f = H.clone().sub(E), La = a.length(), Lf = f.length(); a.normalize(); f.normalize(); const mid = a.clone().add(f).normalize();
+    for(let g = 0; g < N; g++){ const mine = j => (kind[j] === 2 || wrist[j]) && nm[j].endsWith('_'+x); let mass = 0; for(const [j, w] of cur[g]) if(mine(j)) mass += w; if(mass < 1e-4) continue;
+      const m = new Map(); for(const [j, w] of cur[g]) if(!mine(j)) m.set(j, w);
+      p.copy(pos[g]);
+      // at the elbow and the wrist a joint that turns half as far sits between the two sides, which keeps the bend round
+      const e = p.clone().sub(E), z = Math.max(-1, Math.min(1, e.dot(mid)/ELBOW_R)), half = soft(1-Math.abs(z)), along = e.dot(f), y = Math.max(-1, Math.min(1, (along-Lf)/WRIST_R)), hw = soft(1-Math.abs(y));
+      const add = (n, w) => { if(w > 0){ const j = at.get(`${n}_${x}`); m.set(j, (m.get(j) || 0) + w); } };
+      if(z < 0){ add(ELBOW, half*mass); knots(UPPER, x, p.clone().sub(S).dot(a)/La, (1-half)*mass, m); }
+      else if(y > -1){ add(WRIST, hw*mass); add(y < 0 ? 'lowerarm_out' : 'hand', (1-hw)*mass); }
+      else { add(ELBOW, half*mass); knots(FORE, x, along/(Lf-WRIST_R), (1-half)*mass, m); }
+      cur[g] = m; } }
+  // the skin under the cuff is never seen: draw it in a little, so that it does not come through the cuff when the wrist bends
+  if(/Body/.test(o.material.name || '')){ const q = new THREE.Vector3(), moved = new Map();
+    for(const x of ['l', 'r']){ const E = bones['lowerarm_'+x].userData.restP, H = bones['hand_'+x].userData.restP, f = H.clone().sub(E).normalize(), h = at.get('hand_'+x);
+      const back = o.matrixWorld.clone().multiply(o.bindMatrixInverse).multiply(o.skeleton.bones[h].matrixWorld).multiply(o.skeleton.boneInverses[h]).multiply(o.bindMatrix).invert();   // from the rest pose back to how the points are stored
+      for(let g = 0; g < N; g++){ q.subVectors(pos[g], H); const along = q.dot(f); if(along > 0 || along < -0.12) continue; q.addScaledVector(f, -along); if(q.length() > 0.09) continue;
+        moved.set(g, pos[g].clone().addScaledVector(q, -CUFF_TUCK*ramp(-along, 0, 0.014)).applyMatrix4(back)); } }
+    for(let i = 0; i < n; i++){ const v = moved.get(grp[i]); if(v) P.setXYZ(i, v.x, v.y, v.z); } P.needsUpdate = true; }
+  const I2 = new Uint16Array(n*4), W2 = new Float32Array(n*4);
+  for(let i = 0; i < n; i++){ const top = [...cur[grp[i]]].sort((a, b) => b[1]-a[1]).slice(0, 4), s = top.reduce((a, x) => a + x[1], 0); top.forEach(([j, w], k) => { I2[i*4+k] = j; W2[i*4+k] = w/s; }); }
+  G.setAttribute('skinIndex', new THREE.BufferAttribute(I2, 4)); G.setAttribute('skinWeight', new THREE.BufferAttribute(W2, 4));
+}
+// Each frame: the elbow is a hinge, so the arm's turn is worked out again from where shoulder, elbow and wrist are. The
+// turn of the upper arm grows from shoulder to elbow and the turn of the hand grows from elbow to wrist. This moves skin
+// and cloth only; the joints that carry the sign stay where they are.
+const armSkin = [];
+function setupArmSkin(){
+  for(const x of ['l', 'r']){ const j = n => bones[`${n}_${x}`]; if(![...UPPER, ...FORE].every(([q]) => j(q)) || !j(ELBOW) || !j(WRIST)) continue;
+    const S = j('upperarm').userData.restP, E = j('lowerarm').userData.restP, H = j('hand').userData.restP, a = E.clone().sub(S).normalize(), f = H.clone().sub(E).normalize();
+    const part = (n, at) => ({b: j(n), at, m0: j(n).matrixWorld.clone()});
+    armSkin.push({x, a, f, n: a.clone().cross(f).normalize(), S0: S.clone(), E0: E.clone(), clav: j('clavicle'), sh: j('upperarm'), el: j('lowerarm'), hd: j('hand'), up: UPPER.map(([n, t]) => part(n, t)), fo: FORE.map(([n, t]) => part(n, t)), mid: part(ELBOW, 0), wr: part(WRIST, 0), H0: H.clone(), turnU: 0, turnF: 0}); } }
+const _sk = {q: Array.from({length: 8}, () => new THREE.Quaternion()), v: Array.from({length: 10}, () => new THREE.Vector3()), m: new THREE.Matrix4(), t: new THREE.Matrix4()};
+const angleAbout = (p, q, ax) => { const c = _sk.v[9].copy(p).cross(q); return Math.atan2(c.dot(ax), p.dot(q)); };
+const nearTurn = (v, last) => { let z = v; while(z - last > Math.PI) z -= 2*Math.PI; while(last - z > Math.PI) z += 2*Math.PI; return Math.abs(z) > 1.4*Math.PI ? v : z; };   // no sudden full turn when the angle passes 180
+function driveArmSkin(){
+  const [Q0, Q1, Q2, Q3, Q4, Q5, Q6, Q7] = _sk.q, [S, E, H, u, f, n, hs, hh, t1] = _sk.v;
+  const delta = (b, out) => b.getWorldQuaternion(out).multiply(Q7.copy(b.userData.restW).invert());
+  const put = (it, P, P0, q) => { _sk.m.makeRotationFromQuaternion(q).setPosition(P).multiply(_sk.t.makeTranslation(-P0.x, -P0.y, -P0.z)).multiply(it.m0); it.b.parent.updateWorldMatrix(false, false); _sk.t.copy(it.b.parent.matrixWorld).invert().multiply(_sk.m).decompose(it.b.position, it.b.quaternion, it.b.scale); it.b.updateMatrixWorld(true); };
+  for(const A of armSkin){ A.hd.updateWorldMatrix(true, false); S.setFromMatrixPosition(A.sh.matrixWorld); E.setFromMatrixPosition(A.el.matrixWorld); H.setFromMatrixPosition(A.hd.matrixWorld);
+    u.subVectors(E, S).normalize(); f.subVectors(H, E).normalize();
+    const C = delta(A.clav, Q0), swing = Q1.setFromUnitVectors(t1.copy(A.a).applyQuaternion(C), u).multiply(C);      // upper arm with no turn of its own
+    const hand = delta(A.hd, Q2); hand.premultiply(Q3.setFromUnitVectors(t1.copy(A.f).applyQuaternion(hand), f));   // hand with the wrist bend taken out
+    hs.copy(A.n).applyQuaternion(swing); hh.copy(A.n).applyQuaternion(hand); hh.addScaledVector(u, -hh.dot(u)).normalize();
+    // the hinge: square to the bent arm. An almost straight arm has no clear hinge: share the whole turn between shoulder and hand
+    n.crossVectors(u, f); const s = n.length(), w = ramp(s, 0.12, 0.4); let turn = 0.4*angleAbout(hs, hh, u);
+    if(w > 0){ let d = angleAbout(hs, n.divideScalar(s || 1), u) - turn; d -= 2*Math.PI*Math.round(d/(2*Math.PI)); turn += w*d; }
+    turn -= 2*Math.PI*Math.round(turn/(2*Math.PI)); A.turnU = turn = nearTurn(turn, A.turnU);
+    const full = Q4.setFromAxisAngle(u, turn).multiply(swing), fore = Q5.setFromUnitVectors(t1.copy(A.f).applyQuaternion(full), f).multiply(full);
+    hs.copy(A.n).applyQuaternion(fore); hh.copy(A.n).applyQuaternion(hand); A.turnF = nearTurn(angleAbout(hs, hh, f), A.turnF);
+    for(const it of A.up) put(it, S, A.S0, Q6.setFromAxisAngle(u, turn*it.at).multiply(swing));
+    put(A.mid, E, A.E0, Q6.slerpQuaternions(full, fore, 0.5));
+    for(const it of A.fo) put(it, E, A.E0, Q6.setFromAxisAngle(f, A.turnF*it.at).multiply(fore));
+    put(A.wr, H, A.H0, Q6.slerpQuaternions(hand, delta(A.hd, Q3), 0.5)); } }
+window._armTurn = () => armSkin.map(A => [A.x, Math.round(A.turnU/DEG), Math.round(A.turnF/DEG)]);
 // Blend two poses of one bone. For the hands, a plain shortest-path rotation can swing the wrist round the
 // "impossible" way. So split each hand rotation into the forearm turn (twist about the forearm) and the wrist
 // bend (the rest), blend the turn as a plain angle, which stays inside the range both poses use, and blend the
@@ -1590,6 +1720,7 @@ fetchModel().then(buf=>new Promise((ok, bad)=>loader.parse(buf, './models/', ok,
   const all = Object.values(bones); for(const x of all) x.userData.rest = x.quaternion.clone();
   root.updateMatrixWorld(true);
   for(const x of all){ x.userData.restW = wq(x); x.userData.restP = wp(x); if(x.parent && !x.parent.userData.restW) x.parent.userData.restW = wq(x.parent); }   // rest-pose world rotations and positions, for recorded motion
+  if(SKIN){ const t = performance.now(); root.traverse(o => { if(o.isSkinnedMesh && /Body_Baked|Jacket/i.test(o.material.name || '')) tidyWeights(o); }); setupArmSkin(); window._skinMs = performance.now() - t; }
   if(CONTACT) buildBodyField(root);
   for(const n of ['hand_l','hand_r']) if(bones[n]) bones[n].userData.twistAxis = bones[n].position.clone().normalize();
   window._twistR = () => { const h = bones.hand_r; return splitTwist(h.quaternion, h.userData.rest, h.userData.twistAxis, new THREE.Quaternion())*180/Math.PI; };
@@ -1603,7 +1734,7 @@ fetchModel().then(buf=>new Promise((ok, bad)=>loader.parse(buf, './models/', ok,
       const mm = n.match(re); if(!mm) continue;
       if(/^lowerarm_twist_/.test(n)) break;
       const m = bones[main.endsWith('_') ? main + mm[1] : main];
-      if(!m || m===h) break;
+      if(!m || m===h || armSkin.some(A => [...A.up, ...A.fo, A.mid, A.wr].some(p => p.b === h))) break;
       let d = 0, x = h; while(x.parent){ d++; x = x.parent; }
       helpers.push({h, m, d, rel: m.matrixWorld.clone().invert().multiply(h.matrixWorld)});
       break;
@@ -1611,7 +1742,7 @@ fetchModel().then(buf=>new Promise((ok, bad)=>loader.parse(buf, './models/', ok,
   }
   if(QS.has('nohelp')) helpers.length = 0;
   // forearm twist joints: each takes a share of the wrist's roll, by how far along the forearm it sits
-  for(const x of ['l','r']){
+  if(!armSkin.length) for(const x of ['l','r']){
     const fa = bones['lowerarm_'+x], hd = bones['hand_'+x]; if(!fa || !hd) continue;
     const axis = hd.position.clone().normalize(), len = hd.position.length();
     for(const k of ['01','02']){ const t = bones[`lowerarm_twist_${k}_${x}`]; if(t) twisters.push({t, hd, axis, frac: THREE.MathUtils.clamp(t.position.dot(axis)/len, 0, 1)}); }
@@ -2115,6 +2246,7 @@ function drawFrame(){
     tmpC.set(z.axis.x*d, z.axis.y*d, z.axis.z*d, tmpA.w).normalize();
     z.t.quaternion.identity().slerp(tmpC, z.frac).multiply(z.t.userData.rest);
   }
+  if(ready) driveArmSkin();
   for(const [d, c] of syncPairs){ c.quaternion.copy(d.quaternion); c.position.copy(d.position); c.scale.copy(d.scale); }
   if(false){
     syncRoot.updateMatrixWorld(true);
