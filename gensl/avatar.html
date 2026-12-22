@@ -454,18 +454,27 @@ const FINGER_LIMITS = {video: {finger: [[[-30, 88], [-22, 22], [-15, 15]], [[-22
                                thumb: [[[-18, 50], [-15, 50], [-20, 60]], [[-15, 32], [-20, 20], [-15, 20]], [[-15, 60], [-10, 25], [-15, 15]]]},
                        mocap: {finger: [[[-45, 100], [-50, 50], [-70, 70]], [[-35, 115], [-45, 45], [-45, 45]], [[-25, 115], [-45, 45], [-45, 45]]],
                                thumb: [[[-45, 95], [-45, 75], [-130, 130]], [[-45, 60], [-50, 50], [-60, 60]], [[-45, 95], [-75, 75], [-60, 60]]]}};
+// One ordinary video cannot tell whether a finger points toward the camera or away from it, so a closed finger sometimes
+// comes out folded back over the hand instead of into the palm: in EACH a steady fist flips to 95 degrees backward for a few
+// frames. No finger bends back that far, so past FLIP it is folded into the palm by the same amount instead. The outer two
+// joints then follow the knuckle the way a closing finger does, because the video step had already cut their bend off.
+const FLIP = [45, 70], FLIP_CURL = [0.7, 0.7, 0.35];
 function limitFingers(clip, rig, kind){
   const nb = rig.names.length, d = new THREE.Quaternion(), L = new THREE.Quaternion(), tw = new THREE.Quaternion(), sw = new THREE.Quaternion(), v = new THREE.Vector3(); let n = 0;
-  const wrap = x => x - 360*Math.round(x/360), keep = (x, [lo, hi]) => { if(x >= lo && x <= hi) return x; const m = (lo + hi)/2; return wrap(x - m) > 0 ? hi : lo; };   // the nearer end of the range
-  rig.names.forEach((nm, b) => { const x = rig.list[b], F = x && rig.finger[b] && fingers.find(g => g.j === x); if(!F) return;
+  const flipped = {}, wrap = x => x - 360*Math.round(x/360), keep = (x, [lo, hi]) => { if(x >= lo && x <= hi) return x; const m = (lo + hi)/2; return wrap(x - m) > 0 ? hi : lo; };   // the nearer end of the range
+  // knuckles first, since the outer joints follow them
+  rig.names.map((nm, b) => [nm, b]).sort((p, q) => +(p[0].match(/_0(\d)_/)?.[1] || 0) - +(q[0].match(/_0(\d)_/)?.[1] || 0)).forEach(([nm, b]) => { const x = rig.list[b], F = x && rig.finger[b] && fingers.find(g => g.j === x); if(!F) return;
     const m = nm.match(FINGER_BONE), k = +nm.match(/_0(\d)_/)[1] - 1, next = x.children.find(c => /^(thumb|index|middle|ring|pinky)_0[123]_[lr](_\d)?$/.test(c.name));
     const R = FINGER_LIMITS[kind === 'video' ? 'video' : 'mocap'][m[1] === 'thumb' ? 'thumb' : 'finger'][k], mir = m[2] === 'r' ? ([lo, hi]) => [-hi, -lo] : r => r, lim = [R[0], mir(R[1]), mir(R[2])];
     const ax = (next || x).position.clone().normalize(), a = F.axisL.clone().addScaledVector(ax, -F.axisL.dot(ax)).normalize(), s = a.clone().cross(ax);   // along the bone, the bending axis, and the palm side
+    const fold = kind === 'video' && m[1] !== 'thumb' ? flipped[m[1]+m[2]] ||= new Float32Array(clip.n) : null;   // how far back each frame's knuckle was, where that is impossible
     const rest = x.userData.rest, ri = rest.clone().invert();
     for(let f = 0; f < clip.n; f++){ const o = (f*nb + b)*4;
       L.set(clip.data[o], clip.data[o+1], clip.data[o+2], clip.data[o+3]); d.copy(ri).multiply(L);
       v.copy(ax).applyQuaternion(d);
       const ang = [Math.atan2(v.dot(s), v.dot(ax))/DEG, Math.asin(Math.max(-1, Math.min(1, v.dot(a))))/DEG, wrap(2*Math.atan2(d.x*ax.x + d.y*ax.y + d.z*ax.z, d.w)/DEG)], to = ang.map((q, i) => keep(q, lim[i]));
+      if(fold && k === 0 && ang[0] < -FLIP[0]) fold[f] = Math.min(110, -ang[0]);
+      if(fold && fold[f]){ const w = ramp(fold[f], FLIP[0], FLIP[1]); to[0] += (Math.max(to[0], fold[f]*FLIP_CURL[k]) - to[0])*w; to[1] *= 1-w; to[2] *= 1-w; }
       if(to.every((q, i) => q === ang[i])) continue;
       const [fl, sp, t] = to.map(q => q*DEG); v.copy(ax).multiplyScalar(Math.cos(fl)).addScaledVector(s, Math.sin(fl)).multiplyScalar(Math.cos(sp)).addScaledVector(a, Math.sin(sp));
       L.copy(rest).multiply(sw.setFromUnitVectors(ax, v).multiply(tw.setFromAxisAngle(ax, t))); n++;
@@ -807,7 +816,6 @@ function applyMotion(m, pose, mods, fr){
   hunchShoulders(hunch);
   if(NATURAL) holdFingerspellSpot(m, mods);
   reachArms(mods.space, body + yaw);
-  dropElbows();
   const hy = (fr.headYawDeg || 0) * DEG, hp = (fr.headPitchDeg || 0) * DEG;   // pitch + = chin down
   if(hy || hp) worldTurn(bones.head, _mq[0].setFromAxisAngle(U, hy).multiply(new THREE.Quaternion().setFromAxisAngle(_mv.copy(R).applyAxisAngle(U, body + 0.35 * yaw), hp)));
 }
@@ -1147,12 +1155,12 @@ function moveArm(s, A){   // turn the shoulder and elbow so the joints land on A
   worldTurn(lo, _q1.setFromUnitVectors(_ru, _rv));
   ha.parent.getWorldQuaternion(_rq); ha.quaternion.copy(_rq.invert().multiply(_rp));
 }
-// ---- A forearm turns about 85 degrees each way from thumb-up. In some recordings, mostly palm-up signs (SAINT, BAIT,
-// BARTER), Bruce's elbow sits high and out, and his forearm then has to turn up to 160 degrees to show the palm. A person
-// lowers the elbow instead. So when the turn passes what a forearm can do, the elbow swings round the line from shoulder
-// to wrist. The hand keeps its place and direction, so the sign reads the same.
-const ELBOW_DROP = !new URLSearchParams(location.search).has('noelbow'), TURN_LO = -80, TURN_HI = 65, TURN_KNEE = 20, TURN_MID = -20, SWING_MAX = 55, ELBOW_ROOM = 0.01;
-const _ed = {q: Array.from({length: 6}, () => new THREE.Quaternion()), v: Array.from({length: 9}, () => new THREE.Vector3()), rest: {}};
+// ---- A forearm only turns so far. In some recordings, mostly palm-up signs (SAINT, BAIT, BARTER), Bruce's elbow is held
+// out or in front, and his forearm then turns further than it does in 95 of 100 moments of the cleaned studio signs. A
+// person lets the elbow sink instead. So past that point the elbow swings down round the line from shoulder to wrist, as
+// far as his body and his other arm allow, and never upward. The hand keeps its place and direction, so the sign reads the same.
+const ELBOW_DROP = !new URLSearchParams(location.search).has('noelbow'), TURN_LO = -98, TURN_HI = 80, TURN_KNEE = 20, TURN_MID = -20, SWING_MAX = 45, ELBOW_ROOM = 0.01, ELBOW_RISE = 0.01, SWING_TRIES = 8;
+const _ed = {q: Array.from({length: 6}, () => new THREE.Quaternion()), v: Array.from({length: 9}, () => new THREE.Vector3()), rest: {}, arm: {l: newArm(), r: newArm()}};
 function dropElbows(){
   if(!ELBOW_DROP) return; poseChain(); let posed = false;
   const [Q, R, HW, B] = _ed.q, [S, E, W, u, f, n, ax, a, b] = _ed.v;
@@ -1167,14 +1175,27 @@ function dropElbows(){
     const far = over < TURN_KNEE ? over*over/(2*TURN_KNEE) : over - TURN_KNEE/2, edge = 1 - ramp(Math.abs(turn - TURN_MID), 150, 180);   // eases in, and lets go before the turn could flip sides
     ax.subVectors(W, S).normalize();   // on a very sharply bent arm this swing hardly changes the turn, so it is left out
     const gain = ax.dot(f), want = far/Math.max(0.35, gain); let swing = SWING_MAX*Math.tanh(want/SWING_MAX)*bent*edge*ramp(gain, 0.1, 0.4)*(turn < 0 ? -1 : 1)*sg;
-    // no further than his side allows
-    if(CONTACT && FIELD.d && Math.abs(swing) > 0.5){ if(!posed){ setBodyPose(); posed = true; } n.subVectors(E, S);
-      const room = k => { b.copy(n).applyAxisAngle(ax, k*swing*DEG); let d = 1; for(const q of [0.7, 0.85, 1]) d = Math.min(d, bodyDistance(S.x + b.x*q, S.y + b.y*q, S.z + b.z*q, null)); return d - UPPER_R[1] + ELBOW_ROOM; };
-      if(room(1) < 0){ let lo2 = 0, hi2 = 1; for(let i = 0; i < 7; i++){ const k = (lo2 + hi2)/2; if(room(k) < 0) hi2 = k; else lo2 = k; } swing *= lo2; } }
+    if(Math.abs(swing) < 0.05) continue;
+    // Tried in small steps, and stopped at the first one that would lift the elbow, press it into his side, or make any
+    // overlap the guard knows about (forearm and body, one arm and the other) deeper than it already is.
+    const L = _ed.arm.l, Rr = _ed.arm.r, M = _ed.arm[x];
+    if(!posed){ posed = true; if(FIELD.d){ setBodyPose(); readArm('l', L); readArm('r', Rr); } }
+    n.subVectors(E, S); let first = null;
+    const depths = k => { b.copy(n).applyAxisAngle(ax, k*swing*DEG); const p = {up: b.y - n.y - ELBOW_RISE}; if(!FIELD.d) return p;
+      for(const q of [0.7, 0.85, 1]) p.side = Math.max(p.side ?? -1, UPPER_R[1] - ELBOW_ROOM - bodyDistance(S.x + b.x*q, S.y + b.y*q, S.z + b.z*q, null));
+      M.dE[0] = b.x - n.x; M.dE[1] = b.y - n.y; M.dE[2] = b.z - n.z; overlaps(L, Rr, (kind, pen, A) => { if(kind !== 'elbow-body') p[kind + (A === L)] = pen; }); return p; };
+    const fits = k => { const p = depths(k); for(const q in p) if(p[q] > Math.max(0, first[q] ?? 0) + 1e-4) return false; return true; };
+    first = depths(0); let ok = 0, bad = 0; for(let i = 1; i <= SWING_TRIES && !bad; i++) if(fits(i/SWING_TRIES)) ok = i/SWING_TRIES; else bad = i/SWING_TRIES;
+    if(bad) for(let i = 0; i < 5; i++){ const k = (ok + bad)/2; if(fits(k)) ok = k; else bad = k; }
+    swing *= ok; b.copy(n).applyAxisAngle(ax, swing*DEG); M.E[0] += b.x - n.x; M.E[1] += b.y - n.y; M.E[2] += b.z - n.z; M.dE.fill(0);
     worldTurn(up, R.setFromAxisAngle(ax, swing*DEG)); lo.parent.updateWorldMatrix(false, false); lo.updateWorldMatrix(false, false);
-    lo.matrixWorld.decompose(a, Q, b); ha.quaternion.copy(Q.invert().multiply(HW)); ha.updateWorldMatrix(false, false); } }
+    lo.matrixWorld.decompose(a, Q, b); ha.quaternion.copy(Q.invert().multiply(HW)); ha.updateWorldMatrix(false, false); }
+}
 const _co = new Float32Array(12);
-function keepClear(m, t){   // after applyMotion: move the arms by this moment's offsets
+function keepClear(m, t){   // after applyMotion: the arms leave the body and each other, then the elbows settle
+  clearOverlaps(m, t); dropElbows();
+}
+function clearOverlaps(m, t){   // move the arms by this moment's offsets
   if(!CONTACT || !FIELD.d) return;
   m.contact ||= newContact(m);
   if(!contactOffset(m, t, _co)) return;
@@ -1558,7 +1579,9 @@ function setupArmSkin(){
     armSkin.push({x, a, f, n: a.clone().cross(f).normalize(), S0: S.clone(), E0: E.clone(), clav: j('clavicle'), sh: j('upperarm'), el: j('lowerarm'), hd: j('hand'), up: UPPER.map(([n, t]) => part(n, t)), fo: FORE.map(([n, t]) => part(n, t)), mid: part(ELBOW, 0), wr: part(WRIST, 0), H0: H.clone(), turnU: 0, turnF: 0}); } }
 const _sk = {q: Array.from({length: 8}, () => new THREE.Quaternion()), v: Array.from({length: 10}, () => new THREE.Vector3()), m: new THREE.Matrix4(), t: new THREE.Matrix4()};
 const angleAbout = (p, q, ax) => { const c = _sk.v[9].copy(p).cross(q); return Math.atan2(c.dot(ax), p.dot(q)); };
-const nearTurn = (v, last) => { let z = v; while(z - last > Math.PI) z -= 2*Math.PI; while(last - z > Math.PI) z += 2*Math.PI; return Math.abs(z) > 1.4*Math.PI ? v : z; };   // no sudden full turn when the angle passes 180
+// How much of a turn the joints in between show. All of it in the range an arm uses; past TURN_FADE it fades to none at a
+// half turn, where a turn to the left and one to the right are the same, so the sleeve never flips in one frame.
+const TURN_FADE = 140, shownTurn = (v, mid) => { const x = v/DEG - mid, y = x - 360*Math.round(x/360); return (y + mid)*DEG*(1 - ramp(Math.abs(y), TURN_FADE, 180)); };
 function driveArmSkin(){
   const [Q0, Q1, Q2, Q3, Q4, Q5, Q6, Q7] = _sk.q, [S, E, H, u, f, n, hs, hh, t1] = _sk.v;
   const delta = (b, out) => b.getWorldQuaternion(out).multiply(Q7.copy(b.userData.restW).invert());
@@ -1571,12 +1594,12 @@ function driveArmSkin(){
     // the hinge: square to the bent arm. An almost straight arm has no clear hinge: share the whole turn between shoulder and hand
     n.crossVectors(u, f); const s = n.length(), w = ramp(s, 0.12, 0.4); let turn = 0.4*angleAbout(hs, hh, u);
     if(w > 0){ let d = angleAbout(hs, n.divideScalar(s || 1), u) - turn; d -= 2*Math.PI*Math.round(d/(2*Math.PI)); turn += w*d; }
-    turn -= 2*Math.PI*Math.round(turn/(2*Math.PI)); A.turnU = turn = nearTurn(turn, A.turnU);
+    turn -= 2*Math.PI*Math.round(turn/(2*Math.PI)); A.turnU = shownTurn(turn, 0);
     const full = Q4.setFromAxisAngle(u, turn).multiply(swing), fore = Q5.setFromUnitVectors(t1.copy(A.f).applyQuaternion(full), f).multiply(full);
-    hs.copy(A.n).applyQuaternion(fore); hh.copy(A.n).applyQuaternion(hand); A.turnF = nearTurn(angleAbout(hs, hh, f), A.turnF);
-    for(const it of A.up) put(it, S, A.S0, Q6.setFromAxisAngle(u, turn*it.at).multiply(swing));
+    hs.copy(A.n).applyQuaternion(fore); hh.copy(A.n).applyQuaternion(hand); const roll = angleAbout(hs, hh, f); A.turnF = shownTurn(roll, A.x === 'l' ? -20 : 20);
+    for(const it of A.up) put(it, S, A.S0, Q6.setFromAxisAngle(u, (it.at < 1 ? A.turnU*it.at : turn)).multiply(swing));
     put(A.mid, E, A.E0, Q6.slerpQuaternions(full, fore, 0.5));
-    for(const it of A.fo) put(it, E, A.E0, Q6.setFromAxisAngle(f, A.turnF*it.at).multiply(fore));
+    for(const it of A.fo) put(it, E, A.E0, Q6.setFromAxisAngle(f, (it.at < 1 ? A.turnF*it.at : roll)).multiply(fore));
     put(A.wr, H, A.H0, Q6.slerpQuaternions(hand, delta(A.hd, Q3), 0.5)); } }
 window._armTurn = () => armSkin.map(A => [A.x, Math.round(A.turnU/DEG), Math.round(A.turnF/DEG)]);
 // Blend two poses of one bone. For the hands, a plain shortest-path rotation can swing the wrist round the
