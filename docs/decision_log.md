@@ -192,6 +192,6 @@ of the final report — future-us will not remember why we did any of this.
 
 ## 2026-12-21 — GenSL: arms and hands stay out of the body
 
-2026-12-21 — Overlaps are removed when a sign is played, by a general step in `gensl/avatar.html`, and not by correcting clips one by one. Reason: 2,805 of 4,204 signs had an overlap deeper than 1 cm, and the moves between signs, which are in no clip, had them too. The step moves only the wrist and elbow, and keeps the hand's direction, shape and timing, because those carry the meaning. Numbers and limits: `gensl/pipeline/NATURAL-MOTION.md`.
+2026-12-21 — Overlaps are removed when a sign is played, by a general step in `gensl/avatar.html`, and not by correcting clips one by one. Reason: 2,804 of 4,204 signs had an overlap deeper than 1 cm, and the moves between signs, which are in no clip, had them too. The step moves only the wrist and elbow, and keeps the hand's direction, shape and timing, because those carry the meaning. Numbers and limits: `gensl/pipeline/NATURAL-MOTION.md`.
 
 2026-12-21 — In full screen the extension's window is moved with the browser's `moveBefore`, and Bruce's pause state is read from the video on every tick instead of only from its play and pause events. Reason: both were ways to lose a sentence ("the avatar did not finish a sentence in time"): the usual way of moving a frame loads it again, and a play event can come before the extension listens to the new video.

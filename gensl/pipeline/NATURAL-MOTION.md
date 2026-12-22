@@ -86,18 +86,22 @@ Measured on every sign in the library (4,204, each played on its own), and on 70
 
 | | Before | After |
 |---|---|---|
-| Signs with an overlap deeper than 1 cm | 2,805 | 30 |
-| The same, not counting sleeve cloth at the elbow | 2,431 | 20 |
+| Signs with an overlap deeper than 1 cm | 2,804 | 29 |
+| The same, not counting sleeve cloth at the elbow | 2,429 | 19 |
 | Moments between signs (30 a second) with a hand over 1 cm inside the body, face, other hand or sleeve | 931 | 12 |
+| Sentences with an overlap deeper than 1 cm anywhere | 697 | 36 |
 
 "Deeper than 1 cm" is on top of a small allowance for soft skin and cloth: 4 mm for hands, 8 mm for sleeves, 20 mm at
 the elbow. Half of the moved signs move by about 4 cm or less at their largest; the most is 26 cm (a hand that was deep
 inside the chest). These numbers come from the same simplified shapes the step itself uses. The jacket's
 chest comes 2 to 4 cm forward when the arms come up, and the step follows that.
 
-A separate check on the real 3D surface, at 226 of the worst moments, agrees for most of it. Hands more than 1 cm inside
-each other went from 48 moments to 3, and hands inside the head from 26 to 0. Hands more than 1 cm inside the jacket went
-from 45 to 14, and the deepest from 13 cm to 2.3 cm, so a hand can still press into the cloth a little. For sleeves it
+Hands still touch where they should: of the 930 signs where a hand was more than 1 cm inside the body or face, 865 end
+up with that hand resting within 1 cm of it.
+
+A separate check on the real 3D surface, at 226 moments (most of them picked because they overlapped), agrees for
+most of it. Hands more than 1 cm inside each other went from 48 moments to 3, and hands inside the head from 26 to 0. Hands more than 1 cm inside the jacket went
+from 43 to 15, and the deepest from 13 cm to 2.2 cm, so a hand can still press into the cloth a little. For sleeves it
 still reads up to 5 cm near the armpit, where the jacket's arm and body are one piece of cloth.
 
 It was also run on 75 sentences made from three ordinary YouTube videos (638 signs, 22,417 moments at 30 a second).
@@ -110,8 +114,9 @@ recording (CAMPING) is empty and stopped the whole sentence; it is now treated a
 ## Still open
 
 - **A few signs still overlap for a moment**, mostly where the arms cross or the
-  hands change sides (RAGE, STICKY, QUIT, BLACK-PANTHER), or where the elbow is pressed to the side (CHEMO, ARM). A hand
-  that starts behind the back (BOW-SALUTE) can pass through the body on the way to the next sign.
+  hands change sides (RAGE, STICKY, QUIT, BLACK-PANTHER), or where the elbow is pressed to the side (CHEMO, ARM). The deepest
+  is 4.6 cm. A hand that goes from the front of the body to behind the back (PANT, then BOW-SALUTE) still passes through
+  the side, quickly.
 
 - **Tempo.** Clips play at about 0.6 of their dictionary length (0.8 to 2.5 s a sign). Real signs in sentences
   take 0.3 to 0.5 s. Faster playing needs the planner (`voice/plan.py`, `voice/motion.py` `CITATION_TEMPO`) and

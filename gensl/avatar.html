@@ -823,7 +823,7 @@ const CONTACT_HZ = 60, CONTACT_ITERS = 12, CONTACT_KEEP = 0.9;   // KEEP: share 
 const CONTACT_WIDE = 4, CONTACT_SMOOTH = 6;                      // samples each side: widen, then smooth
 const CONTACT_FINE = 3;                                          // second pass: what is still left, smoothed over fewer samples
 const CONTACT_AHEAD = CONTACT_WIDE + CONTACT_SMOOTH + CONTACT_FINE + 2;
-const CONTACT_MAX_M = 0.24;                                      // never move a wrist or elbow further than this
+const CONTACT_MAX_M = 0.24;                                      // the largest offset one push may lead to
 const TOL = {body: 0.004, hands: 0.004, sleeve: 0.008, elbow: 0.02};   // overlap that is left alone: skin and cloth give a little
 // Sizes measured on Bruce's own hands and sleeves (about the 75th percentile of the skin's distance from the bone).
 const PALM_R = [0.018, 0.017, 0.017, 0.018], FINGER_R = [0.0130, 0.0112, 0.0095], THUMB_R = [0.0195, 0.0140, 0.0120];
@@ -1000,7 +1000,9 @@ const add = (o, n, k) => { o[0] += n[0]*k; o[1] += n[1]*k; o[2] += n[2]*k; };
 const _n = [0,0,0], _dn = [0,0,0];
 // Deep inside, the nearest way out can be through his back or side. A hand is brought out forward instead, where it
 // works, and an elbow to its own side: s is the point's place on the forearm (1 the wrist, 0 the elbow).
+let _nearestOut = false;
 function wayOut(dist, s, left, n){
+  if(_nearestOut) return;
   const w = ramp(-dist, 0.01, 0.05); if(!(w > 0)) return; const e = _hp.elements, sd = left ? 1 - s : s - 1;
   const x = e[2]*s + e[0]*sd, y = e[6]*s + e[4]*sd, z = e[10]*s + e[8]*sd, l = Math.hypot(x, y, z) || 1;
   for(let k = 0; k < 3; k++) n[k] = n[k]*(1-w) + [x, y, z][k]/l*w;
@@ -1090,11 +1092,16 @@ function contactUntil(m, k1){   // first pass: raw offsets up to sample k1. The 
   }
   m.rig.list.forEach((x, b) => { if(x) x.quaternion.copy(saved[b]); }); m.rig.inter.forEach((x, k) => x.quaternion.copy(inter[k]));
 }
+const leftOver = C => { let w = 0; overlaps(C.L, C.R, (kind, pen) => { if(pen > w) w = pen; }); return w; };
 // solves one kept sample, starting from the offsets `from` (chest frame); returns the offsets it ends with
 function settle(C, keep, from){
   copyArm(keep.L, C.L); copyArm(keep.R, C.R); keep.body.forEach((x, i) => _bm[i].copy(x)); _hp.copy(keep.chest); _neckY = keep.neck;
   MOVES(C).forEach((v, i) => { if(from) turn3(keep.q, [from[i*3], from[i*3+1], from[i*3+2]], v, 0); else v[0] = v[1] = v[2] = 0; });
-  solveContact(C.L, C.R);
+  // Stuck: a hand on its way behind his back is pushed forward and never gets out. Then the nearest way out is tried from
+  // where the recording has the arms, and kept if it is clearly better.
+  if(solveContact(C.L, C.R) === CONTACT_ITERS){ const left = leftOver(C); if(left > 0.08){ const first = MOVES(C).map(v => [...v]);
+    for(const v of MOVES(C)) v[0] = v[1] = v[2] = 0; _nearestOut = true; solveContact(C.L, C.R); _nearestOut = false;
+    if(leftOver(C) > left*0.5) MOVES(C).forEach((v, i) => { v[0] = first[i][0]; v[1] = first[i][1]; v[2] = first[i][2]; }); } }
   const o = new Float32Array(12), qi = _q2.copy(keep.q).invert(); MOVES(C).forEach((v, i) => { if(Math.hypot(v[0], v[1], v[2]) > 2e-4) turn3(qi, v, o, i*3); });
   return o;
 }
