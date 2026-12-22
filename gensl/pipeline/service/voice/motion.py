@@ -51,6 +51,8 @@ CITATION_TEMPO = 0.6
 MAX_SPEEDUP = 1.8
 CLIP_MIN_MS = 450
 CLIP_MAX_MS = 1400
+# The country, as English and glosses write it: U.S., #US, ns-#US (US alone is the word "us")
+COUNTRY_US = re.compile(r"(NS-|FS-)*#?U\.S\.?|(NS-)?(FS-)?#US|NS-US", re.IGNORECASE)
 # Greetings the library has under another name, and English words ASL signs with the same sign as another
 # (US = WE; ITS = HIS, the possessive flat hand toward the thing).
 ALIASES = {"HI": "HELLO", "HEY": "HELLO", "US": "WE", "ITS": "HIS"}
@@ -120,6 +122,11 @@ class MotionLibrary:
         keys = self._lookup(gloss)
         return bool(keys) and self.index["clips"][keys[0]].get("sourceKind") == "video"
 
+    def _cleaner(self, gloss: str) -> str | None:
+        """The word whose studio take plays instead of this one's take estimated from video, or None."""
+        twin = CLEANER.get(gloss, "")
+        return twin if self._from_video(gloss) and self._lookup(twin) and not self._from_video(twin) else None
+
     def resolve(self, raw: str, form: str | None = None, names: frozenset[str] = frozenset()) -> Source:
         """The motion for one gloss token.
 
@@ -131,6 +138,8 @@ class MotionLibrary:
         """
         tok = norm_token(raw)
         tok = CONTRACTED.get(tok, tok)
+        if COUNTRY_US.fullmatch(raw.strip()):      # the country is spelled U-S; without the dots it would be the word "us"
+            names = names | {tok}
         letters = [c for c in tok if c.isalpha()]
         if letters and (raw.lower().startswith("fs-") or tok in names):
             keys = [self._lookup("FS:" + c.upper()) for c in letters]
@@ -158,8 +167,8 @@ class MotionLibrary:
                               approximation="third-person point made with the recorded YOU point, aimed at the referent")
             if p in PROCEDURAL:
                 return Source("procedural", p, [], approximation="hand-made avatar sign (no recorded motion)")
-        if self._from_video(tok) and self._lookup(CLEANER.get(tok, "")) and not self._from_video(CLEANER[tok]):
-            twin = CLEANER[tok]
+        twin = self._cleaner(tok)
+        if twin:
             return Source("clip", twin, self._lookup(twin)[:1], approximation=f"plays {twin}: the same sign, recorded more cleanly than {tok}")
         if self._lookup(tok):
             return Source("clip", tok, self._lookup(tok)[:1])
@@ -168,6 +177,9 @@ class MotionLibrary:
         # English forms (QUICKLY, CHILDREN) and words ASL signs with another word's sign (BEAUTIFUL = PRETTY):
         # play that sign, marked, rather than spell the word out.
         rel = related_sign(tok, self._lookup) if tok not in PROCEDURAL else None
+        if rel and self._cleaner(rel[0]):          # BUILT -> BUILD -> CONSTRUCT
+            twin = self._cleaner(rel[0])
+            return Source("clip", twin, self._lookup(twin)[:1], approximation=f"{rel[1]}, as {twin}: recorded more cleanly")
         if rel:
             return Source("clip", rel[0], self._lookup(rel[0])[:1], approximation=rel[1])
         if tok in PROCEDURAL:
@@ -258,6 +270,8 @@ def names_in(raw_gloss: str, words: list[str]) -> frozenset[str]:
     start = True
     for w in words:
         core = re.sub(r"[^\w'-]", "", w)
+        if COUNTRY_US.match(w.strip("\"'(")):       # the English says U.S.: a gloss US is then the country, not WE
+            out.add("US")
         # an all-capitals word (TV, NASA) is an abbreviation, not a name: it plays its sign when the library has
         # one, and is spelled when it has none
         acronym = len(core) > 1 and core.isupper()

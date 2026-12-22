@@ -362,3 +362,33 @@ def test_all_capitals_words_are_not_names(tmp_path):
     assert "TV" not in names and "NASA" not in names
     assert lib.resolve("TV", names=names).kind == "clip"            # has a sign: signed
     assert lib.resolve("NASA", names=names).kind == "fingerspell"   # no sign: still spelled
+
+
+def test_the_country_is_spelled_and_the_word_us_is_signed(tmp_path):
+    from voice.motion import names_in
+    lib = make_library(tmp_path, ("WE", "FS:U", "FS:S"))
+    for raw in ("U.S.", "U.S", "fs-U.S.", "ns-#US", "#US", "ns-US"):
+        assert lib.resolve(raw).kind == "fingerspell", raw
+    assert lib.resolve("US").gloss == "WE"
+    names = names_in("US ECONOMY", "The U.S. economy grew .".split())        # a gloss that lost the dots
+    assert lib.resolve("US", names=names).kind == "fingerspell"
+    assert lib.resolve("US", names=names_in("HELP US", "Help us .".split())).gloss == "WE"
+
+
+def test_a_form_of_a_word_uses_the_clean_take_too(tmp_path):
+    lib = make_library(tmp_path, ("BUILD", "CONSTRUCT", "PUBLISH", "PRINT"))
+    for g in ("BUILD", "PUBLISH"):
+        lib.index["clips"][lib._lookup(g)[0]]["sourceKind"] = "video"
+    assert lib.resolve("BUILT").gloss == "CONSTRUCT" and lib.resolve("PUBLISHED").gloss == "PRINT"
+    lib.index["clips"][lib._lookup("BUILD")[0]]["sourceKind"] = "mocap"      # a clean take of its own is kept
+    assert lib.resolve("BUILT").gloss == "BUILD"
+
+
+def test_type_is_kind_of_typing_is_the_keyboard_and_the_month_is_spelled(tmp_path):
+    from voice.motion import names_in
+    lib = make_library(tmp_path, ("TYPE", "KIND", "KEYBOARD", "MARCH", "PARADE", "FS:M", "FS:A", "FS:R", "FS:C", "FS:H"))
+    for g in ("TYPE", "MARCH"):
+        lib.index["clips"][lib._lookup(g)[0]]["sourceKind"] = "video"
+    assert [lib.resolve(g).gloss for g in ("TYPE", "TYPES", "TYPING", "TYPED")] == ["KIND", "KIND", "KEYBOARD", "KEYBOARD"]
+    assert lib.resolve("MARCH").gloss == "PARADE"                            # to march
+    assert lib.resolve("MARCH", names=names_in("MARCH", "It snowed in March .".split())).kind == "fingerspell"

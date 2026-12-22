@@ -226,9 +226,9 @@ python tools/eval_translation.py report --run ../motion-assets/eval/run-01 --dum
   and DEAF, LOOK, FINE, KIND, THANK. 3D-LEX (motion capture) adds about 570 everyday signs. WLASL video now
   fills only the few words no better source has (67 of them), after written descriptions and same-sign
   studio takes (see below).
-- **951 of the 1,000 most common English words play a sign (2026-12-21; 863 before).** ASL has no sign of its own for
-  38 more (the, of, is, names). Eleven are spelled because no reliable source was found: least, along, matter, data,
-  among, media, security, damn, district and two swear words. Of the 3,000 most common words, 2,647 play a sign. The gain comes
+- **950 of the 1,000 most common English words play a sign (2026-12-21; 863 before).** ASL has no sign of its own for
+  39 more (the, of, is, names, and U.S., which is spelled U-S). Eleven are spelled because no reliable source was found: least, along, matter, data,
+  among, media, security, damn, district and two swear words. Of the 3,000 most common words, 2,646 play a sign. The gain comes
   mostly from sending a word to the same sign under another word (WENT to GO, CHINESE to CHINA, CHOOSE to PICK;
   `voice/wordforms.py`). "Plays a sign" does not mean "right in every sentence": BILL always plays the bill to pay.
   Count again with `python tools/word_coverage.py --list`.
