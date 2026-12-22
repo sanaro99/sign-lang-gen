@@ -74,6 +74,11 @@ def test_words():
     ({"strong": hand(touches="index tip on palm"), "takes": 1}, "other hand"),
     ({"strong": hand(place="chest")}, "seconds"),
     ({"strong": hand(), "takes": 1}, "place"),
+    ({"strong": hand(touches="index tip on elbow"), "takes": 1}, "elbow"),
+    ({"strong": hand(place="chest", taps=2), "takes": 1}, "taps"),
+    ({"strong": hand(place="chest", circles="round and round"), "takes": 1}, "circles"),
+    ({"strong": hand(place="chest", circles="1 circle, 5 cm wide, up then down"), "takes": 1}, "right angles"),
+    ({"recording": "open", "recording frames": "all", "strong": hand()}, "recording frames"),
 ])
 def test_unknown_words_are_errors_not_ignored(d, says):
     with pytest.raises(DescriptionError, match=says):
@@ -126,6 +131,46 @@ def test_words_alone_come_to_the_touch():
     J, m = B.joints(E), maker()
     gap = np.linalg.norm(m.part("index tip", "r", E, J) - m.part("palm", "l", E, J), axis=1)
     assert abs(gap[0] - 0.08) < 0.005 and gap[-1] < 0.002
+
+
+def on_face(E, m, spot="forehead"):
+    J = B.joints(E)
+    return np.linalg.norm(m.part("thumb tip", "r", E, J) - m.spot(spot, np.zeros(3), "r", E, J), axis=1)
+
+
+def test_touches_the_face_at_the_end_the_start_or_all_along():
+    d = {"handshape": "open", "fingers_point": "up", "palm_faces": "in", "moves": "back 9 cm"}
+    gap = on_face(made(takes=1, strong=hand(touches="thumb tip on forehead", **d)), maker())
+    assert gap[0] > 0.07 and gap[-1] < 0.012
+    gap = on_face(made(takes=1, strong=hand(touches="thumb tip on forehead, first", **{**d, "moves": "forward 9 cm"})), maker())
+    assert gap[0] < 0.012 and gap[-1] > 0.07
+    gap = on_face(made(takes=1, strong=hand(touches="thumb tip on forehead, all along", **d)), maker())
+    assert gap.max() < 0.012
+
+
+def test_taps_touch_as_often_as_described():
+    E = made(takes=2, strong=hand(handshape="open", fingers_point="up", palm_faces="in", touches="thumb tip on forehead",
+                                  moves="back 5 cm", taps=3))
+    near = on_face(E, maker()) < 0.015
+    assert np.count_nonzero(np.diff(near.astype(int)) == 1) == 3 and near[-1]
+
+
+def test_circle_goes_round_then_touches():
+    weak = hand(place="middle of the chest, 6 cm out, 22 cm forward", handshape="open", fingers_point="up", palm_faces="in")
+    E = made(takes=1.5, weak=weak, strong=hand(fingers_point="forward", touches="thumb side on palm", moves="in 4 cm",
+                                               circles="1 circle, 10 cm wide, up then forward"))
+    w, m = B.joints(E)[:, IX["hand_r"]], maker()
+    assert abs(np.ptp(w[:, 1]) - 0.10) < 0.01 and abs(np.ptp(w[:, 2]) - 0.10) < 0.01
+    J = B.joints(E)
+    assert np.linalg.norm(m.part("thumb side", "r", E, J) - m.part("palm", "l", E, J), axis=1)[-1] < 0.002
+
+
+def test_a_hand_that_is_not_described_hangs():
+    CLIPS["both up"] = still(20)                              # arms stretched out to the sides
+    J = B.joints(made(recording="both up", strong=hand(place="chest, 20 cm forward")))
+    assert J[:, IX["hand_l"], 1].max() < B.pos[IX["spine_01"]][1] + 0.05
+    part = made(**{"recording": "both up", "recording frames": "4 to 14", "strong": hand(place="chest, 20 cm forward")})
+    assert len(part) == 10
 
 
 def test_recording_gives_the_path_and_the_description_the_hand():
@@ -185,8 +230,9 @@ signs:
 
 
 def test_the_real_descriptions_are_understood_and_match_asl_lex_codes():
-    shapes, signs = read_file()
+    _, signs = read_file()
     assert {"DEPRESSED", "DUE", "CANDLE", "BORROW"} <= set(signs)
+    assert all(d.recording or d.sources for d in signs.values()), "a sign from words alone names what it was written from"
     row = {"Handshape.2.0": "1", "NonDominantHandshape.2.0": "B", "MajorLocation.2.0": "Hand", "Contact.2.0": "1"}
     assert against_asl_lex(signs["DUE"], row) == []
     assert against_asl_lex(signs["DUE"], {**row, "Handshape.2.0": "s"})

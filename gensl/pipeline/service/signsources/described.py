@@ -29,13 +29,17 @@ FPS = bml.FPS
 DESCRIPTIONS = HERE / "descriptions.yaml"
 WAYS = {"up": (0, 1, 0), "down": (0, -1, 0), "forward": (0, 0, 1), "back": (0, 0, -1), "in": (-1, 0, 0), "out": (1, 0, 0)}
 A_LITTLE = 0.4
-HAND_KEYS = {"handshape", "fingers point", "palm faces", "place", "touches", "moves", "elbow", "still", "wiggle"}
-SIGN_KEYS = {"recording", "studio recording", "studio frames", "strong", "weak", "both", "takes", "asl-lex", "seen"}
-PARTS = ("index tip", "middle tip", "thumb tip", "pinky tip", "palm", "heel", "back", "wrist", "pinky side", "thumb side",
+HAND_KEYS = {"handshape", "fingers point", "palm faces", "place", "touches", "taps", "moves", "circles", "elbow", "still", "wiggle"}
+SIGN_KEYS = {"recording", "recording frames", "studio recording", "studio frames", "strong", "weak", "both", "takes", "asl-lex", "seen", "sources"}
+PARTS = ("index tip", "middle tip", "thumb tip", "pinky tip", "fingertips", "palm", "heel", "back", "wrist", "pinky side", "thumb side",
          "pinky side of the wrist", "thumb side of the wrist")
 SMOOTH = 2.0                                # frames: the arms of a video recording jitter
 SETTLED = 0.015                             # metres: the hands count as together when this close to how they end up
+ELBOWS = {"down": (.25, -1, -.1), "out": (1, -.5, 0), "forward": (.9, -1, .6)}   # forward: a hand close to its own shoulder
 WIGGLE_HZ, WIGGLE_DEG = 2.2, 16.0
+SKIN = 0.008                                # metres: half a fingertip, between its bone and what it touches
+OFF_THE_SKIN = {"temple": "out", "ear": "out", "side of the neck": "out", "side": "out", "under the chin": "down"}   # else forward
+CIRCLE_ENDS = 0.7                           # share of a sign from words alone that its circles take, before the touch
 
 
 class DescriptionError(ValueError):
@@ -71,13 +75,49 @@ def step(text: str) -> np.ndarray:
     return np.array(WAYS[way], float) * float(m[1] or m[4]) / 100
 
 
+def read_touch(text: str, places) -> Touch:
+    """"thumb tip on forehead, 1 cm up, first" """
+    first, *rest = [b.strip() for b in str(text).split(",")]
+    when = rest.pop() if rest and rest[-1] in ("all along", "first") else "last"
+    own_part, _, other = (b.strip() for b in first.partition(" on "))
+    if own_part not in PARTS:
+        raise DescriptionError(f"touches {text!r}: {own_part!r} is not a part; known: {', '.join(PARTS)}")
+    if other not in PARTS and other not in places:
+        raise DescriptionError(f"touches {text!r}: {other!r} is neither a part of the other hand ({', '.join(PARTS)}) nor a place ({', '.join(places)})")
+    if rest and other in PARTS:
+        raise DescriptionError(f"touches {text!r}: steps only go with a place on the body")
+    return Touch(own_part, other, when, other in places, sum((step(b) for b in rest), np.zeros(3)))
+
+
+def read_circles(text: str) -> tuple:
+    """"2 circles, 5 cm wide, up then forward" """
+    m = re.fullmatch(r"(\d+) circles?, ([\d.]+) cm wide, (.+?) then (.+)", str(text).strip())
+    if not m:
+        raise DescriptionError(f"circles {text!r}; write it like '1 circle, 6 cm wide, up then forward'")
+    a, b = direction(m[3]), direction(m[4])
+    if abs(a @ b) > 0.1:
+        raise DescriptionError(f"circles {text!r}: the two directions must be at right angles")
+    return int(m[1]), float(m[2]) / 200, a, b
+
+
+@dataclass
+class Touch:
+    mine: str
+    other: str                                          # a part of the other hand, or a place on the body
+    when: str                                           # last, first, all along
+    body: bool
+    off: np.ndarray                                     # steps from the place
+
+
 @dataclass
 class Hand:
     shape: tuple[str, str] | None = None
     points: tuple | None = None
     faces: tuple | None = None
     place: tuple[str, np.ndarray] | None = None
-    touches: tuple[str, str, bool] | None = None        # own part, other hand's part, all along
+    touches: Touch | None = None
+    taps: int = 0
+    circles: tuple | None = None                        # how many, radius, first direction, second direction
     moves: np.ndarray = field(default_factory=lambda: np.zeros(3))
     elbow: str | None = None
     still: bool = False
@@ -113,17 +153,20 @@ def read_hand(d: dict, shapes, places) -> Hand:
             raise DescriptionError(f"place {name!r}; known: {', '.join(places)}")
         h.place = name, sum((step(s) for s in steps), np.zeros(3))
     if "touches" in d:
-        text, along = re.subn(r",\s*all along$", "", d["touches"].strip())
-        own, _, other = text.partition(" on ")
-        for p in (own.strip(), other.strip()):
-            if p not in PARTS:
-                raise DescriptionError(f"touches {d['touches']!r}: {p!r} is not a part; known: {', '.join(PARTS)}")
-        h.touches = own.strip(), other.strip(), bool(along)
+        h.touches = read_touch(d["touches"], places)
     if "moves" in d:
         h.moves = sum((step(s) for s in re.split(r"\s+and\s+|\s*,\s*", d["moves"])), np.zeros(3))
+    if "circles" in d:
+        h.circles = read_circles(d["circles"])
+    if "taps" in d:
+        if not isinstance(d["taps"], int) or not 1 <= d["taps"] <= 4:
+            raise DescriptionError(f"taps {d['taps']!r}; write 1 to 4")
+        if not h.touches or not h.moves.any():
+            raise DescriptionError("'taps' needs 'touches', and 'moves' for the way each tap comes in")
+        h.taps = d["taps"]
     if "elbow" in d:
-        if d["elbow"] not in ("down", "out"):
-            raise DescriptionError(f"elbow {d['elbow']!r}; write down or out")
+        if d["elbow"] not in ELBOWS:
+            raise DescriptionError(f"elbow {d['elbow']!r}; write {', '.join(ELBOWS)}")
         h.elbow = d["elbow"]
     return h
 
@@ -135,8 +178,10 @@ class Description:
     recording: str | None = None
     studio: str | None = None
     frames: tuple[int, int] | None = None               # the part of the studio clip that is the sign
+    part: tuple[int, int] | None = None                 # the same, of the recording
     takes: float | None = None
     asl_lex: str | None = None
+    sources: tuple[str, ...] = ()                       # the pages a sign without a recording was written from
 
 
 def read_sign(gloss: str, d: dict, shapes, places) -> Description:
@@ -150,9 +195,10 @@ def read_sign(gloss: str, d: dict, shapes, places) -> Description:
                 hands[side] = read_hand({**d.get("both", {}), **d.get(name, {})}, shapes, places)
         if not hands:
             raise DescriptionError("no hand described: give strong, weak or both")
-        if sum(h.touches is not None for h in hands.values()) > 1:
-            raise DescriptionError("only one hand can have 'touches': it is the one moved to meet the other")
-        if any(h.touches for h in hands.values()) and len(hands) < 2:
+        meets = sum(h.touches is not None and not h.touches.body for h in hands.values())
+        if meets > 1:
+            raise DescriptionError("only one hand can have 'touches' with the other: it is the one moved to meet it")
+        if meets and len(hands) < 2:
             raise DescriptionError("'touches' needs the other hand described too")
         if d.get("recording") is None:
             if not d.get("takes"):
@@ -161,13 +207,14 @@ def read_sign(gloss: str, d: dict, shapes, places) -> Description:
                 raise DescriptionError("without a recording, each hand needs handshape, fingers point, palm faces and a place")
         elif d.get("takes"):
             raise DescriptionError("'takes' is only for signs without a recording; the recording sets the time")
-        frames = None
-        if "studio frames" in d:
-            m = re.fullmatch(r"(\d+) to (\d+)", str(d["studio frames"]))
+        frames = {}
+        for which in ("studio frames", "recording frames"):
+            m = re.fullmatch(r"(\d+) to (\d+)", str(d.get(which, "0 to 9")))
             if not m or int(m[2]) - int(m[1]) < 5:
-                raise DescriptionError(f"studio frames {d['studio frames']!r}; write it like '26 to 60'")
-            frames = int(m[1]), int(m[2])
-        return Description(gloss, hands, d.get("recording"), d.get("studio recording"), frames, d.get("takes"), d.get("asl-lex"))
+                raise DescriptionError(f"{which} {d[which]!r}; write it like '26 to 60'")
+            frames[which] = (int(m[1]), int(m[2])) if which in d else None
+        return Description(gloss, hands, d.get("recording"), d.get("studio recording"), frames["studio frames"],
+                           frames["recording frames"], d.get("takes"), d.get("asl-lex"), tuple(d.get("sources", ())))
     except DescriptionError as e:
         raise DescriptionError(f"{gloss}: {e}") from None
 
@@ -263,6 +310,8 @@ class Builder:
         """Where a part of the hand's surface is, frame by frame."""
         B, n = self.bruce, len(E)
         along, palm, thumb = B.hand_axes(side)
+        if name == "fingertips":
+            return np.mean([self.part(f"{f} tip", side, E, J) for f in ("index", "middle", "ring")], 0)
         if name.endswith(" tip"):
             f = name.split()[0]
             a, b = IX[f"{f}_02_{side}"], IX[f"{f}_03_{side}"]
@@ -277,6 +326,12 @@ class Builder:
               "pinky side of the wrist": -thumb * .028, "thumb side of the wrist": thumb * .028}[name]
         h = IX["hand_" + side]
         return J[:, h] + qrot(E[:, h], np.broadcast_to(at, (n, 3)))
+
+    def spot(self, name: str, off, side: str, E, J) -> np.ndarray:
+        """Where a place on the body is, frame by frame: the face goes with the head, the rest with the chest."""
+        B = self.bruce
+        bone = IX["head" if B.places[name][1] > B.pos[IX["neck_01"]][1] + .04 else "spine_05"]
+        return J[:, bone] + qrot(E[:, bone], np.broadcast_to(own(B.places[name] + off, side) - B.pos[bone], (len(E), 3)))
 
     def turned(self, side, points, faces) -> np.ndarray:
         """The hand's turn that points its fingers and palm the described way."""
@@ -295,7 +350,7 @@ class Builder:
         d = np.linalg.norm(line, axis=1, keepdims=True)
         way = line / np.maximum(d, 1e-9)
         d = np.clip(d, abs(a - b) + .02, a + b - .004)
-        pole = J[:, lo] - S if elbow is None else np.broadcast_to(own({"down": (.25, -1, -.1), "out": (1, -.5, 0)}[elbow], side), S.shape)
+        pole = J[:, lo] - S if elbow is None else np.broadcast_to(own(ELBOWS[elbow], side), S.shape)
         pole = pole - way * (pole * way).sum(1, keepdims=True)
         pole = unit(blur(unit(pole), SMOOTH))
         c = (a * a + d * d - b * b) / (2 * a * d)
@@ -305,13 +360,25 @@ class Builder:
             now = qrot(E[:, bone], np.broadcast_to(B.dirs[bone], S.shape))
             E[:, bone] = qmul(arc(now, unit(p1 - p0)), E[:, bone])
 
+    def hang(self, E, side) -> None:
+        turn = [arc(self.bruce.dirs[IX[f"{b}_{side}"]], unit(own(way, side)))
+                for b, way in (("upperarm", (.26, -1, 0)), ("lowerarm", (.06, -1, .16)), ("hand", (.02, -1, .16)))]
+        for b, q in zip(("upperarm", "lowerarm", "hand"), turn):
+            E[:, IX[f"{b}_{side}"]] = q
+        E[:, np.ravel(fingers_of(side))] = turn[2]
+
     def build(self, d: Description) -> np.ndarray:
         """Bruce's bone turns (frames x bones x 4) for one description."""
         B = self.bruce
         if d.recording:
             E = smooth_quats(B.adopt(*self.clip(d.recording)), SMOOTH)
+            E = E[slice(*d.part)] if d.part else E
+            if len(E) < 4:
+                raise ValueError(f"recording frames {d.part}: the recording is shorter")
         else:
             E = np.tile([0, 0, 0, 1.0], (max(4, round(d.takes * FPS)), len(BONES), 1))
+        for side in {"l", "r"} - set(d.hands):                # a hand the sign does not use hangs: a video only guesses it
+            self.hang(E, side)
         n, J = len(E), B.joints(E)
         path = {s: J[:, IX["hand_" + s]].copy() for s in "lr"}
         both = np.concatenate([path[s][:, :2] for s in d.hands if not d.hands[s].still] or [np.zeros((n, 1))], 1)
@@ -333,7 +400,7 @@ class Builder:
             E[:, np.ravel(fingers)] = qmul(E[:, hand][:, None], loc)
 
         # 2. where the hands are: a video shows movement across and up well, and only guesses depth
-        for side in sorted(d.hands, key=lambda k: d.hands[k].touches is not None):
+        for side in sorted(d.hands, key=lambda k: bool(d.hands[k].touches and not d.hands[k].touches.body)):
             h, hand = d.hands[side], IX["hand_" + side]
             J = B.joints(E)
             wrist = path[side].copy()
@@ -341,29 +408,49 @@ class Builder:
                 wrist[:, 2] = np.median(wrist[:, 2])
             if h.still:
                 wrist[:] = np.median(wrist, 0)
-            wrist = wrist + own(h.moves, side) * s[:, None]
+            come = s
+            if h.taps:                                        # away, there, away, there: the recording gives only the length
+                wrist[:] = np.median(wrist, 0)
+                come = .5 - .5 * np.cos(np.pi * (2 * h.taps - 1) * np.clip(np.linspace(0, 1.1, n), 0, 1))
+            if h.circles:
+                times, r, one, two = h.circles
+                last = 1.0 if h.touches is None or h.touches.when == "all along" else CIRCLE_ENDS
+                turn = 2 * np.pi * times * smooth5(np.linspace(0, 1 / last, n))[:, None]
+                wrist = wrist + own(r * (np.sin(turn) * one + (1 - np.cos(turn)) * two), side)
+                come = smooth5((np.linspace(0, 1, n) - last) / max(1 - last, .01) * 1.15) if last < 1 else come
+            wrist = wrist + own(h.moves, side) * come[:, None]
             if h.place:
                 name, off = h.place
-                chest = IX["spine_05"]
-                spot = J[:, chest] + qrot(E[:, chest], np.broadcast_to(own(B.places[name] + off, side) - B.pos[chest], (n, 3)))
+                spot = self.spot(name, off, side, E, J)
                 palm = self.part("palm", side, E, J) - J[:, hand]
                 wrist = wrist - wrist[0] + spot - palm[:1]
             if h.touches:
-                mine, other, along = h.touches
-                o = "l" if side == "r" else "r"
-                goal = self.part(other, o, E, J) - (self.part(mine, side, E, J) - J[:, hand])
-                t = 0 if along else self.meeting(path, side, o) if d.recording else int(np.argmax(s > .98))
-                gap = goal - wrist
-                gap[:t] = gap[t]                              # before they meet: the recorded path, ending at the touch
+                to, o = h.touches, "l" if side == "r" else "r"
+                if to.body:
+                    skin = direction(OFF_THE_SKIN.get(to.other, "forward")) * (SKIN if "tip" in to.mine else 0)
+                    there = self.spot(to.other, to.off + skin, side, E, J)
+                else:
+                    there = self.part(to.other, o, E, J)
+                gap = there - (self.part(to.mine, side, E, J) - J[:, hand]) - wrist
+                if to.when == "first":                        # from where they part on: the recorded path away
+                    t = n - 1 - self.meeting({k: v[::-1] for k, v in path.items()}, side, None if to.body else o) if d.recording else 0
+                    t = min(t, int(np.argmax(come > .02))) if h.moves.any() else t
+                    gap[t:] = gap[t]
+                elif to.when == "last":                       # before they meet: the recorded path, ending at the touch
+                    t = (int(np.argmax(come > .98)) if h.taps or h.circles or not d.recording
+                         else self.meeting(path, side, None if to.body else o))
+                    gap[:t] = gap[t]
+                    if h.taps:
+                        gap[:] = gap[t]
                 wrist = wrist + gap
-            if h.place or h.touches or h.still or h.moves.any() or h.elbow:
+            if h.place or h.touches or h.still or h.moves.any() or h.circles or h.elbow:
                 self.reach(E, side, wrist, h.elbow)
         return E
 
     @staticmethod
     def meeting(path, a, b) -> int:
-        """The frame from which the two hands stay as they end up: the touch."""
-        rel = (path[a] - path[b])[:, :2]
+        """The frame from which hand `a` stays where it ends up, seen from hand `b` (or on its own): the touch."""
+        rel = (path[a] - (path[b] if b else 0))[:, :2]
         end = np.median(rel[-max(3, len(rel) // 3):], 0)
         apart = np.flatnonzero(np.linalg.norm(rel - end, axis=1) > SETTLED)
         return min(int(apart[-1]) + 1, len(rel) - 1) if apart.size else 0
@@ -421,7 +508,8 @@ class Described(SignSource):
         for gloss, d in signs.items():
             studio = self.studio and d.studio in clips
             take = Take(clip_id=f"described {gloss}", gloss=gloss, meta={"madeFrom": {
-                "recording": d.studio if studio else d.recording, "description": not studio}})
+                "recording": d.studio if studio else d.recording, "description": not studio,
+                **({"sources": list(d.sources)} if d.sources else {})}, "checkedByDeafSigner": False})
             try:
                 if studio:
                     take.motion = bruce.clip(bruce.adopt(*clip(d.studio, d.frames)))

@@ -7,6 +7,7 @@
 # How to write one (the words that are understood; anything else is an error, so nothing is silently ignored):
 #   recording        the clip (by its id in the library) that this describes. The description must fit THIS version
 #                    of the sign: signs differ between regions and dictionaries. Watch the clip while writing.
+#   recording frames which part of the recording is the sign, "8 to 38", when it includes raising or lowering the hands
 #   studio recording a clean capture of the same sign under another word. Played instead when the library has it.
 #   studio frames    which part of that clip is the sign, "26 to 60", when the usual cut is wrong
 #   strong, weak     the two hands. The strong hand is the signer's right in this library. `both` fills in either.
@@ -14,19 +15,28 @@
 #     fingers point  up, down, forward, back (to the signer), in (to the other hand's side), out; joined with "and";
 #                    "a little" weakens one: "in and a little up". "x to y" when the hand turns during the movement
 #     palm faces     the same words
-#     place          where the palm is: chin, neck, upper chest, chest, middle of the chest, belly, shoulder, side
-#                    (on the hand's own side of the body, at the surface), then steps: "chest, 10 cm forward, 5 cm in"
-#     touches        "<part> on <other hand's part>", with "all along" when they never part. The hand with `touches`
-#                    is moved to meet the other. Parts: index tip, middle tip, thumb tip, pinky tip, palm, heel, back,
-#                    wrist, pinky side, thumb side, pinky side of the wrist, thumb side of the wrist
+#     place          where the palm is, on the hand's own side of the body, at the surface: chin, neck, upper chest,
+#                    chest, middle of the chest, belly, shoulder, side, forehead, side of the forehead, temple, eye,
+#                    nose, cheek, upper lip, mouth, ear, side of the neck, under the chin; then steps:
+#                    "chest, 10 cm forward, 5 cm in"
+#     touches        "<part> on <other hand's part>" or "<part> on <place>": "thumb tip on forehead, 1 cm out". The
+#                    hand with `touches` is moved to meet the other. The touch comes at the end of the movement;
+#                    add ", first" when the hand starts there and leaves, ", all along" when it never parts.
+#                    Parts: index tip, middle tip, thumb tip, pinky tip, fingertips, palm, heel, back, wrist,
+#                    pinky side, thumb side, pinky side of the wrist, thumb side of the wrist
 #     moves          "down 12 cm": added to the recording's movement, with the recording's timing. For a hand with
 #                    `touches` and no recording: the way it comes to the touch
-#     elbow          down or out, when the recording's elbow cannot be trusted
+#     taps           how many times it touches; `moves` is then the way each tap comes in
+#     circles        "1 circle, 10 cm wide, up then forward": the two directions give the plane and which way round
+#     elbow          down, out or forward, when the recording's elbow cannot be trusted
 #     still          yes: ignore the recording's movement of this hand
 #     wiggle         yes: the fingers flutter one after another
 #   takes            length in seconds, only without a recording
-#   asl-lex          the sign's entry in ASL-LEX 2.0, checked by tools/check_sign_descriptions.py
+#   asl-lex          the sign's entry in ASL-LEX 2.0, checked by tools/check_sign_descriptions.py; "none" if it has none
 #   seen             what the description was written from
+#   sources          for a sign without a recording: the pages, entries or videos it was written from, by name. Never
+#                    from memory. Leave a word out (it is fingerspelled) when there is nothing reliable to name.
+# A hand that is not described hangs at the side.
 #
 # Written by the project team, not by Deaf signers: provisional until a fluent signer has checked them.
 
@@ -37,6 +47,23 @@ handshapes:            # borrowed from cleaned studio recordings (CC0): the held
   flat thumb out: {clip: SG ASL 5 2024-6-15, hand: right}                    # open, fingers together, thumb away
   k:          {clip: SG ASL K 1 2024-6-16, hand: right}                      # index and middle apart, thumb between
   open 8:     {clip: SG ASL Contact 2025-6-8, hand: left}                    # open, middle finger bent in
+  "8":        {clip: SG ASL 8 2024-6-16, hand: right}                        # thumb and middle fingertip together
+  bent:       {clip: SG ASL Have_3403-3774, hand: right}                     # fingers together, bent at the knuckles
+  claw:       {clip: SG ASL Ball (Alt) 2023-12-18, hand: right}              # open, every finger curved
+  c:          {clip: SG ASL C 1 2024-6-16, hand: right}
+  f:          {clip: SG ASL F 2024-6-16, hand: right}
+  g:          {clip: SG ASL G 2024-6-16, hand: right}
+  thumb up:   {clip: SG ASL 10 2024-6-15, hand: right}                       # a fist with the thumb out
+  i:          {clip: SG ASL I 2 2024-6-16, hand: right}                      # little finger out
+  l:          {clip: SG ASL L 2024-6-16, hand: right}
+  e:          {clip: SG ASL E 2 2024-6-16, hand: right}
+  v:          {clip: SG ASL V 2 2024-6-17, hand: right}
+  o:          {clip: SG ASL O 2024-6-16, hand: right}
+  r:          {clip: SG ASL R 3 2024-6-17, hand: right}
+  s:          {clip: SG ASL S 2 2024-6-17, hand: right}                      # a fist
+  u:          {clip: SG ASL U 2 2024-6-17, hand: right}                      # index and middle out, together
+  x:          {clip: SG ASL X 1 2024-6-17, hand: right}                      # a hooked index finger
+  y:          {clip: SG ASL Y 2024-6-17, hand: right}                        # thumb and little finger out
 
 signs:
   DEPRESSED:
@@ -101,3 +128,407 @@ signs:
       palm faces: in
       place: middle of the chest, 4 cm out, 8 cm up, 23 cm forward
       moves: back 5 cm
+
+  DAD:
+    recording: W0648_DAD
+    asl-lex: father
+    seen: the recording; ASL-LEX (father) has a repeated touch on the forehead
+    strong:
+      handshape: "5"
+      fingers point: up
+      palm faces: in
+      touches: thumb tip on forehead, 1 cm out
+      moves: back 5 cm
+      taps: 2
+
+  BULL:
+    recording: W0470_BULL
+    asl-lex: bull
+    seen: the recording
+    strong:
+      handshape: y
+      fingers point: up
+      palm faces: forward
+      touches: thumb tip on side of the forehead, all along
+      still: yes
+
+  TO:
+    recording: W1847_TO
+    asl-lex: to
+    seen: the recording
+    strong:
+      handshape: "1"
+      fingers point: in and a little up
+      palm faces: down and a little forward
+      touches: index tip on index tip
+    weak:
+      handshape: "1"
+      fingers point: up
+      palm faces: in
+      place: chest, 5 cm out, 6 cm up, 22 cm forward
+      still: yes
+      elbow: down
+
+  FROM:
+    recording: W0906_FROM
+    asl-lex: from
+    seen: the recording
+    strong:
+      handshape: 1 to x
+      fingers point: in
+      palm faces: down
+      touches: index tip on index tip, first
+    weak:
+      handshape: "1"
+      fingers point: up and a little in
+      palm faces: in and a little down
+      place: middle of the chest, 3 cm out, 6 cm up, 22 cm forward
+      still: yes
+      elbow: down
+
+  OFTEN:
+    recording: W162_OFTEN
+    asl-lex: often
+    seen: the recording
+    strong:
+      handshape: bent
+      fingers point: in
+      palm faces: down
+      touches: fingertips on palm
+      moves: down 5 cm
+      taps: 2
+    weak:
+      handshape: flat
+      fingers point: forward and a little in
+      palm faces: up and a little in
+      place: middle of the chest, 3 cm out, 18 cm forward
+      still: yes
+
+  DOLLAR:
+    recording: W0732_DOLLAR
+    asl-lex: 1_dollar
+    seen: the recording
+    strong:
+      handshape: c to o
+      fingers point: in and a little down to in and up
+      palm faces: back
+      touches: fingertips on fingertips, first
+    weak:
+      handshape: flat
+      fingers point: in
+      palm faces: back
+      place: chest, 20 cm forward
+      still: yes
+
+  INTERESTING:
+    recording: W1062_INTERESTING
+    recording frames: 8 to 44
+    asl-lex: none
+    seen: the recording
+    strong:
+      handshape: open 8 to 8
+      fingers point: in and up
+      palm faces: back
+      place: upper chest, 4 cm in, 3 cm forward
+      moves: forward 10 cm
+    weak:
+      handshape: open 8 to 8
+      fingers point: in
+      palm faces: back
+      place: chest, 13 cm down, 4 cm forward
+      moves: forward 10 cm
+
+  CATCH:
+    recording: W101_CATCH
+    recording frames: 8 to 38
+    asl-lex: catch_1
+    seen: the recording
+    strong:
+      handshape: claw to s
+      fingers point: forward and up
+      palm faces: in
+      place: middle of the chest, 2 cm out, 8 cm up, 20 cm forward
+    weak:
+      handshape: claw to s
+      fingers point: forward and up
+      palm faces: in
+      touches: pinky side on thumb side
+
+  LITTLE-BIT:
+    recording: W1157_LITTLE_BIT
+    recording frames: 8 to 36
+    asl-lex: none
+    seen: the recording
+    strong:
+      handshape: x to thumb up
+      fingers point: forward and a little up
+      palm faces: in and a little back
+      place: shoulder, 4 cm out, 4 cm up, 18 cm forward
+      still: yes
+      elbow: down
+
+  EARRING:
+    recording: W0767_EARRING
+    recording frames: 22 to 62
+    asl-lex: none
+    seen: the recording, a one-handed version (ASL-LEX has both hands, one at each ear)
+    strong:
+      handshape: f
+      fingers point: up
+      palm faces: forward and a little in
+      touches: index tip on ear, 2 cm down, all along
+      still: yes
+      elbow: forward
+
+  MUSTACHE:
+    recording: W1245_MUSTACHE
+    recording frames: 9 to 44
+    asl-lex: mustache
+    seen: the recording
+    both:
+      handshape: g
+      fingers point: in
+      palm faces: back
+      touches: index tip on upper lip, 1 cm out, first
+
+  TWIN:
+    recording: W1892_TWIN
+    recording frames: 6 to 29
+    asl-lex: none
+    seen: the recording
+    strong:
+      handshape: u
+      fingers point: up
+      palm faces: in
+      touches: index tip on chin, 3 cm out, first
+
+  RAT:
+    recording: W1483_RAT
+    asl-lex: rat
+    seen: the recording
+    strong:
+      handshape: r
+      fingers point: up and in
+      palm faces: back
+      touches: index tip on nose
+      moves: in 4 cm
+      taps: 2
+
+  GALLAUDET:
+    recording: W0916_GALLAUDET
+    asl-lex: gallaudet
+    seen: the recording
+    strong:
+      handshape: g
+      fingers point: in
+      palm faces: back
+      touches: index tip on eye, 2 cm out, 1 cm forward, first
+      moves: out 7 cm
+      elbow: down
+
+  BROKE:
+    recording: W0464_BROKE
+    asl-lex: none
+    seen: the recording (having no money, not breaking a thing)
+    strong:
+      handshape: bent
+      fingers point: up and in
+      palm faces: down and in
+      touches: fingertips on side of the neck, 2 cm forward
+      moves: in 5 cm
+      taps: 2
+      elbow: forward
+
+  DISGUST:
+    recording: W0718_DISGUST
+    asl-lex: none
+    seen: the recording
+    strong:
+      handshape: claw
+      fingers point: in
+      palm faces: back
+      touches: palm on middle of the chest, 13 cm down, 3 cm forward, all along
+      circles: 2 circles, 6 cm wide, up then in
+      still: yes
+
+  INTERNATIONAL:
+    takes: 1.5
+    asl-lex: none
+    seen: the video; its motion could not be recovered, so everything here is from watching it
+    sources: [WLASL video W1063 (watched frame by frame)]
+    strong:
+      handshape: i
+      fingers point: in and up
+      palm faces: down and in
+      touches: pinky side on thumb side
+      circles: 1 circle, 14 cm wide, forward then up
+      moves: down 5 cm
+    weak:
+      handshape: i
+      fingers point: in and up
+      palm faces: down and in
+      place: middle of the chest, 5 cm out, 8 cm up, 20 cm forward
+
+  SEASON:
+    takes: 1.4
+    asl-lex: none
+    seen: two written descriptions of the same movement; no recording
+    sources: ["https://www.lifeprint.com/asl101/pages-signs/s/season.htm", "https://babysignlanguage.com/dictionary/season/"]
+    strong:
+      handshape: s
+      fingers point: forward
+      palm faces: down
+      touches: thumb side on palm
+      circles: 1 circle, 10 cm wide, up then forward
+      moves: in 4 cm
+    weak:
+      handshape: flat
+      fingers point: up and forward
+      palm faces: in
+      place: middle of the chest, 6 cm out, 6 cm up, 22 cm forward
+
+  OIL:
+    takes: 1.3
+    asl-lex: oil_2
+    seen: a written description, and the codes of ASL-LEX's entry (handshapes, contact, downward movement); no recording
+    sources: ["https://babysignlanguage.com/dictionary/oil/", "ASL-LEX 2.0, entry oil_2"]
+    strong:
+      handshape: "8"
+      fingers point: up
+      palm faces: in
+      touches: middle tip on pinky side, first
+      moves: down 9 cm
+    weak:
+      handshape: flat
+      fingers point: in
+      palm faces: back
+      place: middle of the chest, 5 cm out, 8 cm up, 20 cm forward
+
+  EAST:
+    recording: W0770_EAST
+    asl-lex: east
+    seen: the recording
+    strong:
+      handshape: e
+      fingers point: up
+      palm faces: forward
+      place: chest, 6 cm out, 8 cm up, 18 cm forward
+      moves: out 8 cm
+      elbow: down
+
+  EASTER:
+    recording: W0771_EASTER
+    asl-lex: easter
+    seen: the recording
+    both:
+      handshape: e
+      fingers point: up to up and a little out
+      palm faces: forward
+      place: chest, 14 cm out, 8 cm up, 18 cm forward
+      still: yes
+      elbow: down
+
+  ELEVATOR:
+    recording: W0783_ELEVATOR
+    asl-lex: none
+    seen: the recording
+    strong:
+      handshape: e
+      fingers point: up
+      palm faces: forward
+      touches: thumb side on heel, first
+      moves: up 12 cm
+      still: yes
+    weak:
+      handshape: flat
+      fingers point: up
+      palm faces: in
+      place: middle of the chest, 2 cm out, 8 cm up, 18 cm forward
+      still: yes
+
+  THEMSELVES:
+    recording: W1824_THEMSELVES
+    asl-lex: none
+    seen: the recording
+    strong:
+      handshape: thumb up
+      fingers point: forward
+      palm faces: in
+      place: middle of the chest, 1 cm in, 10 cm up, 20 cm forward
+      elbow: down
+
+  REMOTE-CONTROL:
+    recording: W1510_REMOTE_CONTROL
+    asl-lex: remote_control
+    seen: the recording
+    strong:
+      handshape: thumb up
+      fingers point: forward
+      palm faces: in
+      place: shoulder, 3 cm out, 12 cm down, 26 cm forward
+      still: yes
+      elbow: down
+
+  GATHER:
+    recording: W0923_GATHER
+    asl-lex: none
+    seen: the recording
+    strong:
+      handshape: "5"
+      fingers point: forward and up to in and a little forward
+      palm faces: in to back and a little in
+      touches: fingertips on fingertips
+    weak:
+      handshape: "5"
+      fingers point: forward and up to in and a little forward
+      palm faces: in to back and a little in
+      place: chest, 12 cm out, 4 cm up, 20 cm forward
+
+  DISCOUNT:
+    recording: W0715_DISCOUNT
+    asl-lex: none
+    seen: the recording
+    strong:
+      handshape: flat
+      fingers point: in and up
+      palm faces: in and down
+      place: upper chest, 12 cm up, 18 cm forward
+    weak:
+      handshape: flat
+      fingers point: in and a little forward
+      palm faces: up
+      place: middle of the chest, 3 cm out, 18 cm forward
+      still: yes
+
+  DON-T-WANT:
+    recording: W0734_DON_T_WANT
+    recording frames: 12 to 38
+    asl-lex: dont_want
+    seen: the recording
+    both:
+      handshape: claw
+      fingers point: forward and a little in
+      palm faces: up to down
+      place: chest, 5 cm out, 4 cm up, 20 cm forward
+
+  APPETITE:
+    recording: W0316_APPETITE
+    asl-lex: none
+    seen: the recording
+    strong:
+      handshape: c
+      fingers point: in and a little up
+      palm faces: back
+      touches: fingertips on chin, 2 cm forward, first
+
+  BINOCULARS:
+    recording: W0416_BINOCULARS
+    recording frames: 0 to 40
+    asl-lex: binoculars
+    seen: the recording
+    both:
+      handshape: c
+      fingers point: up and a little in
+      palm faces: in and a little down
+      place: eye, 7 cm out, 1 cm down, 3 cm forward
+      still: yes

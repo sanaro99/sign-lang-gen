@@ -20,7 +20,8 @@ from signsources.described import DESCRIPTIONS, Description, read_file
 
 # our handshape name -> ASL-LEX 2.0's codes for it
 CODES = {"1": {"1"}, "5": {"5"}, "flat": {"open_b", "closed_b", "b"}, "flat thumb out": {"open_b", "b"},
-         "k": {"p", "k"}, "open 8": {"open_8"}}
+         "k": {"p", "k"}, "open 8": {"open_8"}, "8": {"8"}, "bent": {"flat_b", "bent_b"}, "claw": {"curved_5", "claw_5"},
+         "thumb up": {"a", "open_a"}, "x": {"bent_1", "x"}, "o": {"o", "flat_o", "baby_o"}, "u": {"h", "u"}}
 
 
 def against_asl_lex(d: Description, row: dict) -> list[str]:
@@ -50,10 +51,13 @@ def main():
         have = {c["id"] for c in json.loads((args.library / "index.json").read_text(encoding="utf-8"))["clips"].values()}
         need = {f"handshape {n}": s["clip"] for n, s in shapes.items()} | {g: d.recording for g, d in signs.items() if d.recording}
         problems += [f"{who}: no clip {c!r} in the library" for who, c in need.items() if c not in have]
+    problems += [f"{g}: made from words alone, but names no source" for g, d in signs.items() if not d.recording and not d.sources]
     if args.asl_lex:
         with open(args.asl_lex, encoding="latin-1", newline="") as f:
             rows = {r["EntryID"].lower(): r for r in csv.DictReader(f)}
         for g, d in signs.items():
+            if d.asl_lex == "none":
+                continue
             if not d.asl_lex or d.asl_lex not in rows:
                 problems.append(f"{g}: no ASL-LEX entry named")
                 continue
