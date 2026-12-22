@@ -19,7 +19,8 @@ from signsources.base import ASSETS
 from signsources.described import DESCRIPTIONS, Description, read_file
 
 # our handshape name -> ASL-LEX 2.0's codes for it
-CODES = {"1": {"1"}, "5": {"5"}, "flat": {"open_b", "closed_b", "b"}, "k": {"p", "k"}, "open 8": {"open_8"}}
+CODES = {"1": {"1"}, "5": {"5"}, "flat": {"open_b", "closed_b", "b"}, "flat thumb out": {"open_b", "b"},
+         "k": {"p", "k"}, "open 8": {"open_8"}}
 
 
 def against_asl_lex(d: Description, row: dict) -> list[str]:

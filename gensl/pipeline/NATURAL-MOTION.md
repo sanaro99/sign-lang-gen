@@ -174,15 +174,16 @@ sign in that recording. Handshapes, number of hands and hand contact agree with 
   its downward movement. It is also described, as a test:
   built from words and the video, its palms face within 11 degrees of the studio recording (from the video alone they were 121
   to 149 degrees off), and its fingers bend within 24 to 29 degrees on average (43 to 53 before).
-- The same test is less clear for DUE, against an uncleaned studio take of OWE. The flat hand is much closer (16 degrees off
-  instead of 92). The pointing hand is further off (64 instead of 45), because that take bends the pointing finger and turns
-  the palm sideways, which the DUE video does not.
-- Touching fingertips land within 1 mm of their target before the page's overlap step, and none of the four overlaps by
-  more than 1 cm in 100 sentences between random other signs. In DUE the video alone had put a hand 16 cm inside Bruce's body.
+- The same test for DUE, against an uncleaned studio take of OWE: the flat hand is much closer (19 degrees off on average
+  instead of 92), the pointing hand about the same (41 instead of 45; that take bends the pointing finger). Its hands also
+  point differently from OWE's, by about 60 degrees for the pointing hand; there the words follow the DUE video.
+- Touching fingertips land within 1 mm of their target before the page's overlap step. In 100 sentences with the four signs
+  between random others, one overlapped by more than 1 cm: 1.7 cm for one moment, while moving from SOAP into CANDLE. In
+  DUE the video alone had put a hand 16 cm inside Bruce's body.
 
 **Known limits.**
 - The project team wrote the descriptions, not Deaf signers. They are provisional until a fluent signer has checked them.
-- Only four signs and five handshapes so far. A new handshape needs one clean clip that holds it.
+- Only four signs and six handshapes so far. A new handshape needs one clean clip that holds it.
 - The words cover hands and arms, not the face, and one movement per sign. Circles and repeats have to come from the recording.
 - A description only fits the version of the sign in its recording. Other regions may sign it differently.
 

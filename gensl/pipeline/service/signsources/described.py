@@ -404,6 +404,9 @@ class Described(SignSource):
         index = json.loads((self.library / "index.json").read_text(encoding="utf-8"))
         return {c["id"]: (k, c) for k, c in index["clips"].items() if c.get("source") != self.id}
 
+    def check(self) -> None:
+        read_file(self.file)                                  # a mistake in the words: keep the signs built before it
+
     def takes(self) -> Iterator[Take]:
         clips = self._clips()
 
@@ -426,4 +429,6 @@ class Described(SignSource):
                     take.motion = bruce.clip(make.build(d))
             except KeyError as e:
                 take.error = f"needs clip {e}, which this library does not have"
+            except (ValueError, OSError) as e:                # e.g. a recording that faces backwards
+                take.error = str(e)
             yield take

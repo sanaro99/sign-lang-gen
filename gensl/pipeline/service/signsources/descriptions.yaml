@@ -31,9 +31,10 @@
 # Written by the project team, not by Deaf signers: provisional until a fluent signer has checked them.
 
 handshapes:            # borrowed from cleaned studio recordings (CC0): the held hand of that clip
-  "1":        {clip: SG ASL Detroit 2026-6-19, hand: right}                  # index finger out, the rest closed
+  "1":        {clip: SG ASL 1 2024-6-15, hand: right}                        # index finger out, the rest closed
   "5":        {clip: SG ASL Commence 2025-3-29, hand: left}                  # open and spread
   flat:       {clip: SG ASL Blinds Horizontal Alt 2024-5-10, hand: right}    # open, fingers together
+  flat thumb out: {clip: SG ASL 5 2024-6-15, hand: right}                    # open, fingers together, thumb away
   k:          {clip: SG ASL K 1 2024-6-16, hand: right}                      # index and middle apart, thumb between
   open 8:     {clip: SG ASL Contact 2025-6-8, hand: left}                    # open, middle finger bent in
 
@@ -56,13 +57,13 @@ signs:
     seen: the recording
     strong:
       handshape: "1"
-      fingers point: in and a little down and a little forward
-      palm faces: down
+      fingers point: in and a little down
+      palm faces: back and down
       touches: index tip on heel
     weak:
-      handshape: flat
+      handshape: flat thumb out
       fingers point: forward and a little in
-      palm faces: up
+      palm faces: up and a little in
       place: middle of the chest, 4 cm out, 16 cm forward
 
   CANDLE:

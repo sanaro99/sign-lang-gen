@@ -176,6 +176,14 @@ signs:
     assert (lib / "v0001.npz").read_bytes() == before
 
 
+    # a typing mistake stops the build before anything is removed; the signs built earlier stay whole
+    good = (lib / "d0000.npz").read_bytes(), (lib / "index.json").read_text()
+    text.write_text(text.read_text().replace("fingers point: up", "fingers point: upp"))
+    with pytest.raises(DescriptionError, match="upp"):
+        build([Described(lib, text)], lib, ["described", "wlasl"])
+    assert good == ((lib / "d0000.npz").read_bytes(), (lib / "index.json").read_text())
+
+
 def test_the_real_descriptions_are_understood_and_match_asl_lex_codes():
     shapes, signs = read_file()
     assert {"DEPRESSED", "DUE", "CANDLE", "BORROW"} <= set(signs)

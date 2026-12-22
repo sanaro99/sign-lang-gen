@@ -162,6 +162,8 @@ def build(sources: Iterable[SignSource], out: Path, order: list[str], keep_other
     for key, val in _empty_index().items():
         index.setdefault(key, val)
     sources = list(sources)
+    for s in sources:
+        s.check()
     ids = {s.id for s in sources}
     for k in [k for k, c in index["clips"].items() if source_of(k, c) in ids]:
         del index["clips"][k]

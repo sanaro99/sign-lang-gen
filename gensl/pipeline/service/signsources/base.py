@@ -78,6 +78,9 @@ class SignSource:
         """True when this machine has the source's data."""
         return True
 
+    def check(self) -> None:
+        """Raise when the source's data cannot be read. Called before its old clips are removed from the library."""
+
     def takes(self) -> Iterator[Take]:
         raise NotImplementedError
 
