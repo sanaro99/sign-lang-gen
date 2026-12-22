@@ -1,0 +1,102 @@
+# Written descriptions of how signs are made, turned into motion for Bruce by described.py.
+#
+# A description says what a video cannot show well: the handshape, which way the hand points and the palm faces,
+# where the hand is, and what touches what. The recording named next to it supplies the timing and the movement.
+# Without a recording, give `moves` and `takes` and the sign is made from the words alone.
+#
+# How to write one (the words that are understood; anything else is an error, so nothing is silently ignored):
+#   recording        the clip (by its id in the library) that this describes. The description must fit THIS version
+#                    of the sign: signs differ between regions and dictionaries. Watch the clip while writing.
+#   studio recording a clean capture of the same sign under another word. Played instead when the library has it.
+#   studio frames    which part of that clip is the sign, "26 to 60", when the usual cut is wrong
+#   strong, weak     the two hands. The strong hand is the signer's right in this library. `both` fills in either.
+#     handshape      a name from the list below, or "a to b" when it changes during the movement
+#     fingers point  up, down, forward, back (to the signer), in (to the other hand's side), out; joined with "and";
+#                    "a little" weakens one: "in and a little up". "x to y" when the hand turns during the movement
+#     palm faces     the same words
+#     place          where the palm is: chin, neck, upper chest, chest, middle of the chest, belly, shoulder, side
+#                    (on the hand's own side of the body, at the surface), then steps: "chest, 10 cm forward, 5 cm in"
+#     touches        "<part> on <other hand's part>", with "all along" when they never part. The hand with `touches`
+#                    is moved to meet the other. Parts: index tip, middle tip, thumb tip, pinky tip, palm, heel, back,
+#                    wrist, pinky side, thumb side, pinky side of the wrist, thumb side of the wrist
+#     moves          "down 12 cm": added to the recording's movement, with the recording's timing. For a hand with
+#                    `touches` and no recording: the way it comes to the touch
+#     elbow          down or out, when the recording's elbow cannot be trusted
+#     still          yes: ignore the recording's movement of this hand
+#     wiggle         yes: the fingers flutter one after another
+#   takes            length in seconds, only without a recording
+#   asl-lex          the sign's entry in ASL-LEX 2.0, checked by tools/check_sign_descriptions.py
+#   seen             what the description was written from
+#
+# Written by the project team, not by Deaf signers: provisional until a fluent signer has checked them.
+
+handshapes:            # borrowed from cleaned studio recordings (CC0): the held hand of that clip
+  "1":        {clip: SG ASL Detroit 2026-6-19, hand: right}                  # index finger out, the rest closed
+  "5":        {clip: SG ASL Commence 2025-3-29, hand: left}                  # open and spread
+  flat:       {clip: SG ASL Blinds Horizontal Alt 2024-5-10, hand: right}    # open, fingers together
+  k:          {clip: SG ASL K 1 2024-6-16, hand: right}                      # index and middle apart, thumb between
+  open 8:     {clip: SG ASL Contact 2025-6-8, hand: left}                    # open, middle finger bent in
+
+signs:
+  DEPRESSED:
+    recording: W0683_DEPRESSED
+    studio recording: SG ASL Depress 2026-5-22
+    studio frames: 26 to 66          # from the shoulders down; the usual cut starts while the hands still rise
+    asl-lex: depress
+    seen: the recording; ASL-LEX has one sign for depress and depressed
+    both:
+      handshape: open 8
+      fingers point: in
+      palm faces: back
+      place: upper chest, 5 cm out, 4 cm up, 3 cm forward
+
+  DUE:
+    recording: W0754_DUE
+    asl-lex: due
+    seen: the recording
+    strong:
+      handshape: "1"
+      fingers point: in and a little down and a little forward
+      palm faces: down
+      touches: index tip on heel
+    weak:
+      handshape: flat
+      fingers point: forward and a little in
+      palm faces: up
+      place: middle of the chest, 4 cm out, 16 cm forward
+
+  CANDLE:
+    recording: W0497_CANDLE
+    asl-lex: candle
+    seen: the recording
+    strong:
+      handshape: "5"
+      fingers point: up
+      palm faces: back
+      place: shoulder, 10 cm out, 2 cm down, 20 cm forward
+      still: yes
+      wiggle: yes
+      elbow: down
+    weak:
+      handshape: "1"
+      fingers point: in
+      palm faces: down and back
+      touches: index tip on pinky side of the wrist, all along
+      still: yes
+      elbow: out
+
+  BORROW:
+    recording: W004_BORROW
+    asl-lex: borrow
+    seen: the recording
+    strong:
+      handshape: k
+      fingers point: in and forward and a little up to up and a little in
+      palm faces: in
+      touches: pinky side on thumb side, all along
+    weak:
+      handshape: k
+      fingers point: in and forward to up and a little in
+      palm faces: in
+      place: middle of the chest, 4 cm out, 8 cm up, 23 cm forward
+      moves: back 5 cm

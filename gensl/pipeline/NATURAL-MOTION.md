@@ -146,10 +146,45 @@ this page does. Skin that bulges or cloth that folds would need the Unreal rules
   BARTER, COURSE, DIVISION).
 - Limits make a video-made hand possible, not right. The 31 most affected signs were compared by eye with their source videos,
   and the "mostly closed" rule (40%) was chosen on those same signs. Fists now read as fists (EACH, ENGAGEMENT, CATCH, DRAG,
-  DRAW). Still wrong: DEPRESSED and DUE (open hands shown partly closed), CANDLE (the pointing hand is open) and BORROW. The
-  video step misread these, so they need a better recording.
+  DRAW). DEPRESSED, DUE, CANDLE and BORROW stayed wrong, because the video step misread them. They are now corrected with
+  written descriptions (next section). Other video signs may still need one.
 - In a few signs (NOTICE, ERASER, DEAD) the recorded hand turns 30 to 65 degrees a frame, past a half turn from the elbow. The
   sleeve then swings round to the other side in one frame.
+
+## Signs from written descriptions
+
+Added 2026-12-21. A video shows well when and where the hands move, but the computer has to guess finger bends, palm
+direction and depth. People can write exactly those things down. So a sign can now be described in words, and Bruce's
+motion is built from the words and the recording together (`service/signsources/described.py`):
+
+| Part of the sign | Comes from |
+|---|---|
+| Timing, and movement across and up or down | The recording |
+| Handshape | The description names it; the finger pose is copied from a clean studio recording of another sign |
+| Which way the fingers point and the palm faces, also when they turn | The description |
+| Place, distance from the body, what touches what | The description, worked out on Bruce's own body |
+
+BORROW, for example, reads: both hands in the K shape, fingers from "in and forward" to "up and a little in", palms in,
+the strong hand's little-finger side on the weak hand's thumb side all along, moving back 5 cm.
+
+**The first four signs.** The words were written by watching each recording frame by frame, so they fit the version of the
+sign in that recording. Handshapes, number of hands and hand contact agree with the ASL-LEX 2.0 database for all four.
+- DUE, CANDLE and BORROW are built this way. In CANDLE the video step had given the pointing hand the other hand's shape.
+- DEPRESSED plays a studio recording that was in the library all along under DEPRESS (the same sign in ASL-LEX), cut to
+  its downward movement. It is also described, as a test:
+  built from words and the video, its palms face within 11 degrees of the studio recording (from the video alone they were 121
+  to 149 degrees off), and its fingers bend within 24 to 29 degrees on average (43 to 53 before).
+- The same test is less clear for DUE, against an uncleaned studio take of OWE. The flat hand is much closer (16 degrees off
+  instead of 92). The pointing hand is further off (64 instead of 45), because that take bends the pointing finger and turns
+  the palm sideways, which the DUE video does not.
+- Touching fingertips land within 1 mm of their target before the page's overlap step, and none of the four overlaps by
+  more than 1 cm in 100 sentences between random other signs. In DUE the video alone had put a hand 16 cm inside Bruce's body.
+
+**Known limits.**
+- The project team wrote the descriptions, not Deaf signers. They are provisional until a fluent signer has checked them.
+- Only four signs and five handshapes so far. A new handshape needs one clean clip that holds it.
+- The words cover hands and arms, not the face, and one movement per sign. Circles and repeats have to come from the recording.
+- A description only fits the version of the sign in its recording. Other regions may sign it differently.
 
 ## Still open
 

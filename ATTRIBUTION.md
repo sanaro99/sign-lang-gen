@@ -88,6 +88,8 @@ building on Caselli, Sevcikova Sehyr, Cohen-Goldberg & Emmorey (2017), **Behavio
 - **Why it matters here:** ASL Citizen's `ASL-LEX Code` joins to it at **99.8%**, supplying the English
   translation column the ASLLRP Sign Bank CSVs lack. See `docs/decision_log.md` (2026-07-20) for the
   measured coverage and the filtering that the join requires before it is safe to use.
+- Also used (2026-12-21) to check our own written sign descriptions for Bruce: `gensl/pipeline/service/tools/check_sign_descriptions.py`
+  compares them with a local copy of the database. None of its data is in this repository, only the names of four entries.
 
 ### ISLTranslate (Findings of ACL 2023) and iSign (Findings of ACL 2024)
 Joshi et al., IIT Kanpur. ~31k and ~118k ISL video–English pairs respectively.

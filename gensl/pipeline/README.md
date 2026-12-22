@@ -34,7 +34,7 @@ Most of this code comes from the kirosign project (MIT-0). See "Where it came fr
    `service/signsources/` and built into one library by `python tools/build_sign_library.py`. Every source
    turns its signs into the same skeleton format; the shared steps after that (conversion, trimming, finger
    repair, mirroring to the right hand, quality checks) are the same for all. When two sources have a sign, the
-   one listed first plays (default order: Studio Galt, 3D-LEX, Studio Galt raw takes, WLASL; change it with `--order`).
+   one listed first plays (default order: written descriptions, Studio Galt, 3D-LEX, Studio Galt raw takes, WLASL; change it with `--order`).
    `--list` shows which sources are on this machine, `--only <id>` rebuilds one source and keeps the rest.
    Or point `motionLibrary` at a library that is already built. Source data goes in `motion-assets/`:
 
@@ -44,6 +44,15 @@ Most of this code comes from the kirosign project (MIT-0). See "Where it came fr
    | `3d-lex` | motion capture | `3d-lex/ASL_ANIM_GLB.zip` (OSF, https://doi.org/10.17605/OSF.IO/G7U9C: ASL, Animation Data) | CC BY 4.0, credit required |
    | `studio-galt-raw` | motion capture (uncleaned) | `studio-galt-raw/json/*.json`, made by `python tools/fetch_studio_galt_raw.py` (downloads only the wanted takes); optional `studio-galt-raw/picks.json` | CC0 |
    | `wlasl` | video | `wlasl/words/W001_ALMOST.mp4 ...` plus `word_manifest.json` (the asl-gen project's word videos) | research and non-commercial only |
+   | `described` | built from words plus a recording | nothing: it uses `service/signsources/descriptions.yaml` and the clips above | that of the recording it uses |
+
+   **Correcting a sign, or adding one, in words.** When a video sign comes out wrong, describe it in
+   `service/signsources/descriptions.yaml`: handshape, which way the fingers point and the palm faces, where the hand
+   is, what touches what. The file's first lines list the words it understands; any other word is an error that says
+   what to use. Then run `python tools/build_sign_library.py --only described` (seconds) and restart the service. The
+   movement and timing still come from the recording; a sign with no recording can be made from words alone (`takes`,
+   `moves`). `python tools/check_sign_descriptions.py --asl-lex <signdata.csv>` compares the descriptions with
+   ASL-LEX 2.0. How it works and what it cannot do: `NATURAL-MOTION.md`, "Signs from written descriptions".
 
    Video sources need `pip install mediapipe opencv-python` and the MediaPipe Holistic model at
    `motion-assets/models/holistic_landmarker.task` (from
