@@ -11,6 +11,8 @@ import type { StoredConsent } from './settings';
 interface Deps {
  fetcher:typeof fetch;
  origin:string;
+ /** Origin of the function that switches the hosted server on; '' when there is none. */
+ wakeUrl?:string;
  flavor:'demo'|'dev';
  loadConsent:()=>Promise<StoredConsent|null>;
  now?:()=>number;
@@ -26,6 +28,7 @@ export function decodeV1(raw:unknown):V1Request|null{
  const sid=(v:unknown)=>typeof v==='string'&&STREAM_ID.test(v);
  switch(m['kind']){
   case 'v1.disclosure':return keys==='kind'?{kind:'v1.disclosure'}:null;
+  case 'v1.wake':return keys==='kind'?{kind:'v1.wake'}:null;
   case 'v1.open':return (keys==='keepRehearsal,kind,videoKey'||keys==='keepRehearsal,kind,prepareJobId,videoKey'&&sid(m['prepareJobId']))
    &&typeof m['videoKey']==='string'&&VIDEO_KEY.test(m['videoKey'])&&typeof m['keepRehearsal']==='boolean'
    ?{kind:'v1.open',videoKey:m['videoKey'],keepRehearsal:m['keepRehearsal'],...(typeof m['prepareJobId']==='string'?{prepareJobId:m['prepareJobId']}:{})}:null;
@@ -140,7 +143,8 @@ export function createV1Router(deps:Deps){
  };
  async function disclosure(force=false):Promise<AudioDisclosure>{
   if(!force&&cached&&now()-cached.at<30_000)return cached.disclosure;
-  const r=await call('/v1/info',{method:'POST'});
+  // A switched-off server never answers, so with a wake address the wait for it is short.
+  const r=await call('/v1/info',{method:'POST'},deps.wakeUrl?4000:8000);
   if(r.status!==200)throw new InfoError('info '+r.status);
   const info=await r.json() as {mode?:unknown};
   if(deps.flavor==='demo'&&info.mode==='stub')throw new StubError();
@@ -158,6 +162,12 @@ export function createV1Router(deps:Deps){
   if(!msg)return fail('malformed');
   try{
    if(msg.kind==='v1.disclosure')return {ok:true,disclosure:await disclosure(true)};
+   if(msg.kind==='v1.wake'){
+    if(!deps.wakeUrl)return fail('service_error');
+    const r=await deps.fetcher(deps.wakeUrl+'/',{method:'POST',cache:'no-store',signal:AbortSignal.timeout(15_000)});
+    const state=r.status===200?(await r.json() as {state?:unknown}).state:null;
+    return typeof state==='string'?{ok:true,server:state.slice(0,20)}:fail('service_error');
+   }
    if(msg.kind==='v1.close'){
     if(owners.get(msg.streamId)!==tab)return {ok:true};
     owners.delete(msg.streamId);

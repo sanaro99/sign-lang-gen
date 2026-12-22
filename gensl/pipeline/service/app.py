@@ -168,6 +168,9 @@ def create_app(generator=None, allowed_origin=None, timeout=120, recogniser=None
     async def health():
         return {"status":"ok","mode":generator.info()["mode"],
                 "activeStreams":len(streams),"activePrepares":len(jobs),"modelsWarm":bool(getattr(app.state,"warm",False)),
+                # Goes up while somebody is served (audio heard, sentences prepared): a paused, forgotten tab keeps its
+                # stream open but adds nothing, so the hosted server can still switch itself off (setup-server.sh).
+                "work":sum(s.counters["chunks"] for s in streams.values())+sum(j.status()["finished"] for j in jobs.values()),
                 # Counts only: no stream ids, audio or text.
                 "streams":[{k:v for k,v in s.status().items() if k!="epoch"} for s in streams.values()]}
 

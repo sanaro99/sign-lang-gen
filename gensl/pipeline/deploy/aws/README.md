@@ -17,8 +17,9 @@ The Bedrock version is still untested.
 | Bedrock gloss model (Qwen3 235B) | about $0.25 per hour of video | per use |
 | Motion library in S3 (~0.5 GB) | a few cents a month | all the time |
 
-The server **switches itself off after 30 minutes with nobody watching**, so a forgotten server costs little.
-Start it again before a test session (below). To remove everything, see "Removing it".
+The server **switches itself off after 30 minutes with nobody watching** (a paused video in a forgotten tab does not
+count), so a forgotten server costs little. Start it again before a test session (below), or let the extension do it
+("Switching on by itself"). To remove everything, see "Removing it".
 
 ## Before you start
 
@@ -116,7 +117,31 @@ that ID to the server: `GENSL_EXTENSION_IDS=cpcohlbhfkfccielappglkngmmlojjnh,<st
 MetaHuman (Epic's MetaHuman licence) and about 145 signs come from WLASL videos (research and non-commercial
 only). The store also asks for a privacy policy, since video audio leaves the viewer's computer.
 
+## Switching on by itself
+
+With this, nobody starts the server by hand: when a viewer turns ASL on and the server is off, the extension asks a
+small AWS Lambda function, `gensl-wake`, to start it, and shows "Starting the signing server" until it answers.
+Measured on 2026-12-21: 18 to 37 seconds from off to answering. The first start after new code reached `main` takes
+longer, because the server installs it first. Only a tab somebody is looking at starts the server.
+
+1. **One role, made once by an account administrator** (CloudBank support did this on request): `gensl-wake-lambda`,
+   trusted by `lambda.amazonaws.com`, with `ec2:StartInstances` limited to instances tagged `Name=gensl-server`,
+   `ec2:DescribeInstances`, and the AWS policy `AWSLambdaBasicExecutionRole`; plus `iam:PassRole` on that role for
+   your own role.
+2. Run `bash create-wake.sh` (CloudShell, or Git Bash with a signed-in AWS CLI). It asks for the extension's access
+   token, stores only its SHA-256 hash, and prints the function's address.
+3. Build the extension with that address as well: `--wake-url https://<id>.lambda-url.us-west-2.on.aws`.
+
+The function refuses callers without the token, receives nothing about the viewer or the video, and can only start
+that one server. Like the token itself, the address is inside the extension, so somebody who unpacks it could start
+the server; it then runs for 30 idle minutes (about 15 cents). At this use Lambda stays within its free allowance.
+Its log is in CloudWatch, `/aws/lambda/gensl-wake` (kept 14 days). After changing the access token, run
+`create-wake.sh` again.
+
 ## Every test session
+
+With "Switching on by itself" set up, there is nothing to do. By hand:
+
 
 ```bash
 bash server.sh start    # about a minute until /health answers
@@ -181,4 +206,5 @@ If your IP changes: `bash server.sh allow-ssh <new IP>` in CloudShell.
 
 EC2 console: terminate `gensl-server` and release its Elastic IP. S3: empty and delete the bucket.
 IAM: delete role and instance profile `gensl-server`, role `gensl-github` and the GitHub identity provider. Systems Manager: delete the `/gensl/*` parameters.
+Switching on by itself: Lambda, delete the function `gensl-wake`; CloudWatch, delete the log group `/aws/lambda/gensl-wake`.
 No-admin version: terminate the server, release its Elastic IP, delete key pair and security group `gensl-server`.

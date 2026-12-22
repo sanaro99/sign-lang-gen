@@ -16,13 +16,20 @@ import { mkdir, readFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { parseArgs } from 'node:util';
+import { buildExtension } from '../../scripts/build.mjs';
 
 const root = path.resolve(import.meta.dirname, '../..');
-const ext = path.join(root, 'dist/dev');
-const { values } = parseArgs({ options: { shots: { type: 'string' }, headed: { type: 'boolean' }, fallback: { type: 'boolean' }, captions: { type: 'boolean' } } });
+const { values } = parseArgs({ options: { shots: { type: 'string' }, headed: { type: 'boolean' }, fallback: { type: 'boolean' }, captions: { type: 'boolean' }, wake: { type: 'boolean' } } });
 // Normal run: the service prepares the whole video (download, then sign in the background).
 // --fallback: the download fails, so the extension listens to the audio as it plays instead.
 // --captions: the player has captions; they are sent ahead, and the live audio decides when each sentence is signed.
+// --wake: a build for a hosted server that is switched off: turning ASL on switches it on, then the normal run follows.
+const WAKE = !!values.wake;
+const SERVICE = WAKE ? 'https://server.example' : 'http://127.0.0.1:8788', WAKE_URL = 'https://wake.example';
+const userDir = path.join(os.tmpdir(), 'slg-e2e-' + process.pid);
+const ext = WAKE
+  ? (await buildExtension({ flavor: 'dev', outRoot: userDir + '-ext', serviceUrl: SERVICE, accessToken: 'e2e-token', wakeUrl: WAKE_URL })).outDir
+  : path.join(root, 'dist/dev');
 const FALLBACK = !!values.fallback;
 const CAPTIONS = !!values.captions;
 const LIVE = FALLBACK || CAPTIONS;     // plans come from the live stream
@@ -94,12 +101,14 @@ function fakePlayerApi() {
 // The plan arrives after this many polls (about 0.4 s each), like a slow laptop translating a sentence.
 const PLAN_AT = 30;
 let polls = 0, audioChunks = 0;
+let wakes = 0, infoAsked = 0;            // --wake: the server answers the second time it is asked after being switched on
 // Whole-video preparation, driven by the test: a plan is sent and the job finishes when the test says so.
 let prepPolls = 0, sendPlan = false, finishPrep = false, planSent = false;
 let sentCaptions = null, streamGuide = null;   // what the extension sent: the caption track, and the job its stream follows
 async function service(route) {
   const req = route.request(), url = new URL(req.url()), p = url.pathname;
   const json = (status, body) => route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(body) });
+  if (WAKE && p === '/v1/info' && (wakes === 0 || ++infoAsked < 2)) return route.abort('connectionrefused');
   if (req.method() === 'OPTIONS') return route.fulfill({ status: 204 });
   if (p === '/v1/prepare' && req.method() === 'POST') {
     const b = JSON.parse(req.postData() || '{}');
@@ -120,7 +129,7 @@ async function service(route) {
   }
   if (p.startsWith('/v1/prepare/') && req.method() === 'DELETE') return route.fulfill({ status: 204 });
   if (p === '/v1/rehearsal') return json(200, { plans: [] });
-  if (p === '/v1/info') return json(200, { ...fixture.info, prepare: { available: true, captions: CAPTIONS }, recipients: fixture.info.recipients.map(r => r.role === 'generation_service' ? { ...r, origin: 'http://127.0.0.1:8788' } : r) });
+  if (p === '/v1/info') return json(200, { ...fixture.info, prepare: { available: true, captions: CAPTIONS }, recipients: fixture.info.recipients.map(r => r.role === 'generation_service' ? { ...r, origin: SERVICE } : r) });
   if (p === '/v1/streams' && req.method() === 'POST') { streamGuide = JSON.parse(req.postData() || '{}').prepareJobId ?? null; return json(201, { streamId: STREAM }); }
   if (p.endsWith('/audio')) { audioChunks++; return route.fulfill({ status: 204 }); }
   if (p.endsWith('/reset')) return route.fulfill({ status: 204 });
@@ -135,7 +144,6 @@ async function service(route) {
   return route.fulfill({ status: 404 });
 }
 
-const userDir = path.join(os.tmpdir(), 'slg-e2e-' + process.pid);
 const exe = process.env.SLG_CHROMIUM || undefined;   // a Chromium other than Playwright's own, if set
 const context = await chromium.launchPersistentContext(userDir, {
   channel: 'chromium', headless: !values.headed, executablePath: exe,
@@ -145,7 +153,13 @@ const context = await chromium.launchPersistentContext(userDir, {
 });
 const step = (m) => console.log('·', m);
 try {
-  await context.route('http://127.0.0.1:8788/**', service);
+  await context.route(SERVICE + '/**', service);
+  await context.route(WAKE_URL + '/**', route => {
+    const req = route.request();
+    assert.equal(req.method(), 'POST'); assert.equal(req.headers()['x-slg-token'], 'e2e-token'); assert.equal(req.postData(), null);
+    wakes++;
+    return route.fulfill({ status: 200, contentType: 'application/json', body: '{"state":"pending"}' });
+  });
   await context.route('https://www.youtube.com/**', route => {
     const u = new URL(route.request().url());
     if (u.pathname === '/e2e/clip.wav') return route.fulfill({ status: 200, contentType: 'audio/wav', body: CLIP });
@@ -213,6 +227,11 @@ try {
 
   // 2. Turn on -> consent -> allow.
   await asl.click();
+  if (WAKE) {
+    await until(async () => /Starting the signing server/.test(await pillText() ?? ''), 'the "server is starting" note', 20000);
+    await shot('1b-server-starting');
+    step('the server was off: it is switched on, and the note says it is starting');
+  }
   const allow = await until(async () => { const n = await byLabel('Allow audio processing'); return n && await visible(n) ? n : null; }, 'the consent dialog');
   await shot('2-consent');
   await click(allow);
@@ -349,7 +368,7 @@ try {
   void host;
   assert.deepEqual([...new Set(deprecated)], [], 'Chrome reported deprecated features');
   step('no deprecated features reported');
-  console.log('PASS: extension e2e on the stand-in YouTube page' + (CAPTIONS ? ' (captions)' : FALLBACK ? ' (fallback)' : ''));
+  console.log('PASS: extension e2e on the stand-in YouTube page' + (CAPTIONS ? ' (captions)' : FALLBACK ? ' (fallback)' : WAKE ? ' (server switched on first)' : ''));
 } catch (e) {
   console.error('FAIL:', e instanceof Error ? e.stack : e);
   process.exitCode = 1;

@@ -210,13 +210,15 @@ CADDY
 echo "== switch off when nobody is watching"
 cat > /etc/gensl/idle-check.sh <<'SH'
 #!/usr/bin/env bash
-# Every 5 minutes: if no stream or preparation has been open for IDLE_MIN minutes, power off (the server is
-# created with "stop on shutdown", so AWS stops billing for its processor; the disk and address stay).
+# Every 5 minutes: if nothing was listened to or prepared for IDLE_MIN minutes, power off (the server is created
+# with "stop on shutdown", so AWS stops billing for its processor; the disk and address stay). A paused video in a
+# forgotten tab does not count as watching: /health's "work" only goes up while audio or captions are worked on.
 set -u
-IDLE_MIN="${1:-30}"; STATE=/var/lib/gensl-idle; [ "$IDLE_MIN" = 0 ] && exit 0
+IDLE_MIN="${1:-30}"; STATE=/var/lib/gensl-idle; LAST=/var/lib/gensl-idle-work; [ "$IDLE_MIN" = 0 ] && exit 0
 up_min=$(( $(cut -d. -f1 /proc/uptime) / 60 ))
-busy=$(curl -s -m 5 http://127.0.0.1:8788/health | jq -r '((.activeStreams // 0) + (.activePrepares // 0))' 2>/dev/null || echo 0)
-if [ "${busy:-0}" != 0 ]; then echo 0 > "$STATE"; exit 0; fi
+work=$(curl -s -m 5 http://127.0.0.1:8788/health | jq -r '.work // 0' 2>/dev/null); work="${work:-0}"
+last=$(cat "$LAST" 2>/dev/null || echo 0); echo "$work" > "$LAST"
+if [ "$work" != 0 ] && [ "$work" != "$last" ]; then echo 0 > "$STATE"; exit 0; fi
 idle=$(( $(cat "$STATE" 2>/dev/null || echo 0) + 5 )); echo "$idle" > "$STATE"
 if [ "$idle" -ge "$IDLE_MIN" ] && [ "$up_min" -ge "$IDLE_MIN" ]; then echo 0 > "$STATE"; logger "gensl: idle ${idle} min, powering off"; /sbin/shutdown -h now; fi
 SH

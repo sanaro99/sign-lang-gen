@@ -27,16 +27,18 @@ import { PlayerButton, type Tone } from './playerButton';
 import type { AudioChunk, PrepareStatus, ServicePlan, V1Reply, V1Request } from './protocol';
 import { CatchUp, PLAY_GRACE_MS, RehearsalTimeline, settleWithin, SignQueue, type Start } from './signQueue';
 import { DEFAULTS, load, save, type V1Settings } from './settings';
+import { reachServer } from './wake';
 
 const POLL_MS=400;
 // What to say when the service does not answer: on this computer the viewer can start it; a hosted server may be
 // switched off or busy, which the viewer cannot fix.
 const OFFLINE=__SLG_HOSTED__
- ?'The GenSL signing server is not answering right now. It may be switched off or busy; try again later.'
+ ?__SLG_WAKE_URL__?'The GenSL signing server is not answering. Retry to switch it on again.'
+  :'The GenSL signing server is not answering right now. It may be switched off or busy; try again later.'
  :'The signing service on this computer is not running. Start it, then retry.';
 const PREPARE_POLL_MS=1000;
 const GUIDE_KEEP_MS=60_000;   // a finished caption job is still asked about now and then, so the service keeps it
-type Mode='off'|'consent'|'connecting'|'prepared'|'live'|'rehearsal'|'offline'|'no_audio'|'declined';
+type Mode='off'|'consent'|'waking'|'connecting'|'prepared'|'live'|'rehearsal'|'offline'|'no_audio'|'declined';
 
 let settings:V1Settings={...DEFAULTS};
 let videoId:string|null=null;
@@ -83,7 +85,7 @@ const overlay=new Overlay({
  decline:fp=>void decide(fp,'declined'),
  withdraw:()=>void withdraw(),
  review:()=>void askConsent(),
- retry:()=>void begin(),
+ retry:()=>void activate(),
  keepRehearsal:on=>{void save({keepRehearsal:on}).then(s=>{settings=s;});},
  showWhy:on=>{void save({showWhy:on}).then(s=>{settings=s;});},
  moved:(anchor,rect)=>{void save(anchor?{anchor}:{anchor:undefined,geometry:rect}).then(s=>{settings=s;});},
@@ -461,11 +463,24 @@ function unmountOverlay(){
  overlay.unmount();
 }
 
+/**
+ * What the service does with the audio (the consent list). A hosted server that is off is switched on first, which
+ * takes about a minute. Null when the viewer moved on meanwhile (another video, or signing turned off).
+ */
+let asking=0;
+async function disclosure(mayWake=true):Promise<V1Reply|null>{
+ const gen=generation,ask=++asking;
+ return reachServer({send,canWake:mayWake&&!!__SLG_WAKE_URL__,cancelled:()=>gen!==generation||ask!==asking,
+  visible:()=>document.visibilityState==='visible',
+  waiting:text=>{mode='waking';setStatus(text,'busy');}});
+}
 async function askConsent(){
- const r=await send({kind:'v1.disclosure'});
+ const asked=mode==='consent';
+ const r=await disclosure();
+ if(!r)return;
  if(!r.ok||!('disclosure' in r)){mode='offline';setStatus(OFFLINE,'warn',true);return;}
  captionsAgreed=r.disclosure.captions;
- if(settings.consent?.decision==='accepted'&&settings.consent.fingerprint===r.disclosure.fingerprint&&mode!=='consent'){overlay.hideConsent();return;}
+ if(settings.consent?.decision==='accepted'&&settings.consent.fingerprint===r.disclosure.fingerprint&&!asked){overlay.hideConsent();return;}
  mode='consent';setStatus('Waiting for your consent to process this video’s audio','note');
  overlay.showConsent(r.disclosure);
 }
@@ -491,12 +506,16 @@ async function setEnabled(on:boolean){
 async function activate(){
  if(!settings.enabled||!videoId)return;
  await mountOverlay();
- const r=await send({kind:'v1.disclosure'});
- if(!r.ok||!('disclosure' in r)){mode='offline';setStatus(OFFLINE,'warn',true);return;}
  const c=settings.consent;
+ const declined='Audio processing declined. Click the signer, then Settings, to review.';
+ // Someone who said no does not switch a stopped server on by opening a video; reviewing the choice does.
+ const r=await disclosure(c?.decision!=='declined');
+ if(!r)return;
+ if(__SLG_WAKE_URL__&&!r.ok&&c?.decision==='declined'){mode='declined';setStatus(declined,'note');return;}
+ if(!r.ok||!('disclosure' in r)){mode='offline';setStatus(OFFLINE,'warn',true);return;}
  captionsAgreed=r.disclosure.captions;
  if(c?.decision==='accepted'&&c.fingerprint===r.disclosure.fingerprint)await begin();
- else if(c?.decision==='declined'&&c.fingerprint===r.disclosure.fingerprint){mode='declined';setStatus('Audio processing declined. Click the signer, then Settings, to review.','note');}
+ else if(c?.decision==='declined'&&c.fingerprint===r.disclosure.fingerprint){mode='declined';setStatus(declined,'note');}
  else{mode='consent';setStatus('Waiting for your consent to process this video’s audio','note');overlay.showConsent(r.disclosure);}
 }
 

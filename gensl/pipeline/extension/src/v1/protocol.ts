@@ -83,6 +83,8 @@ export interface StreamStatus {
 /** Content script -> service worker. */
 export type V1Request =
  | {kind:'v1.disclosure'}
+ // Hosted builds with a wake address: asks AWS to switch the server on. Carries nothing about the viewer or video.
+ | {kind:'v1.wake'}
  // prepareJobId: a caption preparation job for this video, whose glosses the stream signs with the live voice.
  | {kind:'v1.open'; videoKey:string; keepRehearsal:boolean; prepareJobId?:string}
  | {kind:'v1.audio'; streamId:string; chunk:AudioChunk}
@@ -119,6 +121,7 @@ export interface AudioDisclosure {
 
 export type V1Reply =
  | {ok:true; disclosure:AudioDisclosure}
+ | {ok:true; server:string}
  | {ok:true; streamId:string}
  | {ok:true; plans:ServicePlan[]; status?:StreamStatus}
  | {ok:true; jobId:string}
