@@ -40,7 +40,7 @@ All of it is general (no per-sign fixes) and can be switched off with `?nonatura
    the midway of its neighbours while some joint of that hand moves implausibly fast) and replaced by a blend of
    the good frames around them; then one- and two-frame flicks are removed (medoid of 5, so each frame stays a real
    recorded pose); then a short zero-lag smoother (Savitzky-Golay) runs on fingers, wrist and arm; finger joints
-   are kept within anatomical limits (twist 25 degrees, bend 110 degrees from rest). Mocap clips only get a
+   are kept within what each joint can do (see "Fingers, wrists and sleeves"). Mocap clips only get a
    5-frame smoother on the fingers, which keeps real wiggles (APPLAUSE). The handoff now says which kind each clip
    is (`sourceKind`, from `voice/motion.py`); clips without it count as mocap.
 2. **Handshape leads the hand.** In every join the fingers start toward the next handshape a little before the arm
@@ -110,6 +110,44 @@ Before, most of them had overlaps deeper than 1 cm; after, two sentences had one
 Two library problems turned up on the way. Five signs (ATTRIBUTE, AUCKLAND, ATHEN'S-GREECE, ASSITANT, AUDITORY) were
 recorded facing the other way, which folded Bruce's shoulders through his chest; they are now turned round first. One
 recording (CAMPING) is empty and stopped the whole sentence; it is now treated as missing, so a related sign (CAMP) is used.
+
+## Fingers, wrists and sleeves
+
+Added 2026-12-21. Up close, bent fingers looked lumpy, the upper arm narrowed in the middle like an hourglass, some wrists
+looked turned the wrong way round (SAINT), and some fingers were folded backward. These were four separate faults.
+
+| What you saw | Cause | What the page does now |
+|---|---|---|
+| Lumpy fingers, hourglass sleeves | Skin and cloth hang partly on about 100 small helper joints. Unreal moves them with rules that are not in the exported file, so here they stood still. The whole turn of the arm also landed in one spot, and the two sleeve layers were attached differently | At load, the helpers' share goes back to the main joints and is evened out. Every frame, the turn is spread from shoulder to elbow and from elbow to wrist, and both sleeve layers bend together |
+| SAINT's wrist | The recording puts Bruce's elbow high and out with the palm up, so his forearm had to turn about 140 degrees. A person manages 80 to 90 and lets the elbow sink. Why the recording reads like this on Bruce is not known | Past the range the studio signs normally use, the elbow swings down round the line from shoulder to wrist, only as far as his body and other arm allow. The hand keeps its place and direction |
+| Thumbs and fingers bent the wrong way | Only in the 145 signs read from ordinary video, where the depth of a finger is a guess | Each finger joint has its own limits for bend, spread and twist. Studio signs get a wide limit that changes under 0.5% of their joint moments |
+| Closed fingers folded back over the hand | One video cannot tell toward the camera from away from it. In EACH, a steady fist flips to 95 degrees backward for a few frames | A knuckle bent back more than 45 to 70 degrees is folded into the palm by the same amount instead |
+
+The first cause was checked by posing one joint at a time: with the file's own weights a plain fist is already lumpy.
+
+**What research says.** Epic's own MetaHumans do this with [swing and twist joints](https://dev.epicgames.com/documentation/metahuman/authoring-swing-and-twist-in-maya)
+and [pose rules](https://dev.epicgames.com/documentation/metahuman/metahuman-body-riglogic-unpacking-in-unreal-engine) that
+run inside Unreal. Three.js has the basic way of bending skin only (each point follows up to four joints), and no ready-made
+replacement. Splitting swing from twist and spreading the twist along the limb is the
+[usual cure](https://www-old.cs.utah.edu/~ladislav/kavan12elasticity/kavan12elasticity.pdf) within that method, and is what
+this page does. Skin that bulges or cloth that folds would need the Unreal rules rebuilt by hand, or a cloth simulation.
+
+**What changed, measured.**
+- The elbow is lowered in 113 of 1,404 signs checked (8%), and in 1.7% of their moments. In SAINT it now hangs by his side;
+  the forearm's turn itself only drops from about 146 to 136 degrees.
+- The overlap checks above were repeated. Slightly more signs overlap by over 1 cm than right after that step was added: 41
+  instead of 29 of 4,204 signs, and 42 instead of 36 of 700 sentences. The 75 sentences from YouTube videos are as before (two, briefly).
+- On the real 3D surface at the same 226 moments, sleeves more than 1 cm inside the body went from 196 moments to 102, and
+  hands more than 1 cm inside the jacket from 18 to 13. Hands inside each other: 4 instead of 3.
+- Playing is as smooth as before (about 17 ms a frame). Evening out the skin adds about half a second when the page loads.
+
+**Known limits.**
+- On very sharply bent arms, swinging the elbow hardly changes the forearm's turn, so a few signs still turn too far (BAIT,
+  BARTER, COURSE, DIVISION).
+- Limits make a video-made hand possible, not right. Eight of the most affected signs were compared with their source videos:
+  fists now read as fists (EACH, ENGAGEMENT, CATCH), but in DEPRESSED the hand is still wrong, because the video step misread it.
+  Those signs need a better recording.
+- In a few signs (NOTICE, ERASER, DEAD) the recorded hand itself spins in one frame.
 
 ## Still open
 

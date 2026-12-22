@@ -149,6 +149,7 @@ samples a handoff offline at 60 fps without playing it. `avatar.html?motion=file
 While it plays, arms and hands are kept from passing through the body, the face and each other
 (`pipeline/NATURAL-MOTION.md`, "Hands and arms stay outside the body"). `?nocontact` switches that off to compare, and
 `signAvatar.checkContact(h)` reports every overlap in a handoff before and after it, in metres, without playing it.
+`?noskin` shows the arms and hands with the file's own skin weights, and `?noelbow` leaves the elbows where they were recorded.
 
 ## What it can't do yet
 
