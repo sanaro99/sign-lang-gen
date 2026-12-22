@@ -16,7 +16,7 @@
     "test:watch": "vitest",
     "check:build": "node scripts/check-build.mjs",
     "check": "npm run typecheck && npm test && npm run build && npm run check:build",
-    "e2e": "node test/e2e/overlay.e2e.mjs && node test/e2e/overlay.e2e.mjs --fallback && node test/e2e/overlay.e2e.mjs --wake && node test/e2e/overlay.e2e.mjs --captions"
+    "e2e": "node test/e2e/overlay.e2e.mjs && node test/e2e/overlay.e2e.mjs --fallback && node test/e2e/overlay.e2e.mjs --wake && node test/e2e/overlay.e2e.mjs --captions && node test/e2e/overlay.e2e.mjs --steady"
   },
   "devDependencies": {
     "@playwright/test": "1.65.0",

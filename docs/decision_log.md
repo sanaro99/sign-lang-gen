@@ -189,3 +189,9 @@ of the final report — future-us will not remember why we did any of this.
 ## 2026-12-21 — GenSL: the hosted server switches on by itself
 
 2026-12-21 — Turning ASL on now starts the hosted server when it is off, through a small AWS Lambda function (`gensl/pipeline/deploy/aws/create-wake.sh`) that can only start that one server. Reason: with a few testers a month, leaving it on costs about $210 a month and starting it by hand needs somebody with the AWS account. Measured from off to answering: 18 s and 37 s. The function's address and token are inside the extension, so anyone who unpacks it can start the server; accepted, because an idle start costs about 15 cents. To keep that bound, the 30-minute switch-off now looks at work done (audio heard, sentences prepared) and not at open streams: a paused video in a forgotten tab used to keep the server on.
+
+## 2026-12-21 — GenSL: arms and hands stay out of the body
+
+2026-12-21 — Overlaps are removed when a sign is played, by a general step in `gensl/avatar.html`, and not by correcting clips one by one. Reason: 2,805 of 4,204 signs had an overlap deeper than 1 cm, and the moves between signs, which are in no clip, had them too. The step moves only the wrist and elbow, and keeps the hand's direction, shape and timing, because those carry the meaning. Numbers and limits: `gensl/pipeline/NATURAL-MOTION.md`.
+
+2026-12-21 — In full screen the extension's window is moved with the browser's `moveBefore`, and Bruce's pause state is read from the video on every tick instead of only from its play and pause events. Reason: both were ways to lose a sentence ("the avatar did not finish a sentence in time"): the usual way of moving a frame loads it again, and a play event can come before the extension listens to the new video.

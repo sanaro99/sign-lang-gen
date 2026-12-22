@@ -423,20 +423,32 @@ async function stopAll(){
  void avatar?.stop();
 }
 
+/**
+ * The avatar stands still while the video is paused and signs while it plays. Read from the video itself, also on
+ * every tick and not only on its play and pause events: when another video is opened while this one is paused, it can
+ * start to play before this script listens to it, and the avatar then stood still for good.
+ */
+function followVideo(){
+ const v=attachedVideo;
+ if(!v)return;
+ overlay.setPlaying(!v.paused);
+ avatar?.speed(v.paused&&!v.ended?0:1);
+}
 function attach(v:HTMLVideoElement){
  if(attachedVideo===v)return;
  detach();
  attachedVideo=v;contentMs=adPlaying()?0:v.currentTime*1000;
  for(const [name,fn] of handlers)v.addEventListener(name,fn);
+ followVideo();
 }
 function detach(){
  if(attachedVideo)for(const [name,fn] of handlers)attachedVideo.removeEventListener(name,fn);
  attachedVideo=null;
 }
 const handlers:[string,()=>void][]=[
- ['play',()=>{void capture.resume();void avatar?.speed(1);overlay.setPlaying(true);idleStatus();}],
+ ['play',()=>{void capture.resume();followVideo();idleStatus();}],
  // The end of the video also fires 'pause'; the last sentences are still signed (consecutive interpreting).
- ['pause',()=>{overlay.setPlaying(false);if(attachedVideo?.ended)return;void avatar?.speed(0);if(mode==='live')setStatus('Paused');}],
+ ['pause',()=>{followVideo();if(!attachedVideo?.ended&&mode==='live')setStatus('Paused');}],
  ['seeking',()=>{
   capture.flush();
   const t=(attachedVideo?.currentTime??0)*1000;
@@ -545,6 +557,7 @@ function watchAds(){
  // YouTube may replace the <video> element; follow it.
  const v=findVideo();
  if(v&&attachedVideo&&v!==attachedVideo&&mode==='live'){void stopAll().then(()=>begin());}
+ followVideo();
  rehearsalTick();
 }
 

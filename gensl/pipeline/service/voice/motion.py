@@ -99,6 +99,9 @@ class MotionLibrary:
         self.folder = folder or _library_dir()
         self.index = json.loads((self.folder / "index.json").read_text(encoding="utf-8")) if (self.folder / "index.json").is_file() else None
         self._cache: dict[str, dict] = {}
+        # A recording that came through empty (CAMPING, in the first library) is no sign: its word is looked up as if it were missing.
+        self._glosses = {} if not self.index else {
+            g: [k for k in keys if self.span(k)[1] > self.span(k)[0]] for g, keys in self.index["glosses"].items()}
 
     @property
     def available(self) -> bool:
@@ -111,7 +114,7 @@ class MotionLibrary:
                 "glosses": len(self.index["glosses"]), "source": self.index["source"]}
 
     def _lookup(self, gloss: str) -> list[str]:
-        return (self.index or {}).get("glosses", {}).get(gloss, [])
+        return self._glosses.get(gloss, [])
 
     def resolve(self, raw: str, form: str | None = None, names: frozenset[str] = frozenset()) -> Source:
         """The motion for one gloss token.

@@ -146,6 +146,10 @@ The report has each sign's planned and actual start time (`signs`), sampled face
 largest joint step per 60 fps frame by phase (`continuity`: lead, sign, join, rest). `signAvatar.checkMotion(h)`
 samples a handoff offline at 60 fps without playing it. `avatar.html?motion=file.json` plays saved handoffs.
 
+While it plays, arms and hands are kept from passing through the body, the face and each other
+(`pipeline/NATURAL-MOTION.md`, "Hands and arms stay outside the body"). `?nocontact` switches that off to compare, and
+`signAvatar.checkContact(h)` reports every overlap in a handoff before and after it, in metres, without playing it.
+
 ## What it can't do yet
 
 - **Hand-made items know only 8 signs**: HELLO, ME, YOU, DEAF, NOT, UNDERSTAND, THANK-YOU, I-LOVE-YOU. Recorded
@@ -153,5 +157,6 @@ samples a handoff offline at 60 fps without playing it. `avatar.html?motion=file
   signs from 3D-LEX (native signers, rougher finger data) and about 1,000 more from WLASL videos (rougher still,
   and non-commercial). None is reviewed by Deaf signers yet. `pipeline/README.md` explains how sources are added.
 - The hand-made signs are rough approximations, right hand only.
-- Recorded clips have no face data; the face comes from the planner's tracks. Contact with the body is not
-  checked for recorded clips.
+- Recorded clips have no face data; the face comes from the planner's tracks.
+- Arms and hands are kept out of the body and out of each other for recorded motion (`playMotion`), not for the
+  hand-made items (`play`).

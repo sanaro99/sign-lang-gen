@@ -51,7 +51,8 @@ code or the two embed features the extension uses (`?bg=none` for the see-throug
 
 - `npm run check`: types, unit and property tests, both builds, package checks.
 - `npm run e2e`: loads the built extension into Chromium on a stand-in YouTube page with a stand-in service,
-  and checks the button, consent, see-through window, drag, click to open, and placement. `--shots <folder>`
+  and checks the button, consent, see-through window, drag, click to open, and placement. A last run (`--steady`)
+  checks that signing goes on through full screen, scrolling, and a new video opened while paused. `--shots <folder>`
   saves screenshots. Set `SLG_CHROMIUM` to use a Chromium other than Playwright's own.
 - GitHub runs both, plus the service tests, and packages the zip (`.github/workflows/gensl.yml`).
 

@@ -19,18 +19,19 @@ import { parseArgs } from 'node:util';
 import { buildExtension } from '../../scripts/build.mjs';
 
 const root = path.resolve(import.meta.dirname, '../..');
-const { values } = parseArgs({ options: { shots: { type: 'string' }, headed: { type: 'boolean' }, fallback: { type: 'boolean' }, captions: { type: 'boolean' }, wake: { type: 'boolean' } } });
+const { values } = parseArgs({ options: { shots: { type: 'string' }, headed: { type: 'boolean' }, fallback: { type: 'boolean' }, captions: { type: 'boolean' }, wake: { type: 'boolean' }, steady: { type: 'boolean' } } });
 // Normal run: the service prepares the whole video (download, then sign in the background).
 // --fallback: the download fails, so the extension listens to the audio as it plays instead.
 // --captions: the player has captions; they are sent ahead, and the live audio decides when each sentence is signed.
 // --wake: a build for a hosted server that is switched off: turning ASL on switches it on, then the normal run follows.
-const WAKE = !!values.wake;
+// --steady: signing goes on through full screen, scrolling, a new video opened while paused, and the avatar's page loading again.
+const WAKE = !!values.wake, STEADY = !!values.steady;
 const SERVICE = WAKE ? 'https://server.example' : 'http://127.0.0.1:8788', WAKE_URL = 'https://wake.example';
 const userDir = path.join(os.tmpdir(), 'slg-e2e-' + process.pid);
 const ext = WAKE
   ? (await buildExtension({ flavor: 'dev', outRoot: userDir + '-ext', serviceUrl: SERVICE, accessToken: 'e2e-token', wakeUrl: WAKE_URL })).outDir
   : path.join(root, 'dist/dev');
-const FALLBACK = !!values.fallback;
+const FALLBACK = !!values.fallback || STEADY;
 const CAPTIONS = !!values.captions;
 const LIVE = FALLBACK || CAPTIONS;     // plans come from the live stream
 const shots = values.shots ? path.resolve(values.shots) : null;
@@ -48,7 +49,7 @@ function wav(seconds = 30, rate = 16000) {
   for (let i = 0; i < n; i++) buf.writeInt16LE(Math.round(Math.sin(i / rate * 2 * Math.PI * 220) * 3000), 44 + i * 2);
   return buf;
 }
-const CLIP = wav();
+const CLIP = wav(STEADY ? 240 : 30);
 
 const PAGE = `<!doctype html><html><head><meta charset="utf-8"><title>Stand-in YouTube</title><style>
 body{margin:0;background:#0f0f0f;font:14px Roboto,Arial,sans-serif;color:#fff}
@@ -75,7 +76,7 @@ video{position:absolute;inset:0;width:100%;height:100%;opacity:0}
    <button class="ytp-button ytp-fullscreen-button" aria-label="Full screen">⛶</button>
   </div></div>
 </div>
-<h2 style="margin:14px 40px">Stand-in video page</h2>
+<h2 style="margin:14px 40px;padding-bottom:2400px">Stand-in video page</h2>
 </body></html>`;
 
 // YouTube's own script rules (the enforced Content-Security-Policy headers of a watch page, December 2026).
@@ -101,6 +102,8 @@ function fakePlayerApi() {
 // The plan arrives after this many polls (about 0.4 s each), like a slow laptop translating a sentence.
 const PLAN_AT = 30;
 let polls = 0, audioChunks = 0;
+const toSign = [];                       // --steady: sentences the test hands to the live stream
+let steadySeq = 0;
 let wakes = 0, infoAsked = 0;            // --wake: the server answers the second time it is asked after being switched on
 // Whole-video preparation, driven by the test: a plan is sent and the job finishes when the test says so.
 let prepPolls = 0, sendPlan = false, finishPrep = false, planSent = false;
@@ -129,12 +132,14 @@ async function service(route) {
   }
   if (p.startsWith('/v1/prepare/') && req.method() === 'DELETE') return route.fulfill({ status: 204 });
   if (p === '/v1/rehearsal') return json(200, { plans: [] });
+  if (p === '/v1/info' && STEADY) await new Promise(ok => setTimeout(ok, 1000));      // a server far away
   if (p === '/v1/info') return json(200, { ...fixture.info, prepare: { available: true, captions: CAPTIONS }, recipients: fixture.info.recipients.map(r => r.role === 'generation_service' ? { ...r, origin: SERVICE } : r) });
   if (p === '/v1/streams' && req.method() === 'POST') { streamGuide = JSON.parse(req.postData() || '{}').prepareJobId ?? null; return json(201, { streamId: STREAM }); }
   if (p.endsWith('/audio')) { audioChunks++; return route.fulfill({ status: 204 }); }
   if (p.endsWith('/reset')) return route.fulfill({ status: 204 });
   if (p.endsWith('/plans')) {
     polls++;
+    if (STEADY) return json(200, { plans: toSign.splice(0), status: { epoch: 0, pending: 0, bufferedMs: 0, chunks: audioChunks, utterances: 1, plans: 1 } });
     const after = JSON.parse(req.postData() || '{}').after ?? 0;
     const status = { epoch: 0, pending: polls < PLAN_AT ? 1 : 0, bufferedMs: 0, chunks: audioChunks, utterances: 1, plans: polls >= PLAN_AT ? 1 : 0 };
     const plans = polls >= PLAN_AT && after < 1 ? [{ ...fixture.plan, seq: 1, videoStartMs: 500, videoEndMs: 1400 }] : [];
@@ -151,7 +156,56 @@ const context = await chromium.launchPersistentContext(userDir, {
   args: [`--disable-extensions-except=${ext}`, `--load-extension=${ext}`, '--autoplay-policy=no-user-gesture-required',
     '--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'],
 });
+const DONE = Symbol('done');              // ends the --steady run early
 const step = (m) => console.log('·', m);
+
+/**
+ * Two sentences are handed over, something happens while the first is signed, and the second must follow as soon as
+ * the first can have ended. When the avatar loses a sentence, the second only comes after the 15 s safety limit.
+ */
+async function steady({ page, find, textOf, until }) {
+  const planned = fixture.plan.motion.durationMs, problems = [], lost = [];
+  page.on('console', m => { if (/did not finish a sentence/.test(m.text())) lost.push(m.text()); });
+  let loads = 0;
+  page.on('framenavigated', f => { if (/avatar\.html/.test(f.url())) loads++; });
+  const shown = async (text) => { for (const n of await find((tag) => tag === 'dd', { all: true })) if ((await textOf(n)) === text) return true; return false; };
+  const hand = (text) => { const now = Math.round(videoAt()); toSign.push({ ...fixture.plan, seq: ++steadySeq, utteranceId: 's' + steadySeq, english: text, videoStartMs: now, videoEndMs: now + 900 }); };
+  let t0 = Date.now(); const videoAt = () => Date.now() - t0;
+  async function through(name, act, extra = 6000) {
+    const a = `${name}: first`, b = `${name}: second`;
+    hand(a);
+    await until(() => shown(a), `the first sentence (${name})`, 25000);
+    await page.waitForTimeout(700);
+    await act();
+    const at = Date.now(); hand(b);
+    const ok = await until(() => shown(b), 'it', planned + extra).then(() => true, () => false);
+    const took = ((Date.now() - at) / 1000).toFixed(1);
+    if (ok) step(`${name}: the next sentence was signed ${took} s later`);
+    else { problems.push(`${name}: the next sentence was not signed within ${took} s`); console.log('  ✗', problems.at(-1)); await until(() => shown(b), 'the safety limit', 30000).catch(() => {}); }
+    await page.waitForTimeout(planned + 1500);
+  }
+  const player = () => page.evaluate(() => document.getElementById('movie_player').requestFullscreen());
+  await through('full screen on', player);
+  await through('full screen off', () => page.evaluate(() => document.exitFullscreen()));
+  assert.equal(loads, 0, 'the avatar is not loaded again when full screen starts or ends');
+  await through('page scrolled down', () => page.evaluate(() => scrollTo(0, 1800)));
+  await page.evaluate(() => scrollTo(0, 0));
+  // Another video is opened while this one is paused: YouTube swaps the address and the player's video, without a page load.
+  await page.evaluate(() => document.querySelector('video').pause());
+  await page.waitForTimeout(600);
+  await page.evaluate(() => {
+    history.pushState({}, '', '/watch?v=aaaaaaaaaaa'); dispatchEvent(new Event('yt-navigate-finish'));
+    setTimeout(() => { const v = document.querySelector('video'); v.currentTime = 0; void v.play(); }, 500);   // while the service is still being asked
+  });
+  await page.waitForTimeout(3000);
+  await through('new video opened while paused', async () => {});
+  // A browser without moveBefore loads the avatar again when its window is moved in the page.
+  await through('avatar loaded again', () => page.$eval('[data-slg-overlay]', n => n.parentElement.append(n)), 30000);
+  assert.equal(loads, 1);
+  assert.deepEqual(problems, []);
+  assert.deepEqual(lost, [], 'no sentence was lost');
+  console.log('PASS: extension e2e on the stand-in YouTube page (signing goes on)');
+}
 try {
   await context.route(SERVICE + '/**', service);
   await context.route(WAKE_URL + '/**', route => {
@@ -266,7 +320,7 @@ try {
   } else if (FALLBACK) {
     await until(async () => audioChunks > 0, 'audio to reach the service after the download failed', 40000);
     step(`download failed, so it listens as the video plays (${audioChunks} audio chunks so far)`);
-    await until(async () => (await pillText()) !== null, 'the "translating" note under the signer', 20000);
+    if (!STEADY) await until(async () => (await pillText()) !== null, 'the "translating" note under the signer', 20000);
   } else {
     await until(async () => /Getting the video|Ready up to/.test(await pillText() ?? ''), 'the preparing note', 20000);
     await until(async () => /Ready up to .* 75% prepared/.test(await pillText() ?? ''), 'the progress note', 20000);
@@ -282,6 +336,7 @@ try {
     const r = await cdp.send('Runtime.callFunctionOn', { objectId: object.objectId, returnByValue: true, functionDeclaration: 'function(){return getComputedStyle(this).opacity}' });
     return r.result.value === '1';
   }, 'the avatar to load', 120000);
+  if (STEADY) { await steady({ page, find, textOf, until }); throw DONE; }
   await page.waitForTimeout(800);
   assert((await pillText()) !== null, 'the note under the signer is still showing after the avatar loaded');
   await shot(CAPTIONS ? '3-captions-listening' : FALLBACK ? '3-fallback-translating' : '3-compact-preparing');
@@ -370,8 +425,10 @@ try {
   step('no deprecated features reported');
   console.log('PASS: extension e2e on the stand-in YouTube page' + (CAPTIONS ? ' (captions)' : FALLBACK ? ' (fallback)' : WAKE ? ' (server switched on first)' : ''));
 } catch (e) {
-  console.error('FAIL:', e instanceof Error ? e.stack : e);
-  process.exitCode = 1;
+  if (e !== DONE) {
+    console.error('FAIL:', e instanceof Error ? e.stack : e);
+    process.exitCode = 1;
+  }
 } finally {
   await context.close();
 }

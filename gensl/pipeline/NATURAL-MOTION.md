@@ -70,7 +70,48 @@ second. The measuring and rendering scripts are not part of the repository; the 
 files (`reports/bruce-natural-motion-2026-12-11/`). The first six rows come from the run before the finger
 limits in step 1 were added; the last row is after them.
 
+## Hands and arms stay outside the body
+
+Added 2026-12-21. The recorded signers have other body proportions than Bruce, and wear no thick jacket. So on many
+signs his hand sank into his chest or face, his forearm into his side, or one hand passed through the other. The moves
+between signs had the same problem, because they are plain blends from one pose to the next.
+
+`avatar.html` now has a last step, after the pose of each moment is set. It knows the shape of Bruce's body, neck and
+head, and treats his arms, palms and fingers as rounded rods. Where two of these overlap, it moves the wrist and elbow
+just far enough to clear. What the hand does stays as recorded: which way it faces, its handshape and its timing. Signs
+that touch the body or the other hand still touch. The step looks a quarter of a second ahead, so the hand is guided
+round instead of jumping. `?nocontact` switches it off to compare.
+
+Measured on every sign in the library (4,204, each played on its own), and on 700 sentences of six random signs:
+
+| | Before | After |
+|---|---|---|
+| Signs with an overlap deeper than 1 cm | 2,805 | 30 |
+| The same, not counting sleeve cloth at the elbow | 2,431 | 20 |
+| Moments between signs (30 a second) with a hand over 1 cm inside the body, face, other hand or sleeve | 931 | 12 |
+
+"Deeper than 1 cm" is on top of a small allowance for soft skin and cloth: 4 mm for hands, 8 mm for sleeves, 20 mm at
+the elbow. Half of the moved signs move by about 4 cm or less at their largest; the most is 26 cm (a hand that was deep
+inside the chest). These numbers come from the same simplified shapes the step itself uses. The jacket's
+chest comes 2 to 4 cm forward when the arms come up, and the step follows that.
+
+A separate check on the real 3D surface, at 226 of the worst moments, agrees for most of it. Hands more than 1 cm inside
+each other went from 48 moments to 3, and hands inside the head from 26 to 0. Hands more than 1 cm inside the jacket went
+from 45 to 14, and the deepest from 13 cm to 2.3 cm, so a hand can still press into the cloth a little. For sleeves it
+still reads up to 5 cm near the armpit, where the jacket's arm and body are one piece of cloth.
+
+It was also run on 75 sentences made from three ordinary YouTube videos (638 signs, 22,417 moments at 30 a second).
+Before, most of them had overlaps deeper than 1 cm; after, two sentences had one, for 3 moments together.
+
+Two library problems turned up on the way. Five signs (ATTRIBUTE, AUCKLAND, ATHEN'S-GREECE, ASSITANT, AUDITORY) were
+recorded facing the other way, which folded Bruce's shoulders through his chest; they are now turned round first. One
+recording (CAMPING) is empty and stopped the whole sentence; it is now treated as missing, so a related sign (CAMP) is used.
+
 ## Still open
+
+- **A few signs still overlap for a moment**, mostly where the arms cross or the
+  hands change sides (RAGE, STICKY, QUIT, BLACK-PANTHER), or where the elbow is pressed to the side (CHEMO, ARM). A hand
+  that starts behind the back (BOW-SALUTE) can pass through the body on the way to the next sign.
 
 - **Tempo.** Clips play at about 0.6 of their dictionary length (0.8 to 2.5 s a sign). Real signs in sentences
   take 0.3 to 0.5 s. Faster playing needs the planner (`voice/plan.py`, `voice/motion.py` `CITATION_TEMPO`) and

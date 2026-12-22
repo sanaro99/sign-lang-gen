@@ -29,6 +29,8 @@ export class AvatarFrame {
  /** Where the character is in the frame, as fractions (the avatar page reports it as he moves). */
  onBounds:(box:unknown)=>void=()=>{};
  private listener=(e:MessageEvent)=>this.receive(e);
+ private rate=1;      // the speed the avatar should have; a page that loads again starts at 1
+ private loads=0;
 
  constructor(){
   const url=new URL(chrome.runtime.getURL('avatar/avatar.html'));
@@ -43,7 +45,20 @@ export class AvatarFrame {
   // Same color-scheme as the avatar page, or Chrome paints the frame opaque instead of see-through.
   // Hidden until the avatar is ready, so its loading page never shows; then it fades in.
   this.iframe.style.cssText='border:0;width:100%;height:100%;display:block;background:transparent;color-scheme:dark;opacity:0;transition:opacity .4s';
+  this.iframe.addEventListener('load',()=>{if(++this.loads>1)this.lost();});
   window.addEventListener('message',this.listener);
+ }
+
+ /** The avatar page loaded again (the browser does this when the window is moved in the page): what it was asked
+  * before will never be answered, so those waits end as "stopped" and the next sentence can be signed. */
+ private lost(){
+  this.ready=false;this.iframe.style.opacity='0';
+  this.settleAll();
+ }
+ private settleAll(){
+  const open=[...this.waiting.values()];
+  this.waiting.clear();
+  for(const r of open)r({type:'gensl.done',stopped:true,skipped:[],seconds:0});
  }
 
  private receive(e:MessageEvent){
@@ -51,7 +66,9 @@ export class AvatarFrame {
   const m=e.data as Record<string,unknown>|null;
   if(!m||typeof m!=='object'||typeof m['type']!=='string')return;
   if(m['type']==='gensl.ready'){
+   if(this.ready)this.settleAll();            // ready a second time: it loaded again
    this.ready=true;
+   if(this.rate!==1)void this.send({type:'gensl.speed',value:this.rate});
    this.iframe.style.opacity='1';
    this.motion=Array.isArray(m['motion'])&&(m['motion'] as unknown[]).includes(MOTION_VERSION);
    this.signs=Array.isArray(m['signs'])?(m['signs'] as unknown[]).filter((s):s is string=>typeof s==='string'):[];
@@ -82,14 +99,18 @@ export class AvatarFrame {
   return {...(r as unknown as MotionReport),stopped:r['stopped']===true,skipped:Array.isArray(r['skipped'])?(r['skipped'] as string[]):[],seconds:Number(r['seconds'])||0};
  }
  stop(){return this.send({type:'gensl.stop'}).catch(()=>({}));}
- speed(value:number){return this.send({type:'gensl.speed',value}).catch(()=>({}));}
+ /** How fast signing moves: 0 while the video is paused, 1 while it plays. Only a change is sent. */
+ speed(value:number){
+  if(value===this.rate)return;
+  this.rate=value;
+  if(this.ready)void this.send({type:'gensl.speed',value}).catch(()=>({}));
+ }
  /** Turn or zoom the 3D view (an avatar page without gensl.view simply ignores it). */
  view(v:View){if(!this.ready)return Promise.resolve({});return this.send({type:'gensl.view',...v}).catch(()=>({}));}
 
  dispose(){
   window.removeEventListener('message',this.listener);
-  for(const r of this.waiting.values())r({type:'gensl.done',stopped:true,skipped:[],seconds:0});
-  this.waiting.clear();
+  this.settleAll();
   this.iframe.remove();
  }
 }

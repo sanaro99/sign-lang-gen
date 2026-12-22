@@ -153,6 +153,18 @@ def test_clips_carry_their_source_rest_pose_when_the_library_has_it(tmp_path):
     assert len(rest) == len(BONES) * 3 and rest[:3] == [0.0, 1.0, 0.0]
 
 
+def test_an_empty_recording_is_not_a_sign(tmp_path):
+    make_library(tmp_path)
+    index = json.loads((tmp_path / "index.json").read_text(encoding="utf-8"))
+    index["clips"]["c0008"].update(frames=0, active=[0, 0])                    # FS:M
+    index["glosses"]["TIM"] = ["c0008", "c0003"]
+    index["glosses"]["MIT"] = ["c0008"]
+    (tmp_path / "index.json").write_text(json.dumps(index), encoding="utf-8")
+    lib = MotionLibrary(tmp_path)
+    assert lib.resolve("TIM").keys == ["c0003"]              # the next recording of the same sign
+    assert lib.resolve("MIT").kind == "missing"              # no recording, and no letter M to spell it with
+
+
 def test_motion_library_info_and_durations_come_from_the_clips(tmp_path):
     lib = make_library(tmp_path)
     assert lib.info()["clips"] == 9
