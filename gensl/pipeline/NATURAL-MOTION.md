@@ -121,7 +121,7 @@ looked turned the wrong way round (SAINT), and some fingers were folded backward
 | Lumpy fingers, hourglass sleeves | Skin and cloth hang partly on about 100 small helper joints. Unreal moves them with rules that are not in the exported file, so here they stood still. The whole turn of the arm also landed in one spot, and the two sleeve layers were attached differently | At load, the helpers' share goes back to the main joints and is evened out. Every frame, the turn is spread from shoulder to elbow and from elbow to wrist, and both sleeve layers bend together |
 | SAINT's wrist | The recording puts Bruce's elbow high and out with the palm up, so his forearm had to turn about 140 degrees. A person manages 80 to 90 and lets the elbow sink. Why the recording reads like this on Bruce is not known | Past the range the studio signs normally use, the elbow swings down round the line from shoulder to wrist, only as far as his body and other arm allow. The hand keeps its place and direction |
 | Thumbs and fingers bent the wrong way | Only in the 145 signs read from ordinary video, where the depth of a finger is a guess | Each finger joint has its own limits for bend, spread and twist. Studio signs get a wide limit that changes under 0.5% of their joint moments |
-| Closed fingers folded back over the hand | One video cannot tell toward the camera from away from it. In EACH, a steady fist flips to 95 degrees backward for a few frames | A knuckle bent back more than 45 to 70 degrees is folded into the palm by the same amount instead |
+| Closed fingers folded back over the hand | One video cannot tell toward the camera from away from it. In EACH, a steady fist flips to 95 degrees backward for a few frames | If the hand is mostly closed in the clip's other moments, a knuckle bent back more than 45 to 70 degrees is folded into the palm by the same amount. Otherwise it is only straightened |
 
 The first cause was checked by posing one joint at a time: with the file's own weights a plain fist is already lumpy.
 
@@ -135,19 +135,21 @@ this page does. Skin that bulges or cloth that folds would need the Unreal rules
 **What changed, measured.**
 - The elbow is lowered in 113 of 1,404 signs checked (8%), and in 1.7% of their moments. In SAINT it now hangs by his side;
   the forearm's turn itself only drops from about 146 to 136 degrees.
-- The overlap checks above were repeated. Slightly more signs overlap by over 1 cm than right after that step was added: 41
-  instead of 29 of 4,204 signs, and 42 instead of 36 of 700 sentences. The 75 sentences from YouTube videos are as before (two, briefly).
-- On the real 3D surface at the same 226 moments, sleeves more than 1 cm inside the body went from 196 moments to 102, and
-  hands more than 1 cm inside the jacket from 18 to 13. Hands inside each other: 4 instead of 3.
+- The overlap checks above were repeated. Slightly more signs overlap by over 1 cm than right after that step was added: 42
+  instead of 29 of 4,204 signs, and 40 instead of 36 of 700 sentences. The 75 sentences from YouTube videos are as before (two, briefly).
+- On the real 3D surface at the same 226 moments, sleeves more than 1 cm inside the body went from 139 moments to 81, and
+  hands more than 1 cm inside the jacket from 15 to 12. Hands inside each other: 4 instead of 3.
 - Playing is as smooth as before (about 17 ms a frame). Evening out the skin adds about half a second when the page loads.
 
 **Known limits.**
 - On very sharply bent arms, swinging the elbow hardly changes the forearm's turn, so a few signs still turn too far (BAIT,
   BARTER, COURSE, DIVISION).
-- Limits make a video-made hand possible, not right. Eight of the most affected signs were compared with their source videos:
-  fists now read as fists (EACH, ENGAGEMENT, CATCH), but in DEPRESSED the hand is still wrong, because the video step misread it.
-  Those signs need a better recording.
-- In a few signs (NOTICE, ERASER, DEAD) the recorded hand itself spins in one frame.
+- Limits make a video-made hand possible, not right. The 31 most affected signs were compared by eye with their source videos,
+  and the "mostly closed" rule (40%) was chosen on those same signs. Fists now read as fists (EACH, ENGAGEMENT, CATCH, DRAG,
+  DRAW). Still wrong: DEPRESSED and DUE (open hands shown partly closed), CANDLE (the pointing hand is open) and BORROW. The
+  video step misread these, so they need a better recording.
+- In a few signs (NOTICE, ERASER, DEAD) the recorded hand turns 30 to 65 degrees a frame, past a half turn from the elbow. The
+  sleeve then swings round to the other side in one frame.
 
 ## Still open
 

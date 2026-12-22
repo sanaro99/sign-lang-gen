@@ -456,18 +456,27 @@ const FINGER_LIMITS = {video: {finger: [[[-30, 88], [-22, 22], [-15, 15]], [[-22
                                thumb: [[[-45, 95], [-45, 75], [-130, 130]], [[-45, 60], [-50, 50], [-60, 60]], [[-45, 95], [-75, 75], [-60, 60]]]}};
 // One ordinary video cannot tell whether a finger points toward the camera or away from it, so a closed finger sometimes
 // comes out folded back over the hand instead of into the palm: in EACH a steady fist flips to 95 degrees backward for a few
-// frames. No finger bends back that far, so past FLIP it is folded into the palm by the same amount instead. The outer two
-// joints then follow the knuckle the way a closing finger does, because the video step had already cut their bend off.
-const FLIP = [45, 70], FLIP_CURL = [0.7, 0.7, 0.35];
+// frames. No finger bends back that far. If the same hand is mostly closed in the clip's believable moments (at least
+// SEEN_CLOSED of them), such a finger is folded into the palm by the same amount instead; the outer two joints then follow the
+// knuckle the way a closing finger does, because the video step had already cut their bend off. Otherwise the
+// hand is most likely flat (APPROVE, PUBLISH), and the finger is only straightened to its limit.
+const FLIP = [45, 70], FLIP_CURL = [0.7, 0.7, 0.35], SEEN_CLOSED = 0.4;
 function limitFingers(clip, rig, kind){
   const nb = rig.names.length, d = new THREE.Quaternion(), L = new THREE.Quaternion(), tw = new THREE.Quaternion(), sw = new THREE.Quaternion(), v = new THREE.Vector3(); let n = 0;
   const flipped = {}, wrap = x => x - 360*Math.round(x/360), keep = (x, [lo, hi]) => { if(x >= lo && x <= hi) return x; const m = (lo + hi)/2; return wrap(x - m) > 0 ? hi : lo; };   // the nearer end of the range
+  const bendOf = (x, f, b) => { const next = x.children.find(c => /^(index|middle|ring|pinky)_0[123]_[lr](_\d)?$/.test(c.name)), F = fingers.find(g => g.j === x), ax = (next || x).position.clone().normalize();
+    const a = F.axisL.clone().addScaledVector(ax, -F.axisL.dot(ax)).normalize(), o = (f*nb + b)*4; d.copy(x.userData.rest).invert().multiply(L.set(clip.data[o], clip.data[o+1], clip.data[o+2], clip.data[o+3]));
+    v.copy(ax).applyQuaternion(d); return Math.atan2(v.dot(a.cross(ax)), v.dot(ax))/DEG; };
+  const closed = {l: 0, r: 0}, seen = {l: 0, r: 0};   // finger moments that can be believed, and those of them that are closed
+  if(kind === 'video') for(const sd of ['l', 'r']) for(const g of ['index', 'middle', 'ring', 'pinky']){
+    const bs = [1, 2, 3].map(k => rig.names.findIndex(nm => new RegExp(`^${g}_0${k}_${sd}(_\\d)?$`).test(nm))); if(bs.some(b => b < 0 || !rig.list[b] || !fingers.some(q => q.j === rig.list[b]))) continue;
+    for(let f = 0; f < clip.n; f++){ const q = bs.map(b => bendOf(rig.list[b], f, b)); if(q[0] > -FLIP[0]){ seen[sd]++; if(q[0] + q[1] + q[2] > 90) closed[sd]++; } } }
   // knuckles first, since the outer joints follow them
   rig.names.map((nm, b) => [nm, b]).sort((p, q) => +(p[0].match(/_0(\d)_/)?.[1] || 0) - +(q[0].match(/_0(\d)_/)?.[1] || 0)).forEach(([nm, b]) => { const x = rig.list[b], F = x && rig.finger[b] && fingers.find(g => g.j === x); if(!F) return;
     const m = nm.match(FINGER_BONE), k = +nm.match(/_0(\d)_/)[1] - 1, next = x.children.find(c => /^(thumb|index|middle|ring|pinky)_0[123]_[lr](_\d)?$/.test(c.name));
     const R = FINGER_LIMITS[kind === 'video' ? 'video' : 'mocap'][m[1] === 'thumb' ? 'thumb' : 'finger'][k], mir = m[2] === 'r' ? ([lo, hi]) => [-hi, -lo] : r => r, lim = [R[0], mir(R[1]), mir(R[2])];
     const ax = (next || x).position.clone().normalize(), a = F.axisL.clone().addScaledVector(ax, -F.axisL.dot(ax)).normalize(), s = a.clone().cross(ax);   // along the bone, the bending axis, and the palm side
-    const fold = kind === 'video' && m[1] !== 'thumb' ? flipped[m[1]+m[2]] ||= new Float32Array(clip.n) : null;   // how far back each frame's knuckle was, where that is impossible
+    const fold = kind === 'video' && m[1] !== 'thumb' && closed[m[2]] > 0 && closed[m[2]] >= SEEN_CLOSED*seen[m[2]] ? flipped[m[1]+m[2]] ||= new Float32Array(clip.n) : null;   // how far back each frame's knuckle was, where that is impossible
     const rest = x.userData.rest, ri = rest.clone().invert();
     for(let f = 0; f < clip.n; f++){ const o = (f*nb + b)*4;
       L.set(clip.data[o], clip.data[o+1], clip.data[o+2], clip.data[o+3]); d.copy(ri).multiply(L);
