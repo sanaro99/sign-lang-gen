@@ -27,7 +27,7 @@ import numpy as np
 from .align import norm_token
 from .discourse import DIRECTIONAL, Resolution
 from .plan import SigningPlan, face_at
-from .wordforms import related_sign
+from .wordforms import CONTRACTED, related_sign
 
 VERSION = "slg-motion/1"
 LABEL = "Experimental machine signing, pending Deaf ASL review"
@@ -126,6 +126,7 @@ class MotionLibrary:
         spelling them out reads as English, not ASL.
         """
         tok = norm_token(raw)
+        tok = CONTRACTED.get(tok, tok)
         letters = [c for c in tok if c.isalpha()]
         if letters and (raw.lower().startswith("fs-") or tok in names):
             keys = [self._lookup("FS:" + c.upper()) for c in letters]

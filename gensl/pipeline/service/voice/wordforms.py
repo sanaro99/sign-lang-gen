@@ -5,9 +5,11 @@ The translator mostly writes base-form glosses (QUICK, CHILD, WALK), but English
 PRETTY are one sign; so are PROBABLY and MAYBE). Spelling such a word letter by letter reads as English, so the
 player tries these first and plays the related sign, marked as an approximation in the handoff.
 
-Two tables, both used only when the word itself has no clip and the target does:
+All used only when the word itself has no clip and the target does:
   SAME_SIGN  words ASL signs with another gloss's sign (checked against ASL dictionaries; kept small on purpose:
              a wrong entry changes meaning, so only clear one-sign pairs belong here).
+  IRREGULAR  English forms no rule finds: TOOK -> TAKE, WOMEN -> WOMAN, HIGHER -> HIGH. ASL does not change the sign
+             for tense or number. Left out where the spelling is also another word (LEFT, ROSE, LAY, GROUND).
   base_forms rule-based English endings: -LY, plural -S/-ES/-IES, -ING, -ED. Words that only look inflected
              (NEWS, EVENING, NEED) are listed in NOT_INFLECTED.
 """
@@ -58,7 +60,62 @@ SAME_SIGN: dict[str, tuple[str, ...]] = {
     # short -ING forms the endings rule leaves alone (it needs 6+ letters so USING never becomes US)
     "GOING": ("GO",),
     "USING": ("USE",),
+    # The Sign Bank or ASL-LEX 2.0 lists these English words under the sign they point to
+    "LOT": ("A-LOT", "MUCH"),
+    "LOTS": ("A-LOT", "MUCH"),
+    "CENTRAL": ("CENTER", "MIDDLE"),
+    "FIELD": ("AREA",),
+    "QUITE": ("VERY",),
+    "WEBSITE": ("INTERNET",),
+    "BRITISH": ("ENGLAND",),
+    "BOARD": ("BOARD-COMMITEE",),             # the group of people; the studio's own spelling
+    "COULDN'T": ("CANNOT",),
+    "WON'T": ("REFUSE",),
+    "WOULDN'T": ("REFUSE",),
+    "HAVEN'T": ("NOT-YET",),
+    "YEAH": ("YES",),
+    "MAY": ("MAYBE",),                        # like MIGHT; the month is spelled, as names are
+    # noun or adjective of a word that has a sign
+    "DEVELOPMENT": ("DEVELOP",),
+    "MANAGEMENT": ("MANAGE",),
+    "PERFORMANCE": ("PERFORM", "ACT"),
+    "PRODUCTION": ("PRODUCE",),
+    "SECURITY": ("SECURE",),
+    "SUCCESS": ("SUCCEED",),
+    "GROWTH": ("GROW",),
+    "LOSS": ("LOSE",),
+    "POLITICAL": ("POLITICS", "GOVERNMENT"),
+    "ECONOMIC": ("ECONOMY",),
+    "FINANCIAL": ("FINANCE", "MONEY"),
+    "ORIGINAL": ("ORIGIN",),
+    "WANNA": ("WANT",),
+    "GONNA": ("WILL", "FUTURE"),
 }
+
+_FORMS = """
+HAVE HAD HAS | SAY SAID | MAKE MADE | GET GOT GOTTEN | USE USED | TELL TOLD | SEE SAW SEEN | TAKE TOOK TAKEN | COME CAME
+GO WENT GOES GONE | MEAN MEANS MEANT | GIVE GAVE GIVEN | KNOW KNEW KNOWN | LOSE LOST | HEAR HEARD | HOLD HELD | DIE DIED
+WIN WON | BRING BROUGHT | SEND SENT | FEEL FELT | PAY PAID | LEAD LED | MEET MET | WRITE WROTE WRITTEN | BEGIN BEGAN BEGUN
+BUILD BUILT | EAT ATE EATEN | BITE BITTEN | BLOW BLEW BLOWN | BREAK BROKEN | BUY BOUGHT | CATCH CAUGHT | CHOOSE CHOSE CHOSEN
+DRAW DREW DRAWN | DRIVE DROVE DRIVEN | DRINK DRANK | FALL FELL FALLEN | FEED FED | FIGHT FOUGHT | FLY FLEW FLOWN
+FORGET FORGOT FORGOTTEN | FORGIVE FORGAVE FORGIVEN | FREEZE FROZE FROZEN | GROW GREW GROWN | HIDE HID HIDDEN | HANG HUNG
+KEEP KEPT | LEND LENT | RIDE RODE RIDDEN | RUN RAN | SHINE SHONE | SHOW SHOWN | SING SANG SUNG | SIT SAT | SLEEP SLEPT
+SELL SOLD | SEEK SOUGHT | SPEAK SPOKE SPOKEN | SPEND SPENT | STAND STOOD | STEAL STOLE STOLEN | SWIM SWAM | SWEEP SWEPT
+TEACH TAUGHT | THINK THOUGHT | THROW THREW THROWN | UNDERSTAND UNDERSTOOD | WAKE-UP WOKE | WEAR WORE WORN | LEARN LEARNT
+DREAM DREAMT | BURN BURNT | BECOME BECAME | FIND FOUND | BASED-ON BASED
+WOMAN WOMEN | MAN MEN | CHILD CHILDREN | FOOT FEET | TOOTH TEETH | MOUSE MICE | WIFE WIVES | KNIFE KNIVES | HALF HALVES
+SHELF SHELVES | WOLF WOLVES | OTHER OTHERS | HER HERS
+HIGH HIGHER HIGHEST | LONG LONGER LONGEST | LOW LOWER LOWEST | BIG BIGGER BIGGEST | LARGE LARGER LARGEST
+SMALL SMALLER SMALLEST | OLD OLDER OLDEST | YOUNG YOUNGER YOUNGEST | GREAT GREATER GREATEST | EARLY EARLIER EARLIEST
+STRONG STRONGER STRONGEST | FAST FASTER FASTEST | EASY EASIER EASIEST | HARD HARDER HARDEST | CLOSE CLOSER CLOSEST
+"""
+IRREGULAR = {form: base for row in _FORMS.replace("\n", "|").split("|") if row.strip()
+             for base, *forms in [row.split()] for form in forms}
+
+# ASL has no "to be": I'M, HE'S and THEY'RE are signed as the pronoun alone. ('LL and 'D are left out: dropping them
+# would change the meaning.)
+CONTRACTED = {"I'M": "I", "YOU'RE": "YOU", "WE'RE": "WE", "THEY'RE": "THEY", "HE'S": "HE", "SHE'S": "SHE", "IT'S": "IT",
+              "THAT'S": "THAT", "THERE'S": "THERE", "WHAT'S": "WHAT"}
 
 # Words that end like an inflected form but are not one (or whose "base" is a different sign).
 NOT_INFLECTED = {
@@ -134,7 +191,7 @@ def related_sign(word: str, has) -> tuple[str, str] | None:
     for g in SAME_SIGN.get(w, ()):
         if has(g):
             return g, f"no recorded {w}; plays {g}, the same sign in ASL"
-    for g in base_forms(w):
+    for g in ([IRREGULAR[w]] if w in IRREGULAR else []) + base_forms(w):
         if has(g):
             return g, f"no recorded {w}; plays the sign for {g}"
         if g in SAME_SIGN:

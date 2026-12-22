@@ -229,6 +229,28 @@ def test_same_sign_words_play_that_sign(tmp_path):
     assert "same sign" in lib.resolve("BEAUTIFUL").approximation
 
 
+def test_irregular_forms_play_the_base_sign(tmp_path):
+    lib = make_library(tmp_path, ("SEE", "TAKE", "WOMAN", "HIGH", "SAW-TOOL", "LEFT", "LOSE", "THINK", "BASED-ON"))
+    for raw, base in (("SAW", "SEE"), ("TOOK", "TAKE"), ("WOMEN", "WOMAN"), ("HIGHER", "HIGH"), ("LOST", "LOSE"),
+                      ("THOUGHT", "THINK"), ("BASED", "BASED-ON")):
+        s = lib.resolve(raw)
+        assert s.kind == "clip" and s.gloss == base and base in s.approximation, raw
+    assert lib.resolve("LEFT").gloss == "LEFT"                  # the direction, not LEAVE
+
+
+def test_irregular_forms_are_not_words_of_their_own():
+    from voice.wordforms import IRREGULAR
+    assert len(IRREGULAR) > 140 and all(k != v for k, v in IRREGULAR.items())
+    assert not {"LEFT", "ROSE", "GROUND", "LAY", "BIT", "WOUND", "FELT-TIP"} & set(IRREGULAR)
+
+
+def test_contractions_with_to_be_are_signed_as_the_pronoun(tmp_path):
+    lib = make_library(tmp_path, ("YOU", "THAT", "WE"))
+    assert lib.resolve("I'M").gloss == "ME" and lib.resolve("YOU'RE").gloss == "YOU"
+    assert lib.resolve("HE'S").approximation.startswith("third-person point")
+    assert lib.resolve("THAT'S").gloss == "THAT" and lib.resolve("WE'RE").gloss == "WE"
+
+
 def test_words_that_only_look_inflected_are_not_cut_down(tmp_path):
     lib = make_library(tmp_path, ("NEW", "EVEN", "NEE", "TIRE", "THIS", "FS:N", "FS:E", "FS:W", "FS:S", "FS:V", "FS:I",
                                   "FS:G", "FS:D", "FS:R", "FS:T"))
