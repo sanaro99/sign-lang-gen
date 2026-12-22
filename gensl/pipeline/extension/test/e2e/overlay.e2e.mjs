@@ -102,6 +102,8 @@ function fakePlayerApi() {
 // The plan arrives after this many polls (about 0.4 s each), like a slow laptop translating a sentence.
 const PLAN_AT = 30;
 let polls = 0, audioChunks = 0;
+// The sentence is held back until the avatar has loaded: on a slow machine it was signed first, and the note checked below was gone.
+let avatarUp = false;
 const toSign = [];                       // --steady: sentences the test hands to the live stream
 let steadySeq = 0;
 let wakes = 0, infoAsked = 0;            // --wake: the server answers the second time it is asked after being switched on
@@ -138,7 +140,7 @@ async function service(route) {
   if (p.endsWith('/audio')) { audioChunks++; return route.fulfill({ status: 204 }); }
   if (p.endsWith('/reset')) return route.fulfill({ status: 204 });
   if (p.endsWith('/plans')) {
-    polls++;
+    if (avatarUp || polls < PLAN_AT - 10) polls++;
     if (STEADY) return json(200, { plans: toSign.splice(0), status: { epoch: 0, pending: 0, bufferedMs: 0, chunks: audioChunks, utterances: 1, plans: 1 } });
     const after = JSON.parse(req.postData() || '{}').after ?? 0;
     const status = { epoch: 0, pending: polls < PLAN_AT ? 1 : 0, bufferedMs: 0, chunks: audioChunks, utterances: 1, plans: polls >= PLAN_AT ? 1 : 0 };
@@ -336,6 +338,7 @@ try {
     const r = await cdp.send('Runtime.callFunctionOn', { objectId: object.objectId, returnByValue: true, functionDeclaration: 'function(){return getComputedStyle(this).opacity}' });
     return r.result.value === '1';
   }, 'the avatar to load', 120000);
+  avatarUp = true;
   if (STEADY) { await steady({ page, find, textOf, until }); throw DONE; }
   await page.waitForTimeout(800);
   assert((await pillText()) !== null, 'the note under the signer is still showing after the avatar loaded');

@@ -86,6 +86,8 @@ SAME_SIGN: dict[str, tuple[str, ...]] = {
     "GROUND": ("DIRT",),                      # Lifeprint: dirt, soil, ground
     "BILL": ("BILL-OWING",),                  # a bill to pay; the law and the banknote have signs of their own
     "BIT": ("LITTLE-BIT",),
+    "TYPING": ("KEYBOARD",),                  # TYPE itself is "kind of": see CLEANER
+    "TYPED": ("KEYBOARD",),
     "WANNA": ("WANT",),
     "GONNA": ("WILL", "FUTURE"),
 }
@@ -131,6 +133,7 @@ IRREGULAR = {form: base for row in _FORMS.replace("\n", "|").split("|") if row.s
 # The library's own take of these words was estimated from ordinary video, and a clean studio recording of the same sign
 # is there under another word. Each pair is one sign in ASL-LEX 2.0 or the ASLLRP Sign Bank (or two forms of one word), and
 # was accepted only after seeing the studio take next to the word's video. The studio take plays; the video take is the fallback.
+# TYPE is the exception: its video shows typing on a keyboard, but the word is nearly always "kind of" (sign KIND).
 CLEANER = dict(pair.split(":") for pair in """
 ADAPT:CHANGE BAPTIZE:BAPTISM BIKE:BICYCLE BUG:INSECT BUILD:CONSTRUCT CHOOSE:PICK COUNSEL:ADVISE DEAD:DEATH
 DEMOCRAT:DEMOCRATS DISCIPLINE:PUNISH DISCOVER:FIND DISMISS:EXCUSE DISSOLVE:MELT DISTURB:BOTHER DIVISION:DIVIDE
@@ -138,7 +141,7 @@ DORM:DORMITORY DOWNSTAIRS:DOWN DRAMA:ACT DRAW:ART DULL:BORED DURING:WHILE DUTY:C
 ENGAGEMENT:RING ENGLISH:ENGLAND ERASER:ERASE FAMILIAR:KNOW GASOLINE:GAS GERMANY:GERMAN GREY:GRAY LINE:STRING
 MARCH:PARADE MECHANIC:WRENCH MULTIPLY:WORSE NOTICE:RECOGNIZE PEACEFUL:PEACE POLICEMAN:POLICE PRESENT:CURRENT
 PUBLISH:PRINT RELEASE:DISCONNECT SEPARATE:APART SILENT:QUIET SPANISH:SPAIN SPECIFIC:POINT THEATER:ACT TV:TELEVISION
-TYPE:KEYBOARD VISITOR:VISIT
+TYPE:KIND VISITOR:VISIT
 """.split())
 
 # ASL has no "to be": I'M, HE'S and THEY'RE are signed as the pronoun alone. ('LL and 'D are left out: dropping them

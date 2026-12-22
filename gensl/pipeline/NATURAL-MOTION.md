@@ -198,7 +198,8 @@ others, one overlapped by more than 1 cm: 1.2 cm, for one frame, moving from CHU
 
 **49 words play a studio take of the same sign.** For BIKE, CHOOSE, DURING, EACH, PRESENT and 44 others the library had
 only a take estimated from video, but also a clean studio take under another word (BICYCLE, PICK, WHILE, EVERY, CURRENT). Each
-pair is listed as one sign in ASL-LEX or the ASLLRP Sign Bank (three are two forms of one word, such as ERASER and ERASE),
+pair is listed as one sign in ASL-LEX or the ASLLRP Sign Bank (three are two forms of one word, such as ERASER and ERASE; TYPE
+plays KIND, because its video shows typing and the word nearly always means "kind of"),
 and was accepted only after looking at the studio take next to the
 video; about as many pairs were turned down because the movement differed (TO and UNTIL, OFTEN and FREQUENTLY). The
 list is `CLEANER` in `service/voice/wordforms.py`.

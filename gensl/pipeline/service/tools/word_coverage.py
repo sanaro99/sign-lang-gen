@@ -20,7 +20,7 @@ from voice.motion import MotionLibrary
 NO_SIGN = {
     "grammar English has and ASL shows another way": "the of is was be are an am were being would by at non re",
     "contractions": "i've i'll i'd you'll you've we've he'd she'd they've they'll we'll let's",
-    "titles, abbreviations and foreign words": "mr mrs dr st uk de la al el sir oh ii",
+    "titles, abbreviations (U.S. is spelled, as signers do) and foreign words": "mr mrs dr st uk de la al el sir oh ii u.s",
     "names": "john york david james michael george paul mark william robert richard thomas peter",
 }
 
