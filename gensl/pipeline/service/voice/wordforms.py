@@ -9,7 +9,8 @@ All used only when the word itself has no clip and the target does:
   SAME_SIGN  words ASL signs with another gloss's sign (checked against ASL dictionaries; kept small on purpose:
              a wrong entry changes meaning, so only clear one-sign pairs belong here).
   IRREGULAR  English forms no rule finds: TOOK -> TAKE, WOMEN -> WOMAN, HIGHER -> HIGH. ASL does not change the sign
-             for tense or number. Left out where the spelling is also another word (LEFT, ROSE, LAY, GROUND).
+             for tense or number. Nouns and adjectives of the same word family are here too (DEVELOPMENT -> DEVELOP):
+             ASL mostly uses one sign for both, or shows the difference in the movement. Left out where the spelling is also another word (LEFT, ROSE, LAY, GROUND).
   base_forms rule-based English endings: -LY, plural -S/-ES/-IES, -ING, -ED. Words that only look inflected
              (NEWS, EVENING, NEED) are listed in NOT_INFLECTED.
 """
@@ -62,6 +63,7 @@ SAME_SIGN: dict[str, tuple[str, ...]] = {
     "USING": ("USE",),
     # The Sign Bank or ASL-LEX 2.0 lists these English words under the sign they point to
     "LOT": ("A-LOT", "MUCH"),
+    "POLITICAL": ("POLITICS", "GOVERNMENT"),
     "LOTS": ("A-LOT", "MUCH"),
     "CENTRAL": ("CENTER", "MIDDLE"),
     "FIELD": ("AREA",),
@@ -75,19 +77,14 @@ SAME_SIGN: dict[str, tuple[str, ...]] = {
     "HAVEN'T": ("NOT-YET",),
     "YEAH": ("YES",),
     "MAY": ("MAYBE",),                        # like MIGHT; the month is spelled, as names are
-    # noun or adjective of a word that has a sign
-    "DEVELOPMENT": ("DEVELOP",),
-    "MANAGEMENT": ("MANAGE",),
-    "PERFORMANCE": ("PERFORM", "ACT"),
-    "PRODUCTION": ("PRODUCE",),
-    "SECURITY": ("SECURE",),
-    "SUCCESS": ("SUCCEED",),
-    "GROWTH": ("GROW",),
-    "LOSS": ("LOSE",),
-    "POLITICAL": ("POLITICS", "GOVERNMENT"),
-    "ECONOMIC": ("ECONOMY",),
-    "FINANCIAL": ("FINANCE", "MONEY"),
-    "ORIGINAL": ("ORIGIN",),
+    "ALBUM": ("BOOK",),
+    "FOREIGN": ("COUNTRY",),
+    "BASE": ("BASIC",),
+    "RECORD": ("DOCUMENT",),                  # on record: written down
+    "SET": ("ESTABLISH",),                    # set up
+    "GROUND": ("DIRT",),                      # Lifeprint: dirt, soil, ground
+    "BILL": ("BILL-OWING",),                  # a bill to pay; the law and the banknote have signs of their own
+    "BIT": ("LITTLE-BIT",),
     "WANNA": ("WANT",),
     "GONNA": ("WILL", "FUTURE"),
 }
@@ -107,10 +104,38 @@ WOMAN WOMEN | MAN MEN | CHILD CHILDREN | FOOT FEET | TOOTH TEETH | MOUSE MICE | 
 SHELF SHELVES | WOLF WOLVES | OTHER OTHERS | HER HERS
 HIGH HIGHER HIGHEST | LONG LONGER LONGEST | LOW LOWER LOWEST | BIG BIGGER BIGGEST | LARGE LARGER LARGEST
 SMALL SMALLER SMALLEST | OLD OLDER OLDEST | YOUNG YOUNGER YOUNGEST | GREAT GREATER GREATEST | EARLY EARLIER EARLIEST
+ADD ADDITION ADDITIONAL | CONSTRUCT CONSTRUCTION | COLLECT COLLECTION | SUCCEED SUCCESS SUCCESSFUL | OPERATE OPERATION
+ANALYZE ANALYSIS | COMPETE COMPETITION COMPETITIVE | FREE FREEDOM | POWER POWERFUL | PROTECT PROTECTION
+RELIGION RELIGIOUS | INVEST INVESTMENT | TRADITION TRADITIONAL | OWN OWNER | SEX SEXUAL | HEALTH HEALTHY | USE USER USERS
+MOVIE MOVIES | LEAD LEADERSHIP | CONNECT CONNECTION | CULTURE CULTURAL | DRIVE DRIVER DRIVERS
+INVESTIGATE INVESTIGATION | DESCRIBE DESCRIPTION | FAIL FAILURE | DISCUSS DISCUSSION | ENVIRONMENT ENVIRONMENTAL
+SCIENCE SCIENTIFIC | COMMUNICATE COMMUNICATION | EMOTION EMOTIONAL | PAY PAYMENT | ARGUE ARGUMENT
+REQUIRE REQUIREMENT REQUIREMENTS | SELECT SELECTION | EDUCATION EDUCATIONAL | ASSIST ASSISTANCE | CONTROL CONTROLLED
+DEFINE DEFINITION | POSSIBLE POSSIBILITY | RECOVER RECOVERY | CREATE CREATION | IMPORTANT IMPORTANCE
+DEPRESSED DEPRESSION | EXIST EXISTENCE | RESIST RESISTANCE | EXCITED EXCITING | EXPAND EXPANSION | RETIRE RETIREMENT
+INTRODUCE INTRODUCTION | PRESIDENT PRESIDENTIAL | MUSIC MUSICAL | COMPARE COMPARISON | DEFEND DEFENCE DEFENSE
+OPPOSE OPPOSITION | DEVELOP DEVELOPMENT | MANAGE MANAGEMENT | PERFORM PERFORMANCE | PRODUCE PRODUCTION | SECURE SECURITY
+GROW GROWTH | LOSE LOSS | ECONOMY ECONOMIC | FINANCE FINANCIAL | ORIGIN ORIGINAL | FEELING FEELINGS | DIE DYING
+PROGRAM PROGRAMME | LABOR LABOUR | CENTER CENTRE | FAVORITE FAVOURITE | FULL FULLY | WORSE WORST
+CHINA CHINESE | JAPAN JAPANESE | INDIA INDIAN | AFRICA AFRICAN | ASIA ASIAN | AUSTRALIA AUSTRALIAN | IRELAND IRISH
+SCOTLAND SCOTTISH | GREECE GREEK | NORTH NORTHERN | SOUTH SOUTHERN | EAST EASTERN | WEST WESTERN
 STRONG STRONGER STRONGEST | FAST FASTER FASTEST | EASY EASIER EASIEST | HARD HARDER HARDEST | CLOSE CLOSER CLOSEST
 """
 IRREGULAR = {form: base for row in _FORMS.replace("\n", "|").split("|") if row.strip()
              for base, *forms in [row.split()] for form in forms}
+
+# The library's own take of these words was estimated from ordinary video, and a clean studio recording of the same sign
+# is there under another word. Each pair is one sign in ASL-LEX 2.0 or the ASLLRP Sign Bank, and was accepted only after
+# seeing the studio take next to the word's video. The studio take plays; the video take is the fallback.
+CLEANER = dict(pair.split(":") for pair in """
+ADAPT:CHANGE BAPTIZE:BAPTISM BIKE:BICYCLE BUG:INSECT BUILD:CONSTRUCT CHOOSE:PICK COUNSEL:ADVISE DEAD:DEATH
+DEMOCRAT:DEMOCRATS DISCIPLINE:PUNISH DISCOVER:FIND DISMISS:EXCUSE DISSOLVE:MELT DISTURB:BOTHER DIVISION:DIVIDE
+DORM:DORMITORY DOWNSTAIRS:DOWN DRAMA:ACT DRAW:ART DULL:BORED DURING:WHILE DUTY:CHORE EACH:EVERY ELECTRICITY:ELECTRIC
+ENGAGEMENT:RING ENGLISH:ENGLAND ERASER:ERASE FAMILIAR:KNOW GASOLINE:GAS GERMANY:GERMAN GREY:GRAY LINE:STRING
+MARCH:PARADE MECHANIC:WRENCH MULTIPLY:WORSE NOTICE:RECOGNIZE PEACEFUL:PEACE POLICEMAN:POLICE PRESENT:CURRENT
+PUBLISH:PRINT RELEASE:DISCONNECT SEPARATE:APART SILENT:QUIET SPANISH:SPAIN SPECIFIC:POINT THEATER:ACT TV:TELEVISION
+TYPE:KEYBOARD VISITOR:VISIT
+""".split())
 
 # ASL has no "to be": I'M, HE'S and THEY'RE are signed as the pronoun alone. ('LL and 'D are left out: dropping them
 # would change the meaning.)
@@ -188,7 +213,7 @@ def base_forms(word: str) -> list[str]:
 def related_sign(word: str, has) -> tuple[str, str] | None:
     """(gloss, why) for a word with no clip of its own, or None. `has(gloss)` says whether the library has it."""
     w = word.upper()
-    for g in SAME_SIGN.get(w, ()):
+    for g in (*SAME_SIGN.get(w, ()), *([CLEANER[w]] if w in CLEANER else [])):
         if has(g):
             return g, f"no recorded {w}; plays {g}, the same sign in ASL"
     for g in ([IRREGULAR[w]] if w in IRREGULAR else []) + base_forms(w):

@@ -251,6 +251,20 @@ def test_contractions_with_to_be_are_signed_as_the_pronoun(tmp_path):
     assert lib.resolve("THAT'S").gloss == "THAT" and lib.resolve("WE'RE").gloss == "WE"
 
 
+def test_a_studio_take_of_the_same_sign_replaces_a_video_take_only(tmp_path):
+    lib = make_library(tmp_path, ("BIKE", "BICYCLE", "MARCH", "DRAMA", "ACT"))
+    clip = lib.index["clips"]
+    assert lib.resolve("BIKE").gloss == "BIKE"                  # a clean take of its own
+    clip["c0000"]["sourceKind"] = clip["c0002"]["sourceKind"] = "video"
+    s = lib.resolve("BIKE")
+    assert s.gloss == "BICYCLE" and s.keys == ["c0001"] and "same sign" in s.approximation
+    assert lib.resolve("MARCH").gloss == "MARCH"                # PARADE is not in this library
+    clip["c0000"]["sourceKind"] = "described"                   # corrected with a description: keep it
+    assert lib.resolve("BIKE").gloss == "BIKE"
+    clip["c0001"]["sourceKind"] = clip["c0000"]["sourceKind"] = "video"
+    assert lib.resolve("BIKE").gloss == "BIKE"
+
+
 def test_words_that_only_look_inflected_are_not_cut_down(tmp_path):
     lib = make_library(tmp_path, ("NEW", "EVEN", "NEE", "TIRE", "THIS", "FS:N", "FS:E", "FS:W", "FS:S", "FS:V", "FS:I",
                                   "FS:G", "FS:D", "FS:R", "FS:T"))
