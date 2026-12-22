@@ -77,7 +77,7 @@ def test_build_mirrors_to_one_dominant_hand(tmp_path):
 def test_registry_lists_every_adapter_with_a_licence():
     assert set(DEFAULT_ORDER) == set(REGISTRY)
     for cls in REGISTRY.values():
-        assert cls.id and cls.kind in ("mocap", "video") and cls.licence and cls.key_prefix
+        assert cls.id and cls.kind in ("mocap", "video", "described") and cls.licence and cls.key_prefix
     assert REGISTRY["wlasl"].commercial_ok is False
 
 

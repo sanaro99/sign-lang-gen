@@ -61,7 +61,8 @@ block loading the model that way.
 - **Hands:** 15 finger joints per hand, plus MetaHuman's extra knuckle and palm helper joints.
 - **Body joints:** Unreal-style names (`spine_05`, `neck_01`, `head`, `clavicle_r`, `upperarm_r`, `lowerarm_r`,
   `hand_r`, `index_01_r`...). Copies of these joints end in `_1` or `_2`.
-- The file's starting pose is a T-pose (arms straight out).
+- The file's starting pose is relaxed, not a T-pose: the arms hang about 52 degrees below straight out, with the elbows
+  bent about 37 degrees. Joint angles read from it are relative to that.
 
 ## Five things to know before using it (all shown in example.html)
 
@@ -82,9 +83,11 @@ block loading the model that way.
 
 The full avatar page (`avatar.html`) also handles:
 
-- **Arm movement without tearing:** keep the shoulder, elbow and clavicle helper joints fixed to their main
-  joint, and share the wrist turn with the forearm twist joints. If you skip this, the jacket tears when the
-  arms move.
+- **Skin and sleeves that bend like an arm:** much of the skin and cloth hangs on about 100 small helper joints. In Unreal,
+  extra rules move them; those rules are not in the exported file, so here they stay still and dent the fingers, sleeves and
+  shoulders. At load the page gives their share back to the main joints and evens it out (`tidyWeights`). Each frame it also
+  spreads the turn of the arm along the sleeve and bends elbow and wrist half-way through a joint in between
+  (`driveArmSkin`). See `pipeline/NATURAL-MOTION.md`, "Fingers, wrists and sleeves".
 - **Handshapes:** finger curls, with separate thumb positions for each handshape.
 - **Signs and sentences:** arm reaching, keeping hands out of the face and body, and smooth moves between signs.
   The wrist turn is blended separately from the wrist bend, so it never turns the impossible way round.
@@ -108,7 +111,8 @@ The steps, using glTF-Transform 4.5 in Node (first run `npm install @gltf-transf
 ## Known limits
 
 - Don't use the model to train or improve AI models (Epic's rule). If GenSL passes $1M a year in revenue, budget for Unreal seat licences.
-- Very close up, the bent knuckles show small jagged edges.
+- The jacket has two layers on the upper arm, so an edge like a short sleeve shows there. Small dark flecks on that layer and
+  a thin dark line at the hem are in the model file.
 - The face has no shape that fully closes the lips, so OO-type shapes leave a small gap.
 - In `example.html`, `jawOpen` alone also brings the tongue forward. The demo adds lip shapes to make the
   mouth look more natural.

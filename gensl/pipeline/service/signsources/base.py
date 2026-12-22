@@ -11,6 +11,7 @@ Source kinds:
   mocap  recorded motion capture (bones measured directly). Best hands.
   video  motion estimated from ordinary video with MediaPipe (`signsources.video`). Covers far more words, but
          hands and depth are estimates: lower quality, gated harder.
+  described  built from a written description plus a recording (`signsources.described`).
 """
 from __future__ import annotations
 
@@ -35,6 +36,7 @@ class Take:
     clip_id: str                       # unique within the source, stable across runs (file name, catalog id)
     gloss: str                         # lookup key, upper case, words joined by "-"
     pose: dict | None = None           # Mixamo pose JSON; None when the source could not read the take
+    motion: tuple | None = None        # or the finished arrays (q, hands, rel, rest), for sources that build motion themselves
     display: str = ""
     aliases: list[str] = field(default_factory=list)
     variant: str = ""
@@ -63,7 +65,7 @@ class SignSource:
     """Base adapter. Subclasses set the class fields and implement takes()."""
     id: str = ""                       # short id stored on every clip, e.g. "studio-galt"
     name: str = ""
-    kind: str = "mocap"                # "mocap" or "video"
+    kind: str = "mocap"                # "mocap", "video" or "described"
     licence: str = ""                  # SPDX id or plain text; "non-commercial" sources must be swapped before sale
     commercial_ok: bool = True
     credit: str = ""
@@ -75,6 +77,9 @@ class SignSource:
     def available(self) -> bool:
         """True when this machine has the source's data."""
         return True
+
+    def check(self) -> None:
+        """Raise when the source's data cannot be read. Called before its old clips are removed from the library."""
 
     def takes(self) -> Iterator[Take]:
         raise NotImplementedError

@@ -153,6 +153,18 @@ def test_clips_carry_their_source_rest_pose_when_the_library_has_it(tmp_path):
     assert len(rest) == len(BONES) * 3 and rest[:3] == [0.0, 1.0, 0.0]
 
 
+def test_an_empty_recording_is_not_a_sign(tmp_path):
+    make_library(tmp_path)
+    index = json.loads((tmp_path / "index.json").read_text(encoding="utf-8"))
+    index["clips"]["c0008"].update(frames=0, active=[0, 0])                    # FS:M
+    index["glosses"]["TIM"] = ["c0008", "c0003"]
+    index["glosses"]["MIT"] = ["c0008"]
+    (tmp_path / "index.json").write_text(json.dumps(index), encoding="utf-8")
+    lib = MotionLibrary(tmp_path)
+    assert lib.resolve("TIM").keys == ["c0003"]              # the next recording of the same sign
+    assert lib.resolve("MIT").kind == "missing"              # no recording, and no letter M to spell it with
+
+
 def test_motion_library_info_and_durations_come_from_the_clips(tmp_path):
     lib = make_library(tmp_path)
     assert lib.info()["clips"] == 9
@@ -215,6 +227,42 @@ def test_same_sign_words_play_that_sign(tmp_path):
     assert lib.resolve("DON'T").gloss == "NOT"
     assert lib.resolve("LOOK").gloss == "LOOK-AT"
     assert "same sign" in lib.resolve("BEAUTIFUL").approximation
+
+
+def test_irregular_forms_play_the_base_sign(tmp_path):
+    lib = make_library(tmp_path, ("SEE", "TAKE", "WOMAN", "HIGH", "SAW-TOOL", "LEFT", "LOSE", "THINK", "BASED-ON"))
+    for raw, base in (("SAW", "SEE"), ("TOOK", "TAKE"), ("WOMEN", "WOMAN"), ("HIGHER", "HIGH"), ("LOST", "LOSE"),
+                      ("THOUGHT", "THINK"), ("BASED", "BASED-ON")):
+        s = lib.resolve(raw)
+        assert s.kind == "clip" and s.gloss == base and base in s.approximation, raw
+    assert lib.resolve("LEFT").gloss == "LEFT"                  # the direction, not LEAVE
+
+
+def test_irregular_forms_are_not_words_of_their_own():
+    from voice.wordforms import IRREGULAR
+    assert len(IRREGULAR) > 140 and all(k != v for k, v in IRREGULAR.items())
+    assert not {"LEFT", "ROSE", "GROUND", "LAY", "BIT", "WOUND", "FELT-TIP"} & set(IRREGULAR)
+
+
+def test_contractions_with_to_be_are_signed_as_the_pronoun(tmp_path):
+    lib = make_library(tmp_path, ("YOU", "THAT", "WE"))
+    assert lib.resolve("I'M").gloss == "ME" and lib.resolve("YOU'RE").gloss == "YOU"
+    assert lib.resolve("HE'S").approximation.startswith("third-person point")
+    assert lib.resolve("THAT'S").gloss == "THAT" and lib.resolve("WE'RE").gloss == "WE"
+
+
+def test_a_studio_take_of_the_same_sign_replaces_a_video_take_only(tmp_path):
+    lib = make_library(tmp_path, ("BIKE", "BICYCLE", "MARCH", "DRAMA", "ACT"))
+    clip = lib.index["clips"]
+    assert lib.resolve("BIKE").gloss == "BIKE"                  # a clean take of its own
+    clip["c0000"]["sourceKind"] = clip["c0002"]["sourceKind"] = "video"
+    s = lib.resolve("BIKE")
+    assert s.gloss == "BICYCLE" and s.keys == ["c0001"] and "same sign" in s.approximation
+    assert lib.resolve("MARCH").gloss == "MARCH"                # PARADE is not in this library
+    clip["c0000"]["sourceKind"] = "described"                   # corrected with a description: keep it
+    assert lib.resolve("BIKE").gloss == "BIKE"
+    clip["c0001"]["sourceKind"] = clip["c0000"]["sourceKind"] = "video"
+    assert lib.resolve("BIKE").gloss == "BIKE"
 
 
 def test_words_that_only_look_inflected_are_not_cut_down(tmp_path):

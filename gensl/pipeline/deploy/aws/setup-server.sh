@@ -98,6 +98,9 @@ if [ ! -f "$ROOT/motion-assets/library/index.json" ] || [ "${GENSL_REFRESH_LIBRA
     mv "$ROOT/motion-assets/library/library" "$ROOT/motion-assets/lib.tmp" && rm -rf "$ROOT/motion-assets/library" && mv "$ROOT/motion-assets/lib.tmp" "$ROOT/motion-assets/library"
   fi
 fi
+# Signs corrected in words live in the repository, so they are rebuilt on every install.
+"$ROOT/venv/bin/python" "$PIPE/service/tools/build_sign_library.py" --only described --out "$ROOT/motion-assets/library" \
+  || echo "WARNING: signs from written descriptions were not built; the recorded versions play instead"
 mkdir -p "$SLG/data/sign_library"
 if [ -f "$ROOT/synonyms.json" ]; then cp "$ROOT/synonyms.json" "$SLG/data/sign_library/synonyms.json"
 elif [ "$MODE" = bedrock ]; then "$AWS" s3 cp --only-show-errors --region "$REGION" "s3://$GENSL_BUCKET/synonyms.json" "$SLG/data/sign_library/synonyms.json" 2>/dev/null || true; fi

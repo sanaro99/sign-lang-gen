@@ -306,7 +306,10 @@ export class Overlay {
   if(open)this.scheduleHide();
  }
  /** The video is playing (the open window then hides by itself after a while). */
- setPlaying(playing:boolean){this.playing=playing;if(playing)this.scheduleHide();else this.clearHide();}
+ setPlaying(playing:boolean){
+  if(playing===this.playing)return;      // called on every tick: the timer that hides the window must not start over
+  this.playing=playing;if(playing)this.scheduleHide();else this.clearHide();
+ }
  private scheduleHide(){
   this.clearHide();
   if(!this.isOpen||!this.playing||this.hovered||this.menu?.open||(this.dialog&&!this.dialog.hidden))return;
@@ -447,10 +450,18 @@ export class Overlay {
  }
  hideConsent(){if(this.dialog)this.dialog.hidden=true;}
 
+ /**
+  * In full screen only the full-screen element is drawn, so the window has to be inside it. Moving an element the
+  * usual way (append) makes the browser load its iframe again: the avatar vanished for a few seconds and the sentence
+  * it was signing was never reported as finished. moveBefore (Chrome 133) moves it without that.
+  */
  fullscreen(){
-  if(!this.host)return;
-  const parent=document.fullscreenElement??document.body;
-  try{if(this.host.parentElement!==parent)parent.append(this.host);}catch{}
+  const host=this.host,full=document.fullscreenElement;
+  if(!host||(full?full.contains(host):host.parentElement===document.body))return;
+  const parent=(full??document.body) as Element&{moveBefore?:(node:Node,before:Node|null)=>void};
+  try{
+   if(parent.moveBefore)parent.moveBefore(host,null);else parent.append(host);
+  }catch{try{parent.append(host);}catch{}}
  }
 
  // ------------------------------------------------------------ pointer

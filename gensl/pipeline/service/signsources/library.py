@@ -21,9 +21,9 @@ LEGACY_SOURCE = "studio-galt"          # clips written before sources were tagge
 
 def finish(take: Take, policy: Finish):
     """Take -> (arrays, clip meta), or a reason string when the take is left out."""
-    if take.error or take.pose is None:
+    if take.error or (take.pose is None and take.motion is None):
         return take.error or "no motion"
-    q, hands, rel, dropped = bml.convert(take.pose)
+    q, hands, rel, dropped = (*take.motion[:3], 0) if take.motion else bml.convert(take.pose)
     turned = 0.0
     if policy.face_front:
         q, hands, rel, turned = face_front(q, hands, rel)
@@ -38,11 +38,12 @@ def finish(take: Take, policy: Finish):
     a, b = bml.active_span(rel)
     if b - a < 4:
         return "no raised-hand span"
-    rest = bml.rest_array(take.pose)
+    rest = take.motion[3] if take.motion else bml.rest_array(take.pose)
     mirrored = policy.dominant is not None and dominant_side(hands, (a, b), rel) != policy.dominant
     if mirrored:
         q, hands, rel, rest = mirror(q, hands, rel, rest, bml.BONES)
-    core = bml.core_span(rel, (a, b))
+    # motion a source built itself is the sign and nothing else: no raise or return to cut off
+    core = (a, b) if take.motion else bml.core_span(rel, (a, b))
     worst = max_finger_step(q, bml.BONES, core)
     rescued = False
     if policy.max_finger_step is not None and worst > policy.max_finger_step and policy.rescue_sigma:
@@ -161,6 +162,8 @@ def build(sources: Iterable[SignSource], out: Path, order: list[str], keep_other
     for key, val in _empty_index().items():
         index.setdefault(key, val)
     sources = list(sources)
+    for s in sources:
+        s.check()
     ids = {s.id for s in sources}
     for k in [k for k, c in index["clips"].items() if source_of(k, c) in ids]:
         del index["clips"][k]

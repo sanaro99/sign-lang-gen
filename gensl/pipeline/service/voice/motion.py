@@ -27,7 +27,7 @@ import numpy as np
 from .align import norm_token
 from .discourse import DIRECTIONAL, Resolution
 from .plan import SigningPlan, face_at
-from .wordforms import related_sign
+from .wordforms import CLEANER, CONTRACTED, related_sign
 
 VERSION = "slg-motion/1"
 LABEL = "Experimental machine signing, pending Deaf ASL review"
@@ -99,6 +99,9 @@ class MotionLibrary:
         self.folder = folder or _library_dir()
         self.index = json.loads((self.folder / "index.json").read_text(encoding="utf-8")) if (self.folder / "index.json").is_file() else None
         self._cache: dict[str, dict] = {}
+        # A recording that came through empty (CAMPING, in the first library) is no sign: its word is looked up as if it were missing.
+        self._glosses = {} if not self.index else {
+            g: [k for k in keys if self.span(k)[1] > self.span(k)[0]] for g, keys in self.index["glosses"].items()}
 
     @property
     def available(self) -> bool:
@@ -111,7 +114,11 @@ class MotionLibrary:
                 "glosses": len(self.index["glosses"]), "source": self.index["source"]}
 
     def _lookup(self, gloss: str) -> list[str]:
-        return (self.index or {}).get("glosses", {}).get(gloss, [])
+        return self._glosses.get(gloss, [])
+
+    def _from_video(self, gloss: str) -> bool:
+        keys = self._lookup(gloss)
+        return bool(keys) and self.index["clips"][keys[0]].get("sourceKind") == "video"
 
     def resolve(self, raw: str, form: str | None = None, names: frozenset[str] = frozenset()) -> Source:
         """The motion for one gloss token.
@@ -123,6 +130,7 @@ class MotionLibrary:
         spelling them out reads as English, not ASL.
         """
         tok = norm_token(raw)
+        tok = CONTRACTED.get(tok, tok)
         letters = [c for c in tok if c.isalpha()]
         if letters and (raw.lower().startswith("fs-") or tok in names):
             keys = [self._lookup("FS:" + c.upper()) for c in letters]
@@ -150,6 +158,9 @@ class MotionLibrary:
                               approximation="third-person point made with the recorded YOU point, aimed at the referent")
             if p in PROCEDURAL:
                 return Source("procedural", p, [], approximation="hand-made avatar sign (no recorded motion)")
+        if self._from_video(tok) and self._lookup(CLEANER.get(tok, "")) and not self._from_video(CLEANER[tok]):
+            twin = CLEANER[tok]
+            return Source("clip", twin, self._lookup(twin)[:1], approximation=f"plays {twin}: the same sign, recorded more cleanly than {tok}")
         if self._lookup(tok):
             return Source("clip", tok, self._lookup(tok)[:1])
         if tok in ALIASES and self._lookup(ALIASES[tok]):

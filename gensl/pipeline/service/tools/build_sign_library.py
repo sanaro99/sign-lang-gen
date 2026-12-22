@@ -2,7 +2,7 @@
 
     python tools/build_sign_library.py                          # every source whose data is on this machine
     python tools/build_sign_library.py --only wlasl             # rebuild one source, keep the others' clips
-    python tools/build_sign_library.py --order 3d-lex,studio-galt,studio-galt-raw,wlasl   # which source plays first
+    python tools/build_sign_library.py --order described,3d-lex,studio-galt,studio-galt-raw,wlasl   # which source plays first
     python tools/build_sign_library.py --list                   # show sources, kinds and licences
 
 Source data stays in pipeline/motion-assets/ (gitignored):
@@ -11,6 +11,7 @@ Source data stays in pipeline/motion-assets/ (gitignored):
   studio-galt-raw  motion-assets/studio-galt-raw/json/*.json (+ picks.json), made by tools/fetch_studio_galt_raw.py
   wlasl        motion-assets/wlasl/words/*.mp4 (+ word_manifest.json); landmarks cached in motion-assets/wlasl/landmarks/
                needs mediapipe + opencv-python and motion-assets/models/holistic_landmarker.task
+  described    signsources/descriptions.yaml plus the clips above, so it is always built last
 """
 from __future__ import annotations
 
@@ -22,6 +23,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from signsources import (
     DEFAULT_ORDER,
     REGISTRY,
+    Described,
     StudioGalt,
     StudioGaltRaw,
     ThreeDLex,
@@ -49,6 +51,7 @@ def main():
     args = ap.parse_args()
 
     made = {
+        "described": lambda: Described(args.out),
         "studio-galt": lambda: StudioGalt(**({"pack": args.studio_galt_pack} if args.studio_galt_pack else {}),
                                           extra=args.studio_galt_extra, limit=args.limit),
         "3d-lex": lambda: ThreeDLex(**({"glb": args.lex_glb} if args.lex_glb else {}), limit=args.limit),
@@ -70,6 +73,8 @@ def main():
         ap.error(f"unknown source(s): {unknown}; known: {list(REGISTRY)}")
     sources = []
     for sid in wanted:
+        if sid == "described":                               # needs the other clips first, see below
+            continue
         s = made[sid]()
         if s.available():
             sources.append(s)
@@ -77,7 +82,13 @@ def main():
             ap.error(f"{sid}: data not found on this machine")
         else:
             print(f"{sid}: data not found, skipped")
-    index = build(sources, args.out, order, keep_others=not args.fresh)
+    index = None
+    if sources or args.fresh:
+        index = build(sources, args.out, order, keep_others=not args.fresh)
+    if "described" in wanted and made["described"]().available():
+        index = build([made["described"]()], args.out, order)
+    if index is None:
+        ap.error("described: there is no library to take recordings from")
     print(f"library: {len(index['clips'])} clips, {len(index['glosses'])} glosses")
     for d in index["sources"]:
         print(f"  {d['id']:12} {d.get('clips', '?'):>5} clips  {d['licence']}")
