@@ -287,9 +287,10 @@ signs:
     seen: the recording
     both:
       handshape: g
-      fingers point: in
+      fingers point: in and a little up
       palm faces: back
-      touches: index tip on upper lip, 1 cm out, first
+      touches: index tip on upper lip, 2 cm out, first
+      elbow: down
 
   TWIN:
     recording: W1892_TWIN
@@ -320,7 +321,7 @@ signs:
     seen: the recording
     strong:
       handshape: g
-      fingers point: in
+      fingers point: in and a little up
       palm faces: back
       touches: index tip on eye, 2 cm out, 1 cm forward, first
       moves: out 7 cm
@@ -354,7 +355,7 @@ signs:
   INTERNATIONAL:
     takes: 1.5
     asl-lex: none
-    seen: the video; its motion could not be recovered, so everything here is from watching it
+    seen: the video; the hand was tracked in too few frames to use its motion, so everything here is from watching it
     sources: [WLASL video W1063 (watched frame by frame)]
     strong:
       handshape: i
@@ -502,7 +503,7 @@ signs:
 
   DON-T-WANT:
     recording: W0734_DON_T_WANT
-    recording frames: 12 to 38
+    recording frames: 12 to 32
     asl-lex: dont_want
     seen: the recording
     both:

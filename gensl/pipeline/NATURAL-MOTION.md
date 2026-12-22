@@ -186,15 +186,20 @@ EARRING, MUSTACHE, TWIN, RAT, GALLAUDET, BROKE, DISGUST, EAST, EASTER, ELEVATOR,
 DISCOUNT, DON'T-WANT, APPETITE and BINOCULARS from a recording and words, and three with no recording at all:
 - SEASON, from two written guides that agree (a fist circles once beside the flat palm, then lands on it).
 - OIL, from one guide and ASL-LEX's codes for the same sign (thumb and middle finger pull down from the edge of a flat hand).
-- INTERNATIONAL, from watching a WLASL video whose motion the computer could not recover.
+- INTERNATIONAL, from watching one WLASL video. The computer had found the raised hand in only 31% of its frames, too few
+  to use its motion.
 
-For these the words can now also name places on the face, say whether a touch comes last, first or all along, and ask for
+20 of the 33 have an entry in ASL-LEX 2.0 to check the handshape, number of hands and contact against. The other 13 do not:
+they rest on the video or guide alone.
+
+The words can now also name places on the face, say whether a touch comes last, first or all along, and ask for
 taps and circles. A hand that is not described hangs at the side. In 132 sentences with the described signs between random
 others, one overlapped by more than 1 cm: 1.2 cm, for one frame, moving from CHURCH into CATCH.
 
 **49 words play a studio take of the same sign.** For BIKE, CHOOSE, DURING, EACH, PRESENT and 44 others the library had
 only a take estimated from video, but also a clean studio take under another word (BICYCLE, PICK, WHILE, EVERY, CURRENT). Each
-pair is listed as one sign in ASL-LEX or the ASLLRP Sign Bank and was accepted only after looking at the studio take next to the
+pair is listed as one sign in ASL-LEX or the ASLLRP Sign Bank (three are two forms of one word, such as ERASER and ERASE),
+and was accepted only after looking at the studio take next to the
 video; about as many pairs were turned down because the movement differed (TO and UNTIL, OFTEN and FREQUENTLY). The
 list is `CLEANER` in `service/voice/wordforms.py`.
 

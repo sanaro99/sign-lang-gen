@@ -226,9 +226,9 @@ python tools/eval_translation.py report --run ../motion-assets/eval/run-01 --dum
   and DEAF, LOOK, FINE, KIND, THANK. 3D-LEX (motion capture) adds about 570 everyday signs. WLASL video now
   fills only the few words no better source has (67 of them), after written descriptions and same-sign
   studio takes (see below).
-- **952 of the 1,000 most common English words play a sign (2026-12-21; 863 before).** ASL has no sign of its own for
-  38 more (the, of, is, names). Ten are spelled because no reliable source was found: least, along, matter, data,
-  among, media, damn, district and two swear words. Of the 3,000 most common words, 2,656 play a sign. The gain comes
+- **951 of the 1,000 most common English words play a sign (2026-12-21; 863 before).** ASL has no sign of its own for
+  38 more (the, of, is, names). Eleven are spelled because no reliable source was found: least, along, matter, data,
+  among, media, security, damn, district and two swear words. Of the 3,000 most common words, 2,647 play a sign. The gain comes
   mostly from sending a word to the same sign under another word (WENT to GO, CHINESE to CHINA, CHOOSE to PICK;
   `voice/wordforms.py`). "Plays a sign" does not mean "right in every sentence": BILL always plays the bill to pay.
   Count again with `python tools/word_coverage.py --list`.
@@ -281,8 +281,8 @@ proof of concept; replace them before any commercial use.
   Most written descriptions take their timing and path from these videos too.
   Not for commercial use; replace before any paid release.
 - ASL-LEX 2.0, **CC BY-NC 4.0 (non-commercial)**. Z. S. Sehyr, N. Caselli, A. M. Cohen-Goldberg, K. Emmorey, "The ASL-LEX
-  2.0 Project", Journal of Deaf Studies and Deaf Education 26(2), 2021. https://osf.io/zpha4/. Used to check the written
-  descriptions (handshape, number of hands, contact) and to find words that share a sign. Its data is not in this repository.
+  2.0 Project", Journal of Deaf Studies and Deaf Education 26(2), 2021. https://osf.io/zpha4/. Used to check 20 of the 33
+  written descriptions (handshape, number of hands, contact; the other 13 signs have no matching entry) and to find words that share a sign. Its data is not in this repository.
 - ASLLRP Sign Bank (Rutgers and Boston University), research use, no redistribution. https://dai.cs.rutgers.edu/dai/s/signbank.
   Used only to look up which English words share a sign. Its data is not in this repository.
 - Written sign guides, for signs without a recording (named at each sign in `service/signsources/descriptions.yaml`, and
