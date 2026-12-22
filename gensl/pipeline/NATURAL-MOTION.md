@@ -181,10 +181,33 @@ sign in that recording. Handshapes, number of hands and hand contact agree with 
   between random others, one overlapped by more than 1 cm: 1.7 cm for one moment, while moving from SOAP into CANDLE. In
   DUE the video alone had put a hand 16 cm inside Bruce's body.
 
+**33 signs now.** 29 more were added the same day: DAD, BULL, TO, FROM, OFTEN, DOLLAR, INTERESTING, CATCH, LITTLE-BIT,
+EARRING, MUSTACHE, TWIN, RAT, GALLAUDET, BROKE, DISGUST, EAST, EASTER, ELEVATOR, THEMSELVES, REMOTE-CONTROL, GATHER,
+DISCOUNT, DON'T-WANT, APPETITE and BINOCULARS from a recording and words, and three with no recording at all:
+- SEASON, from two written guides that agree (a fist circles once beside the flat palm, then lands on it).
+- OIL, from one guide and ASL-LEX's codes for the same sign (thumb and middle finger pull down from the edge of a flat hand).
+- INTERNATIONAL, from watching a WLASL video whose motion the computer could not recover.
+
+For these the words can now also name places on the face, say whether a touch comes last, first or all along, and ask for
+taps and circles. A hand that is not described hangs at the side. In 132 sentences with the described signs between random
+others, one overlapped by more than 1 cm: 1.2 cm, for one frame, moving from CHURCH into CATCH.
+
+**49 words play a studio take of the same sign.** For BIKE, CHOOSE, DURING, EACH, PRESENT and 44 others the library had
+only a take estimated from video, but also a clean studio take under another word (BICYCLE, PICK, WHILE, EVERY, CURRENT). Each
+pair is listed as one sign in ASL-LEX or the ASLLRP Sign Bank and was accepted only after looking at the studio take next to the
+video; about as many pairs were turned down because the movement differed (TO and UNTIL, OFTEN and FREQUENTLY). The
+list is `CLEANER` in `service/voice/wordforms.py`.
+
 **Known limits.**
-- The project team wrote the descriptions, not Deaf signers. They are provisional until a fluent signer has checked them.
-- Only four signs and six handshapes so far. A new handshape needs one clean clip that holds it.
-- The words cover hands and arms, not the face, and one movement per sign. Circles and repeats have to come from the recording.
+- The project team wrote the descriptions and compared them with the videos frame by frame; nobody on it is a fluent signer.
+  They are provisional until a Deaf signer has checked them. Every such clip carries `checkedByDeafSigner: false`, and what
+  it was made from, in the library's index.
+- Still wrong or rough, for a next round: APPROVE, ASSISTANT, BERRY, BUFFALO, CANDIDATE, CAPTION, CARDS, CATERPILLAR, CHAIN,
+  CURRICULUM, DIME, DINING-ROOM, DINNER, DOLPHIN, DRAG, DRUM, ENGAGE, FISHING, HIPPOPOTAMUS and PERIOD (all from video). In
+  EARRING and BROKE the elbow sits higher than the signer's.
+- A new handshape needs one clean clip that holds it (23 so far).
+- The words cover hands and arms, not the facial expression, and one movement per sign: signs in two parts (DINNER) cannot be
+  described yet.
 - A description only fits the version of the sign in its recording. Other regions may sign it differently.
 
 ## Still open

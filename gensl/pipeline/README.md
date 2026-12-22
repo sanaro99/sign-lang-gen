@@ -224,17 +224,21 @@ python tools/eval_translation.py report --run ../motion-assets/eval/run-01 --dum
   starting A to E: 2,137 of their signs. Their uncleaned raw takes (same signer, same suit and gloves, CC0) cover
   the rest of the alphabet; about 1,560 words play from them, including 885 that used to play from WLASL video
   and DEAF, LOOK, FINE, KIND, THANK. 3D-LEX (motion capture) adds about 570 everyday signs. WLASL video now
-  fills only about 145 words no mocap source has (TO, FROM, DURING, EACH, ...). Of the 1,000 most common
-  English words (wordfreq list), about 720 have a sign (590 before), 697 of them from sources that allow
-  commercial use (308 before).
-  Still missing: DO (Studio Galt has no glove take of it), and words ASL does not sign (the, of, is, ...).
+  fills only the few words no better source has (67 of them), after written descriptions and same-sign
+  studio takes (see below).
+- **952 of the 1,000 most common English words play a sign (2026-12-21; 863 before).** ASL has no sign of its own for
+  38 more (the, of, is, names). Ten are spelled because no reliable source was found: least, along, matter, data,
+  among, media, damn, district and two swear words. Of the 3,000 most common words, 2,656 play a sign. The gain comes
+  mostly from sending a word to the same sign under another word (WENT to GO, CHINESE to CHINA, CHOOSE to PICK;
+  `voice/wordforms.py`). "Plays a sign" does not mean "right in every sentence": BILL always plays the bill to pay.
+  Count again with `python tools/word_coverage.py --list`.
 - **Raw takes are uncleaned (see `RAW-MOCAP.md`).** Glove tremor is smoothed lightly and sagging arms are lifted
   a little, and each take is turned to face front, but a take can still be a false start or a less common form,
   hands can sit low (TIME), and about 4% of takes are signed with the left hand (as in the cleaned archive, they
   are kept as recorded). Nobody has
   checked them against the meaning yet: Deaf review is the next step.
 - **Video signs are stand-ins.** They come from one ordinary video per word, so finger shapes are rougher than
-  mocap, depth is estimated, and a few hands land too far to the side (FATHER). Body and head do not move. They
+  mocap, depth is estimated, and a few hands land too far to the side. Body and head do not move. They
   play only when no motion-capture source has the word, and the index marks each clip with its source. WLASL
   is for research and non-commercial use only: swap these clips for a commercial-use source before selling.
 - **3D-LEX hands are rougher than Studio Galt's.** The fingers are sometimes more spread than they should be,
@@ -259,6 +263,9 @@ were copied from its `generation-service/` and `extension/` and adapted as descr
 
 ## Motion data credits
 
+The avatar as it runs now uses some sources that are for **research and non-commercial use only** (marked below). It is a
+proof of concept; replace them before any commercial use.
+
 - Studio Galt Sign Language Mocap Archive, CC0 1.0. https://github.com/StudioGalt/Sign-Language-Mocap-Archive
 - Studio Galt Sign Language Mocap Archive, Raw Mocap folder (uncleaned takes), CC0 1.0. Changes made here:
   converted to this library's format, end snaps trimmed, finger glitches repaired, light hand smoothing, and a
@@ -271,4 +278,14 @@ were copied from its `generation-service/` and `extension/` and adapted as descr
 - WLASL, research and non-commercial use only. D. Li, C. Rodriguez Opazo, X. Yu, H. Li, "Word-level Deep Sign
   Language Recognition from Video: A New Large-scale Dataset and Methods Comparison", WACV 2020.
   https://dxli94.github.io/WLASL/. Motion estimated from the videos with MediaPipe Holistic (Apache 2.0).
+  Most written descriptions take their timing and path from these videos too.
   Not for commercial use; replace before any paid release.
+- ASL-LEX 2.0, **CC BY-NC 4.0 (non-commercial)**. Z. S. Sehyr, N. Caselli, A. M. Cohen-Goldberg, K. Emmorey, "The ASL-LEX
+  2.0 Project", Journal of Deaf Studies and Deaf Education 26(2), 2021. https://osf.io/zpha4/. Used to check the written
+  descriptions (handshape, number of hands, contact) and to find words that share a sign. Its data is not in this repository.
+- ASLLRP Sign Bank (Rutgers and Boston University), research use, no redistribution. https://dai.cs.rutgers.edu/dai/s/signbank.
+  Used only to look up which English words share a sign. Its data is not in this repository.
+- Written sign guides, for signs without a recording (named at each sign in `service/signsources/descriptions.yaml`, and
+  described in our own words): Lifeprint, https://www.lifeprint.com (SEASON; also that DIRT and GROUND share a sign), and
+  Baby Sign Language, https://babysignlanguage.com (SEASON, OIL).
+- wordfreq (R. Speer), for the list of common words the coverage is counted on. https://github.com/rspeer/wordfreq.
