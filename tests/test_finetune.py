@@ -1,0 +1,108 @@
+"""The fine-tuning kit (experiments/finetune): what may be trained on, and how runs are compared.
+All sentences here are written for the tests."""
+import importlib.util
+import json
+import sys
+from pathlib import Path
+
+import pytest
+
+from aslgloss.baseline import GlossGenerator
+from aslgloss.data.loaders import Example, save_example_pool
+
+KIT = Path(__file__).resolve().parents[1] / "experiments" / "finetune"
+
+
+def _load(name):
+    spec = importlib.util.spec_from_file_location(f"finetune_{name}", KIT / f"{name}.py")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+make_data, compare = _load("make_data"), _load("compare")
+
+
+def ex(text, doc="d1", source="asllrp", gloss="GLOSS"):
+    return Example(text=text, gloss=gloss, source=source, doc_id=doc)
+
+
+def test_group_key_matches_signir_reserved_names():
+    assert make_data.group_key("asllrp", "RIT-P02-s02_1") == "asllrp:RIT-P02-s02_1"
+    assert make_data.group_key("ncslgr", "DSP Dead Dog Story_DSP DeadDog_123_small_0") == (
+        "ncslgr:DSP Dead Dog Story_DSP DeadDog")
+
+
+def test_test_sentences_and_near_copies_are_not_trained_on():
+    test = [ex("The red car stopped near my old house.")]
+    rows = [ex("the red car stopped near my old house"), ex("The red car stopped near my old house today."),
+            ex("She likes tea.")]
+    kept, _, dropped = make_data.select(rows, test, set(), 0.8)
+    assert [e.text for e in kept] == ["She likes tea."]
+    assert dropped["same_as_test"] == 2
+
+
+def test_reserved_documents_and_their_sentences_elsewhere_are_not_trained_on():
+    rows = [ex("My dog ran away.", doc="Story_1", source="ncslgr"), ex("My dog ran away!", doc="other"),
+            ex("I bought bread.", doc="other")]
+    kept, final, dropped = make_data.select(rows, [], {"ncslgr:Story"}, 0.8)
+    assert [e.text for e in kept] == ["I bought bread."]
+    assert [e.text for e in final] == ["My dog ran away."]
+    assert dropped["reserved_document"] == dropped["same_as_reserved"] == 1
+
+
+def test_validation_holds_out_whole_documents_and_shares_no_sentence_with_training():
+    rows = [ex(f"Sentence {i} of story {d}.", doc=f"doc{d}") for d in range(10) for i in range(10)]
+    rows += [ex("Hello there.", doc=f"doc{d}") for d in range(10)]
+    train, val = make_data.split_by_document(rows, 0.1, seed=7)
+    assert val and not {e.doc_id for e in train} & {e.doc_id for e in val}
+    assert not {e.text for e in train} & {e.text for e in val}
+
+
+def test_training_prompt_is_the_one_the_generator_sends():
+    capture = make_data.PromptCapture()
+    row = make_data.to_messages(ex("Hi.", gloss="HELLO"), GlossGenerator(llm=capture, prompt_file="asllrp_gloss.md"))
+    sent = make_data.PromptCapture()
+    GlossGenerator(llm=sent, static_shots=[], prompt_file="asllrp_gloss.md").generate(ex("Hi."))
+    assert row["messages"][:2] == sent.messages
+    assert row["messages"][2] == {"role": "assistant", "content": "HELLO"}
+
+
+def test_output_inside_the_repository_must_be_under_data():
+    make_data.check_private(make_data.ROOT / "data" / "finetune" / "x")
+    with pytest.raises(SystemExit):
+        make_data.check_private(make_data.ROOT / "experiments" / "x")
+
+
+def test_command_writes_the_sets_and_a_summary_without_sentences(tmp_path, monkeypatch):
+    pool = [ex(f"Person {d} said thing number {i}.", doc=f"doc{d}", gloss=f"SAY {i}") for d in range(8) for i in range(6)]
+    save_example_pool(pool + [ex("A sealed line.", doc="sealed")], tmp_path / "pool.jsonl")
+    save_example_pool([ex("Person 1 said thing number 1.")], tmp_path / "test.jsonl")
+    (tmp_path / "manifest.json").write_text(json.dumps({"reserved_groups": ["asllrp:sealed"]}))
+    out = tmp_path / "out"
+    monkeypatch.setattr(sys, "argv", ["make_data", "--pool", str(tmp_path / "pool.jsonl"), "--test",
+                                      str(tmp_path / "test.jsonl"), "--reserved", str(tmp_path / "manifest.json"),
+                                      "--out", str(out), "--val-frac", "0.15", "--write-final-test"])
+    make_data.main()
+    stats = json.loads((out / "stats.json").read_text())
+    lines = {n: (out / f"{n}.jsonl").read_text().splitlines() for n in ("train", "val")}
+    assert (stats["train"], stats["val"]) == (len(lines["train"]), len(lines["val"]))
+    assert stats["reservedPairs"] == 1 and "sealed line" in (out / "final" / "test.jsonl").read_text()
+    assert "said thing" not in (out / "stats.json").read_text()
+    assert not any("A sealed line" in x for x in lines["train"] + lines["val"])
+
+
+def _run(folder, hypotheses):
+    folder.mkdir()
+    rows = [{"source": f"s{i}", "reference": "CAR STOP HERE NOW", "hypothesis": h, "latency_s": 1.0}
+            for i, h in enumerate(hypotheses)]
+    (folder / "predictions.jsonl").write_text("\n".join(json.dumps(r) for r in rows))
+    return folder
+
+
+def test_compare_reports_the_difference_and_refuses_partial_runs(tmp_path):
+    a = _run(tmp_path / "a", ["CAR"] * 6)
+    b = _run(tmp_path / "b", ["CAR STOP HERE NOW"] * 6)
+    assert "| b | 1.000 | +0.600 (+0.600 to +0.600)" in compare.compare(a, [b])
+    with pytest.raises(SystemExit):
+        compare.compare(a, [_run(tmp_path / "c", ["CAR"] * 5)])
