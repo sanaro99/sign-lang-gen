@@ -1,4 +1,4 @@
-# Unsloth Studio settings for the first real run: Gemma 4 E4B on about 1,100 English-gloss pairs.
+# Unsloth Studio settings for the first real run: Gemma 4 E4B on 1,343 English-gloss pairs.
 # Load it with the Upload button beside the training settings. Why each value: studio/README.md.
 # Studio reads only training, lora and logging from a file. Pick the model, method and data by hand.
 training:
@@ -8,7 +8,7 @@ training:
   learning_rate: 0.0001
   batch_size: 4
   gradient_accumulation_steps: 4
-  warmup_steps: 10
+  warmup_steps: 13
   lr_scheduler_type: cosine
   optim: adamw_torch
   weight_decay: 0.01

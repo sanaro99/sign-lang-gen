@@ -14,7 +14,7 @@ against the settings validator inside Unsloth 2026.12.16. They have **not been t
    detected as ChatML. If Studio asks you to map image columns, the model type is on Vision: set it to Text.
 5. **Settings:** use Upload to load `smoke.yaml`. Compare the screen with the table below, because Studio fills in its own defaults
    when the model changes, so choose the model first and load the file second.
-6. **Start.** When the smoke run finishes, note the seconds per step and the peak memory. A full run is about 200 steps
+6. **Start.** When the smoke run finishes, note the seconds per step and the peak memory. A full run is about 250 steps
    plus 10 evaluations. Then load `run-01.yaml` and start it.
 7. **Export** the result as GGUF, `Q4_K_M`. This step needs the full-size model, so expect another large download and
    a lot of memory.
@@ -25,16 +25,16 @@ against the settings validator inside Unsloth 2026.12.16. They have **not been t
 |---|---|---|---|
 | Learning rate | 0.0001 | **0.001** | Studio's preset is a 30-step demo and is ten times too fast for this. Both published English-to-gloss fine-tunes we found used 0.0001 [1, 2]; Unsloth suggests starting at 0.0002 [3], which is our second run |
 | Length of training | 3 epochs | **30 steps** | 30 steps would not see half the data. Unsloth suggests 1 to 3 epochs, and [1] used 3 |
-| Evaluate / stop early | every 10% of the run, stop after 3 without improvement | off | With about 1,100 pairs the model can memorise. Studio keeps the weights with the lowest validation loss |
+| Evaluate / stop early | every 10% of the run, stop after 3 without improvement | off | With 1,343 pairs the model can memorise. Studio keeps the weights with the lowest validation loss |
 | Target modules | the 7 named ones | **all-linear** | In Unsloth's code `all-linear` also turns on training of the vision part, which gloss does not use |
 | Vision layers | off | on | Same reason |
 | Rank / alpha | 16 / 32 | 8 / 8 | The same pair as [1] and [2] |
 | Dropout | 0.05 | 0 | Small data. [1] used 0.10, [2] 0.05 |
 | Weight decay | 0.01 | 0.001 | Unsloth's advice, and [1] |
 | Batch x accumulation | 4 x 4 | 2 x 4 | 16 sentences per update, as in [1]. If memory runs out use 2 x 8, which gives the same updates |
-| Warm-up | 10 steps | 5 | 5% of about 200 steps |
+| Warm-up | 13 steps | 5 | 5% of about 250 steps |
 | Schedule | cosine | linear | Either is fine. Not worth a run of its own |
-| Context length | 512 | 2048 | Our rows are short. Check `longestRowChars` in `stats.json`: below about 1,500 is safe |
+| Context length | 512 | 2048 | Our longest row is 913 characters (`longestRowChars` in `stats.json`); below about 1,500 is safe |
 | Optimizer | AdamW (PyTorch) | AdamW 8-bit | The 8-bit one does not work on Intel graphics. Studio would switch it by itself; naming it keeps the record honest |
 | Packing | off | off | Intel's own example has it off, and it would change how many sentences are in an update |
 | Train on completions | on | on | Learn from the gloss only, not from the prompt |
@@ -61,6 +61,7 @@ fitted on NVIDIA cards, so trust the smoke run over it.
 ## After the first run
 
 Change one thing at a time, and choose by validation loss and by sign F1 on `val.jsonl`. **Never choose by the 643 test sentences.**
+`val.jsonl` is narrow (126 pairs from 4 ASLLRP documents), so treat small differences as ties.
 
 1. Learning rate 0.0002.
 2. The better of the two with dropout 0.10.
