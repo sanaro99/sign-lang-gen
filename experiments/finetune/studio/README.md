@@ -1,20 +1,28 @@
 # Training in Unsloth Studio on the laptop
 
 Two settings files, `smoke.yaml` (does it work here?) and `run-01.yaml` (the first real run). They were checked
-against the settings validator inside Unsloth 2026.12.16. They have **not been trained with yet**, so the smoke run comes first.
+against the settings validator inside Unsloth 2026.12.16. `smoke.yaml` passed on the laptop on 2026-12-24 (see "What the smoke run showed"). `run-01.yaml` has not been run yet.
 
 ## Steps
 
 1. **Free memory.** Stop GenSL and unload any chat model: the graphics chip shares the laptop's 32 GB. Plug in the
    charger and turn off sleep.
-2. **Update Studio** (`unsloth studio update`), then open Train.
+2. **Update Studio** (`unsloth studio update`), then start it from PowerShell with two settings that this Intel laptop needs.
+   They last only as long as that window:
+
+   ```powershell
+   $env:UR_L0_ENABLE_RELAXED_ALLOCATION_LIMITS='1'; $env:UNSLOTH_COMPILE_DISABLE='1'; unsloth studio -p 8888
+   ```
+
+   Without the first, the model does not load. Without the second, it trains on wrong numbers and **Studio still says
+   "Training completed"**. Open Train.
 3. **Model:** type `unsloth/gemma-4-E4B-it`, not the `-GGUF` one, which is for running and not for training. **Method:** QLoRA.
    The first run downloads several GB from huggingface.co, which some networks block for this laptop.
 4. **Data:** upload `data/finetune/run-01/train.jsonl`, and `val.jsonl` as the evaluation file. The format should be
    detected as ChatML. If Studio asks you to map image columns, the model type is on Vision: set it to Text.
 5. **Settings:** use Upload to load `smoke.yaml`. Compare the screen with the table below, because Studio fills in its own defaults
    when the model changes, so choose the model first and load the file second.
-6. **Start.** When the smoke run finishes, note the seconds per step and the peak memory. A full run is about 250 steps
+6. **Start.** When the smoke run finishes, check in the log that every loss is a number, not `nan`. A full run is about 250 steps
    plus 10 evaluations. Then load `run-01.yaml` and start it.
 7. **Export** the result as GGUF, `Q4_K_M`. This step needs the full-size model, so expect another large download and
    a lot of memory.
@@ -31,7 +39,7 @@ against the settings validator inside Unsloth 2026.12.16. They have **not been t
 | Rank / alpha | 16 / 32 | 8 / 8 | The same pair as [1] and [2] |
 | Dropout | 0.05 | 0 | Small data. [1] used 0.10, [2] 0.05 |
 | Weight decay | 0.01 | 0.001 | Unsloth's advice, and [1] |
-| Batch x accumulation | 4 x 4 | 2 x 4 | 16 sentences per update, as in [1]. If memory runs out use 2 x 8, which gives the same updates |
+| Batch x accumulation | 2 x 8 | 2 x 4 | 16 sentences per update, as in [1]. 4 x 4 gives the same updates but needs more memory, and 2 x 8 already fills the laptop |
 | Warm-up | 13 steps | 5 | 5% of about 250 steps |
 | Schedule | cosine | linear | Either is fine. Not worth a run of its own |
 | Context length | 512 | 2048 | Our longest row is 913 characters (`longestRowChars` in `stats.json`); below about 1,500 is safe |
@@ -45,11 +53,27 @@ against the settings validator inside Unsloth 2026.12.16. They have **not been t
 the untrained model needs. The rule sheet is about 2,700 characters against about 125, for an answer of a few words, so nearly all of
 the training time would go into rereading it. The trained model must be served with the same one-line prompt.
 
+## What the smoke run showed
+
+Laptop with Intel Arc 140T and 32 GB, driver 32.0.101.9261, PyTorch 2.10.0+xpu, Unsloth 2026.12.16, both settings on.
+
+| | |
+|---|---|
+| Training loss | 6.15 at step 1, 3.82 at step 10, all valid |
+| Validation loss | 4.26 at step 5, 3.89 at step 10 |
+| Time | 17.6 s per step, about 37 s per evaluation, so about 85 minutes for a full run |
+| Peak graphics memory | 18.2 GiB for the whole chip, including what Windows uses |
+| Free RAM | 21.9 GB before the start, close to 0 at the lowest |
+
+This shows that training works here. Ten steps say nothing about gloss quality.
+
 ## If it does not work
 
 | What you see | Try |
 |---|---|
-| Out of memory | Batch 2 x 8. Then close apps. Then `unsloth/gemma-4-E2B-it`. Windows gives the graphics chip about 57% of RAM; Intel's page shows how to raise that [4] |
+| Out of memory while loading, with plenty free | Intel's driver refuses single blocks above about 4 GiB. Set `UR_L0_ENABLE_RELAXED_ALLOCATION_LIMITS=1` (step 2) |
+| Loss is `nan`, or far too high | `torch.compile` gives wrong results for this model on this chip: with it on, 498 of 516 gradients were bad; with it off, none. Set `UNSLOTH_COMPILE_DISABLE=1` (step 2) |
+| Out of memory while training | Close apps. Then `unsloth/gemma-4-E2B-it`. Windows gives the graphics chip about 57% of RAM; Intel's page shows how to raise that [4] |
 | Minutes per step | 4-bit training on Intel under Windows has been reported as unusably slow for one user, who got 11 to 15 s per step in WSL2 [5]. Try E2B with method LoRA (16-bit) instead of QLoRA |
 | Crash at start | `unsloth studio update` first: a Windows crash with these signs was fixed this autumn, though the reporter still had trouble [6]. Then Intel's install page [4]: long paths, Level Zero SDK |
 | Loss of 13 to 15 at the start | Normal for E2B and E4B, according to Unsloth's Gemma 4 page |

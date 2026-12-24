@@ -72,7 +72,7 @@ documents this translator was never tuned on, though SignIR's own scoring has us
 
 ## Where to train
 
-Now: the laptop (Intel Arc 140T, 32 GB shared memory). A 0.6B model has been trained on it; E4B is untried, and the smoke run decides.
+Now: the laptop (Intel Arc 140T, 32 GB shared memory). E4B passed a 10-step check on it on 2026-12-24, with two settings described in `studio/README.md`.
 Later: rented GPUs, once there is a result worth scaling. Do not upload the corpora to Colab, Kaggle or
 similar: it may break their terms.
 

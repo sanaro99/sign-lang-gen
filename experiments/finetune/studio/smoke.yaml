@@ -5,8 +5,8 @@ training:
   num_epochs: 0            # smoke: count steps, not epochs
   max_steps: 10            # smoke
   learning_rate: 0.0001
-  batch_size: 4
-  gradient_accumulation_steps: 4
+  batch_size: 2
+  gradient_accumulation_steps: 8
   warmup_steps: 2          # smoke
   lr_scheduler_type: cosine
   optim: adamw_torch
