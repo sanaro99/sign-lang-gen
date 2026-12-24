@@ -85,6 +85,21 @@ documents this translator was never tuned on, though SignIR's own scoring has us
 Unsloth lists about 8 GB of GPU memory for Gemma 4 E2B and 10 to 17 GB for E4B
 (https://unsloth.ai/docs/models/gemma-4/train).
 
+## Collecting our own pairs
+
+Weights for a product need pairs we own. `collect/` has the two tools:
+
+- `collect/form.html` is an entry form for signers. It runs in any browser with no server and sends nothing: the
+  writer picks a sentence file, writes one gloss at a time, and saves a file to send back. A sentence file has one JSON
+  object per line, `{"id": "1", "text": "Do you like tea?", "doc_id": "video-1", "before": "the sentence before"}`
+  (`before` is optional). Use only sentences we may keep and train on. Give each video or topic its own `doc_id`,
+  so whole videos can be held out.
+- `collect/merge_pairs.py` merges the files, reports how far writers agree on sentences they share, and writes an
+  `example_pool.jsonl` that `make_data.py --pool` reads.
+
+Collect nothing before writers have agreed in writing to how their glosses will be used, and been told what they are paid.
+Keep the list of names and codes, and the consent forms, out of this repository.
+
 ## Install (training machine only)
 
 Follow Unsloth's own install page for the machine; it pins matching versions of PyTorch, TRL and Transformers.

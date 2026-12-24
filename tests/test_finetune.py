@@ -106,3 +106,27 @@ def test_compare_reports_the_difference_and_refuses_partial_runs(tmp_path):
     assert "| b | 1.000 | +0.600 (+0.600 to +0.600)" in compare.compare(a, [b])
     with pytest.raises(SystemExit):
         compare.compare(a, [_run(tmp_path / "c", ["CAR"] * 5)])
+
+
+def _answers(path, writer, glosses):
+    path.write_text("\n".join(json.dumps({"id": str(i), "text": f"Line {i}.", "doc_id": "v1", "writer": writer,
+                                          "gloss": g, "skipped": not g, "note": "", "nmm": []})
+                              for i, g in enumerate(glosses)))
+    return path
+
+
+def test_merge_keeps_every_writer_and_reports_agreement(tmp_path):
+    merge_pairs = _load("collect/merge_pairs")
+    a = _answers(tmp_path / "a.jsonl", "A", ["CAR STOP", "TEA LIKE", ""])
+    b = _answers(tmp_path / "b.jsonl", "B", ["CAR STOP", "COFFEE"])
+    examples, summary = merge_pairs.merge([a, b])
+    assert len(examples) == 4 and {e.source for e in examples} == {"gensl"}
+    assert summary["skipped"] == 1 and summary["sharedSentences"] == 2
+    assert summary["signAgreementF1"] == 0.5 and summary["lowestAgreementIds"][0] == "1"
+    with pytest.raises(SystemExit):
+        merge_pairs.merge([a, a])
+
+
+def test_merge_restores_the_corpus_spelling_of_marks():
+    tidy = _load("collect/merge_pairs").tidy
+    assert tidy("FS-ANNA IX-1P-PL POSS-2P CAR IX-LOC") == "fs-ANNA IX-1p-pl POSS-2p CAR IX-loc"
