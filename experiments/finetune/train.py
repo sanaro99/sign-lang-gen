@@ -24,12 +24,12 @@ def main() -> None:
     p.add_argument("--chat-template", default="gemma-4")
     p.add_argument("--user-marker", default="<|turn>user\n", help="text that opens a user turn in the template")
     p.add_argument("--model-marker", default="<|turn>model\n", help="text that opens the model's turn")
-    p.add_argument("--max-seq-length", type=int, default=2048)
+    p.add_argument("--max-seq-length", type=int, default=512)
     p.add_argument("--rank", type=int, default=16)
     p.add_argument("--epochs", type=float, default=3)
     p.add_argument("--lr", type=float, default=1e-4)
-    p.add_argument("--batch", type=int, default=2)
-    p.add_argument("--accumulate", type=int, default=8)
+    p.add_argument("--batch", type=int, default=4)
+    p.add_argument("--accumulate", type=int, default=4)
     p.add_argument("--seed", type=int, default=7)
     p.add_argument("--max-steps", type=int, default=-1, help="stop early, for a smoke test")
     p.add_argument("--no-4bit", action="store_true", help="16-bit LoRA, when there is memory to spare")
@@ -51,7 +51,7 @@ def main() -> None:
     model, tokenizer = FastModel.from_pretrained(
         model_name=args.model, max_seq_length=args.max_seq_length, load_in_4bit=not args.no_4bit)
     model = FastModel.get_peft_model(
-        model, r=args.rank, lora_alpha=2 * args.rank, lora_dropout=0, bias="none", random_state=args.seed,
+        model, r=args.rank, lora_alpha=2 * args.rank, lora_dropout=0.05, bias="none", random_state=args.seed,
         finetune_vision_layers=False, finetune_language_layers=True,
         finetune_attention_modules=True, finetune_mlp_modules=True)
     tokenizer = get_chat_template(tokenizer, chat_template=args.chat_template)

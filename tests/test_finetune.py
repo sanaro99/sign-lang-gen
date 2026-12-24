@@ -6,11 +6,13 @@ import sys
 from pathlib import Path
 
 import pytest
+import yaml
 
 from aslgloss.baseline import GlossGenerator
 from aslgloss.data.loaders import Example, save_example_pool
 
-KIT = Path(__file__).resolve().parents[1] / "experiments" / "finetune"
+ROOT = Path(__file__).resolve().parents[1]
+KIT = ROOT / "experiments" / "finetune"
 
 
 def _load(name):
@@ -130,3 +132,19 @@ def test_merge_keeps_every_writer_and_reports_agreement(tmp_path):
 def test_merge_restores_the_corpus_spelling_of_marks():
     tidy = _load("collect/merge_pairs").tidy
     assert tidy("FS-ANNA IX-1P-PL POSS-2P CAR IX-LOC") == "fs-ANNA IX-1p-pl POSS-2p CAR IX-loc"
+
+
+def test_the_trained_model_is_scored_with_the_prompt_it_was_trained_on():
+    config = yaml.safe_load((ROOT / "configs" / "asllrp_strat_local_finetuned.yaml").read_text(encoding="utf-8"))
+    default = make_data.build_parser().get_default("prompt")
+    assert config["gloss_prompt"] == default
+    assert config["static_shots"] == 0 and not config["retrieval"]["enabled"] and not config["context"]["enabled"]
+
+
+@pytest.mark.parametrize("name", ["smoke", "run-01"])
+def test_studio_settings_avoid_the_presets_that_would_hurt(name):
+    settings = yaml.safe_load((KIT / "studio" / f"{name}.yaml").read_text(encoding="utf-8"))
+    assert set(settings) == {"training", "lora", "logging"}  # Studio ignores any other section
+    assert "all-linear" not in settings["lora"]["target_modules"] and not settings["lora"]["finetune_vision_layers"]
+    assert settings["training"]["learning_rate"] <= 2e-4 and settings["training"]["train_on_completions"]
+    assert not settings["logging"]["enable_wandb"]  # corpus text and run details stay on this machine

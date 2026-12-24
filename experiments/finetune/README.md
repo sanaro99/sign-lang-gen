@@ -4,8 +4,9 @@ This trains a small open model on our human English-gloss pairs, then checks if 
 uses today. The question: **is a trained small model, with no examples in its prompt, better than the same model
 shown 50 similar examples?** If yes, GenSL gets a better translator with a much shorter prompt.
 
-**Status, December 2026:** the data and comparison steps are tested on made-up sentences. `train.py` was checked
-against the published Unsloth, TRL and Transformers code but has **not been run on a GPU yet**. Start with its smoke test.
+**Status, December 2026:** the first runs are on a laptop, in the Unsloth Studio app (`studio/README.md`). Training on
+rented cloud GPUs is a separate, later plan. The data and comparison steps are tested on made-up sentences.
+**No training run has been made yet.** `train.py` is the same recipe as code, for that later stage; it has not run on a GPU.
 
 ## Rules for this experiment
 
@@ -35,12 +36,7 @@ python experiments/finetune/make_data.py \
 It drops every test sentence and near copy of one, and SignIR's reserved documents. `stats.json` says how many rows
 were dropped and why. `final/` holds the reserved pairs for one last test.
 
-**2. Train** (a GPU):
-
-```
-python experiments/finetune/train.py --data data/finetune/run-01 --out data/finetune/run-01/smoke --max-steps 20
-python experiments/finetune/train.py --data data/finetune/run-01 --out data/finetune/run-01/e4b --gguf q4_k_m
-```
+**2. Train** in Unsloth Studio: follow [`studio/README.md`](studio/README.md), which gives every setting and the reason for it.
 
 **3. Serve and score.** Load the GGUF in the server you already use (Unsloth Studio, llama.cpp or Ollama), set
 `OPEN_MODEL_BASE_URL`, and run the same 643 test sentences for each arm:
@@ -49,18 +45,19 @@ python experiments/finetune/train.py --data data/finetune/run-01 --out data/fine
 |---|---|
 | A. today's model, no examples | `python scripts/run_experiment.py --config configs/asllrp_strat_local_bare.yaml --model <today's model>` |
 | B. today's model + 50 similar examples | `python scripts/run_experiment.py --config configs/asllrp_strat_rag.yaml --provider open --model <today's model>` |
-| C. trained model, no examples | `python scripts/run_experiment.py --config configs/asllrp_strat_local_bare.yaml --model <trained model>` |
+| C. trained model, no examples, its one-line prompt | `python scripts/run_experiment.py --config configs/asllrp_strat_local_finetuned.yaml --model <trained model>` |
 
 ```
 python experiments/finetune/compare.py --against results/<run B> results/<run A> results/<run C>
 ```
 
-Serve A, B and C at the same quantization, or the comparison measures compression as well as training.
+A and B need no training, so they can be run first: they are the benchmark.
+Serve all three at the same quantization (`Q4_K_M`), or the comparison measures compression as well as training.
 B's prompt is about 3,000 tokens, so check that the server's context window is larger than that.
 
 **4. In the whole pipeline.** `gensl/pipeline/service/tools/eval_translation.py` runs the real service. Point
 `llm.model` at the trained model, run it on `eval/captions-dev.jsonl`, and compare SignIR alarms and unplayable
-words with today's model. Turn `gloss.signLibrary`, `gloss.discourseMemory` and `gloss.retrieval` off for the
+words with today's model. Set `gloss.promptFile` to `finetuned_gloss.md`, the prompt it was trained on. Turn `gloss.signLibrary`, `gloss.discourseMemory` and `gloss.retrieval` off for the
 trained model first: it was not trained on prompts that contain them.
 
 ## What counts as a win
@@ -75,15 +72,9 @@ documents this translator was never tuned on, though SignIR's own scoring has us
 
 ## Where to train
 
-| Where | Fits | Notes |
-|---|---|---|
-| DGX Spark | any size here | The advisor runs it. NVIDIA has an Unsloth guide: https://build.nvidia.com/spark/unsloth |
-| UW Hyak | any size here | Through the Research Computing Club; access review takes up to 5 business days |
-| Laptop (Intel Arc) | perhaps `unsloth/gemma-4-E2B-it` | Unsloth supports Intel GPUs (https://unsloth.ai/docs/get-started/install/intel) but does not name this chip. Untested |
-| Colab or Kaggle, free | E2B, perhaps E4B | Uploading the corpora there may break their terms. Use it only for data we own |
-
-Unsloth lists about 8 GB of GPU memory for Gemma 4 E2B and 10 to 17 GB for E4B
-(https://unsloth.ai/docs/models/gemma-4/train).
+Now: the laptop (Intel Arc 140T, 32 GB shared memory). A 0.6B model has been trained on it; E4B is untried, and the smoke run decides.
+Later: rented GPUs, once there is a result worth scaling. Do not upload the corpora to Colab, Kaggle or
+similar: it may break their terms.
 
 ## Collecting our own pairs
 
@@ -99,8 +90,3 @@ Weights for a product need pairs we own. `collect/` has the two tools:
 
 Collect nothing before writers have agreed in writing to how their glosses will be used, and been told what they are paid.
 Keep the list of names and codes, and the consent forms, out of this repository.
-
-## Install (training machine only)
-
-Follow Unsloth's own install page for the machine; it pins matching versions of PyTorch, TRL and Transformers.
-Then `pip install -e .` here. None of this is needed by the rest of the repository.

@@ -135,19 +135,23 @@ def check_private(out: Path) -> None:
         raise SystemExit(f"{out} is inside the repository but not under data/: corpus text must stay out of git")
 
 
-def main() -> None:
+def build_parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("--pool", nargs="+", required=True, help="JSONL files of English-gloss pairs to train on")
     p.add_argument("--test", nargs="+", required=True, help="JSONL files whose sentences must not be trained on")
     p.add_argument("--reserved", required=True, help="SignIR's reports/heldout-v1/manifest.json")
     p.add_argument("--out", required=True)
-    p.add_argument("--prompt", default="asllrp_gloss.md")
+    p.add_argument("--prompt", default="finetuned_gloss.md")
     p.add_argument("--val-frac", type=float, default=0.08)
     p.add_argument("--near-dup", type=float, default=0.8)
     p.add_argument("--seed", type=int, default=7)
     p.add_argument("--write-final-test", action="store_true",
                    help="also write the reserved pairs as final/. Score them once, with the finished model")
-    args = p.parse_args()
+    return p
+
+
+def main() -> None:
+    args = build_parser().parse_args()
 
     out = Path(args.out)
     check_private(out)
@@ -161,11 +165,12 @@ def main() -> None:
 
     generator = GlossGenerator(llm=PromptCapture(), prompt_file=args.prompt)
     out.mkdir(parents=True)
-    hashes = {}
+    hashes, longest = {}, 0
     for name, part in (("train", train), ("val", val)):
         path = out / f"{name}.jsonl"
-        path.write_text("".join(json.dumps(to_messages(e, generator), ensure_ascii=False) + "\n" for e in part),
-                        encoding="utf-8")
+        messages = [to_messages(e, generator) for e in part]
+        longest = max(longest, *(sum(len(m["content"]) for m in r["messages"]) for r in messages))
+        path.write_text("".join(json.dumps(r, ensure_ascii=False) + "\n" for r in messages), encoding="utf-8")
         hashes[path.name] = hashlib.sha256(path.read_bytes()).hexdigest()
     if args.write_final_test:
         save_example_pool(train + val, out / "final" / "example_pool.jsonl")
@@ -173,6 +178,7 @@ def main() -> None:
     stats = {"read": len(rows), "dropped": dict(dropped), "train": len(train), "val": len(val),
              "trainBySource": dict(Counter(e.source for e in train)), "reservedPairs": len(final),
              "prompt": args.prompt, "promptSha256": hashlib.sha256(generator.system.encode()).hexdigest()[:12],
+             "longestRowChars": longest,
              "nearDup": args.near_dup, "seed": args.seed, "sha256": hashes}
     (out / "stats.json").write_text(json.dumps(stats, indent=2), encoding="utf-8")
     print(json.dumps(stats, indent=2))
