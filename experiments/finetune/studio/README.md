@@ -84,7 +84,7 @@ Training stopped by itself at step 234 of 252, after three checks without improv
 | 234 | 0.81 | 1.146 |
 
 It took 98 minutes at about 21.6 s per step, and free RAM touched zero. After step 156 only the training loss kept falling, so
-more epochs on the same data are unlikely to help. The model has not been scored for gloss quality yet.
+more epochs on the same data are unlikely to help. Scores are in `../README.md`.
 
 **Do not judge the model in Studio's chat on this laptop.** With the generation cache on, PyTorch on this chip writes nonsense,
 also with the untrained Gemma. Score it through llama.cpp, which GenSL uses, or with the cache off.

@@ -6,7 +6,7 @@ shown 50 similar examples?** If yes, GenSL gets a better translator with a much 
 
 **Status, December 2026:** the first runs are on a laptop, in the Unsloth Studio app (`studio/README.md`). Training on
 rented cloud GPUs is a separate, later plan. The data and comparison steps are tested on made-up sentences.
-The first full run finished on 2026-12-26 and has not been scored yet. `train.py` is the same recipe as code, for that later stage; it has not run on a GPU.
+The first full run finished on 2026-12-26 and has a first score on the validation pairs (below). `train.py` is the same recipe as code, for that later stage; it has not run on a GPU.
 
 ## Rules for this experiment
 
@@ -59,6 +59,29 @@ B's prompt is about 3,000 tokens, so check that the server's context window is l
 `llm.model` at the trained model, run it on `eval/captions-dev.jsonl`, and compare SignIR alarms and unplayable
 words with today's model. Set `gloss.promptFile` to `finetuned_gloss.md`, the prompt it was trained on. Turn `gloss.signLibrary`, `gloss.discourseMemory` and `gloss.retrieval` off for the
 trained model first: it was not trained on prompts that contain them.
+
+## First look: run 01 on the validation pairs (2026-12-26)
+
+126 pairs from 4 ASLLRP documents, examples retrieved from the 1,343 training pairs, all served by llama.cpp from the same
+4-bit Gemma 4 E4B file, with the adapter added for the trained arms. Differences are against B, with 95% paired bootstrap intervals.
+
+| Arm | Sign F1 | Difference | Order | chrF | BLEU-4 | Prompt tokens | Median s |
+|---|---|---|---|---|---|---|---|
+| A. Plain, no examples | 0.575 | -0.090 (-0.115 to -0.066) | 0.852 | 0.298 | 0.061 | 832 | 0.8 |
+| **B. Plain + 50 examples** | 0.665 | | 0.863 | 0.419 | 0.126 | 3,109 | 3.1 |
+| C. Trained, no examples | 0.646 | -0.019 (-0.043 to +0.005) | 0.879 | 0.397 | 0.099 | 66 | 1.6 |
+| **D. Trained + 50 examples, B's prompt** | 0.690 | +0.024 (+0.006 to +0.043) | 0.881 | 0.429 | 0.129 | 3,109 | 4.3 |
+| E. Trained + 8 examples, short prompt | 0.679 | +0.013 (-0.010 to +0.036) | 0.900 | 0.399 | 0.117 | 410 | 1.9 |
+| F. Plain, E's prompt | 0.625 | -0.040 (-0.062 to -0.018) | 0.881 | 0.367 | 0.091 | 410 | 1.4 |
+| G. C with the adapter at 75% | 0.654 | -0.012 (-0.034 to +0.010) | 0.877 | 0.377 | 0.116 | 66 | 1.2 |
+
+Copying the gloss of the most similar training sentence scores 0.346.
+
+- **The planned win (C beats B) did not happen; it is a tie.** D was added after seeing that. Its lead is borderline once six
+  comparisons on one small set are allowed for, and the same set also chose the checkpoint. It needs checking on other sentences.
+- **The trained model drops a "no" that opens an answer.** 20 validation sentences start with "No" and all 20 references open with a
+  negative sign: B does so in 12, C in 3, D in 10. Only 7 training sentences start with "No", and 2 of their glosses open with the sign. That is a gap in the data.
+- **Repetition loops:** C on 2 sentences, D on 1, E on 2, the plain arms never. Serving needs a guard for this.
 
 ## What counts as a win
 
