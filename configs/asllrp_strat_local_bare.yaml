@@ -1,7 +1,5 @@
 # One untrained local model with no examples in the prompt, the floor for the fine-tuning comparison.
 # Pass the served model name: --model <name>. Do not add static shots here.
-name: --model <name>. Its prompt is exactly the one
-# experiments/finetune/make_data.py trains on, so do not add static shots here.
 name: asllrp_strat_local_bare
 dataset: asllrp
 data_dir: data/processed/asllrp_strat
