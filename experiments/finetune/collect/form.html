@@ -1,0 +1,126 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Write ASL gloss</title>
+<style>
+  :root { color-scheme: light dark; --line: #8886; --accent: #1d5fbf; --panel: #8881; }
+  @media (prefers-color-scheme: dark) { :root { --accent: #7db1ff; } }
+  body { font: 18px/1.5 system-ui, sans-serif; max-width: 44rem; margin: 0 auto; padding: 1.5rem 1rem 4rem; }
+  h1 { font-size: 1.4rem; margin: 0 0 .5rem; }
+  .sentence { font-size: 1.6rem; line-height: 1.35; margin: 1rem 0; padding: 1rem; background: var(--panel); border-radius: .5rem; }
+  label, legend { font-weight: 600; }
+  textarea, input[type=text] { width: 100%; box-sizing: border-box; font: inherit; padding: .6rem; border: 1px solid var(--line); border-radius: .4rem; }
+  #gloss { font-size: 1.3rem; text-transform: uppercase; }
+  fieldset { border: 1px solid var(--line); border-radius: .4rem; margin: 1rem 0; }
+  fieldset label { font-weight: 400; display: inline-block; margin-right: 1.2rem; }
+  button { font: inherit; padding: .6rem 1.1rem; border-radius: .4rem; border: 1px solid var(--line); cursor: pointer; background: transparent; color: inherit; }
+  button.main { background: var(--accent); color: Canvas; border-color: transparent; font-weight: 600; }
+  .row { display: flex; gap: .6rem; flex-wrap: wrap; margin-top: 1rem; }
+  .small { font-size: .9rem; opacity: .8; }
+  progress { width: 100%; accent-color: var(--accent); }
+  [hidden] { display: none !important; }
+</style>
+
+<section id="start">
+  <h1>Write ASL gloss</h1>
+  <p>You will see one English sentence at a time. Write how you would sign it, as gloss. There is more than one right answer.
+     Your answers stay on this computer until you save the file at the end and send it.</p>
+  <p><label for="who">Your code (from the project team, not your name)</label><input id="who" type="text" autocomplete="off"></p>
+  <p><label for="file">Sentence file</label><br><input id="file" type="file" accept=".jsonl,.json,.txt"></p>
+  <p id="problem" role="alert"></p>
+  <button class="main" id="begin">Start</button>
+</section>
+
+<section id="work" hidden>
+  <progress id="bar"></progress>
+  <p class="small" id="count"></p>
+  <p class="small" id="before"></p>
+  <div class="sentence" id="text"></div>
+  <label for="gloss">Your gloss</label>
+  <textarea id="gloss" rows="3" spellcheck="false" autocomplete="off"></textarea>
+  <fieldset><legend>Face and head</legend>
+    <label><input type="checkbox" name="nmm" value="yes_no"> yes/no question</label>
+    <label><input type="checkbox" name="nmm" value="wh"> wh- question</label>
+    <label><input type="checkbox" name="nmm" value="negation"> negative head-shake</label>
+    <label><input type="checkbox" name="nmm" value="conditional"> "if" (condition)</label>
+  </fieldset>
+  <label for="note">Note (optional): a classifier, a sign with no good English word, a second way to sign it</label>
+  <input id="note" type="text" autocomplete="off">
+  <div class="row">
+    <button id="back">Back</button>
+    <button class="main" id="next">Save and next</button>
+    <button id="skip">Skip: hard to gloss</button>
+    <button id="export">Save my file</button>
+  </div>
+  <p class="small" id="said" role="status"></p>
+</section>
+
+<script>
+const $ = id => document.getElementById(id);
+let items = [], answers = {}, at = 0, key = '';
+
+function parse(raw) {
+  const lines = raw.split(/\r?\n/).map(s => s.trim()).filter(Boolean);
+  return lines.map((line, i) => {
+    const row = line.startsWith('{') ? JSON.parse(line) : { text: line };
+    if (!row.text) throw new Error('Line ' + (i + 1) + ' has no "text"');
+    return { id: String(row.id ?? i + 1), text: row.text, doc_id: row.doc_id ?? null, before: row.before ?? '' };
+  });
+}
+
+$('begin').onclick = async () => {
+  const who = $('who').value.trim(), file = $('file').files[0];
+  if (!who || !file) { $('problem').textContent = 'Fill in your code and choose the sentence file.'; return; }
+  try { items = parse(await file.text()); } catch (e) { $('problem').textContent = 'Could not read the file: ' + e.message; return; }
+  if (!items.length) { $('problem').textContent = 'The sentence file is empty.'; return; }
+  if (new Set(items.map(x => x.id)).size !== items.length) { $('problem').textContent = 'Two sentences share an id.'; return; }
+  key = 'gloss:' + who + ':' + file.name;
+  try { answers = JSON.parse(localStorage.getItem(key) || '{}'); } catch { answers = {}; }
+  const open = items.findIndex(x => !answers[x.id]);
+  at = open < 0 ? items.length - 1 : open;
+  $('start').hidden = true; $('work').hidden = false; show();
+};
+
+function show() {
+  const x = items[at], a = answers[x.id] || {};
+  $('text').textContent = x.text;
+  $('before').textContent = x.before ? 'Said just before: ' + x.before : '';
+  $('gloss').value = a.gloss || ''; $('note').value = a.note || '';
+  document.querySelectorAll('[name=nmm]').forEach(b => { b.checked = (a.nmm || []).includes(b.value); });
+  const done = items.filter(y => answers[y.id]).length;
+  $('bar').max = items.length; $('bar').value = done;
+  $('count').textContent = 'Sentence ' + (at + 1) + ' of ' + items.length + ', ' + done + ' done';
+  $('back').disabled = at === 0; $('gloss').focus();
+}
+
+function keep(skipped) {
+  const gloss = $('gloss').value.trim().replace(/\s+/g, ' ').toUpperCase();
+  if (!skipped && !gloss) { $('said').textContent = 'Write a gloss, or choose Skip.'; return false; }
+  answers[items[at].id] = { gloss: skipped ? '' : gloss, skipped, note: $('note').value.trim(),
+    nmm: [...document.querySelectorAll('[name=nmm]:checked')].map(b => b.value) };
+  try { localStorage.setItem(key, JSON.stringify(answers)); $('said').textContent = ''; }
+  catch { $('said').textContent = 'This browser is not keeping your answers. Use "Save my file" before you close the page.'; }
+  return true;
+}
+
+function move() {
+  if (at < items.length - 1) { at++; show(); }
+  else { show(); $('said').textContent = 'That was the last sentence. Choose "Save my file" and send the file back.'; }
+}
+$('next').onclick = () => { if (keep(false)) move(); };
+$('skip').onclick = () => { if (keep(true)) move(); };
+$('back').onclick = () => { if ($('gloss').value.trim()) keep(false); at--; show(); };
+$('export').onclick = () => {
+  if ($('gloss').value.trim()) { keep(false); }
+  const who = $('who').value.trim();
+  const rows = items.filter(x => answers[x.id]).map(x => JSON.stringify(
+    { id: x.id, text: x.text, doc_id: x.doc_id, writer: who, ...answers[x.id] }));
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([rows.join('\n') + '\n'], { type: 'application/jsonl' }));
+  a.download = 'gloss-' + who.replace(/[^\w-]+/g, '_') + '.jsonl';
+  a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 10000);
+  $('said').textContent = rows.length + ' answers saved to your downloads folder.';
+};
+</script>
+</html>
