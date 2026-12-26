@@ -5,10 +5,12 @@ import json
 import sys
 from pathlib import Path
 
+import numpy as np
 import pytest
 import yaml
 
 from aslgloss.baseline import GlossGenerator
+from aslgloss.baseline.sign_library import SignLibrary
 from aslgloss.data.loaders import Example, save_example_pool
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -68,6 +70,20 @@ def test_training_prompt_is_the_one_the_generator_sends():
     GlossGenerator(llm=sent, static_shots=[], prompt_file="asllrp_gloss.md").generate(ex("Hi."))
     assert row["messages"][:2] == sent.messages
     assert row["messages"][2] == {"role": "assistant", "content": "HELLO"}
+
+
+def test_examples_in_a_training_prompt_come_from_other_documents(monkeypatch):
+    # Every sentence gets the same vector, so only the exclusions decide which pairs are shown.
+    monkeypatch.setattr(make_data, "embed", lambda texts, model: np.ones((len(texts), 2), dtype="float32"))
+    row = ex("Hi there.", doc="d1", gloss="OWN")
+    pool = [row, ex("Same document.", doc="d1", gloss="LEAK-DOC"), ex("Hi there!", doc="d2", gloss="LEAK-TEXT"),
+            ex("Good morning.", doc="d2", gloss="MORNING"), ex("Good night.", doc="d3", gloss="NIGHT")]
+    generator = GlossGenerator(llm=make_data.PromptCapture(), prompt_file="finetuned_gloss.md",
+                               retriever=make_data.OtherDocuments(pool, [row], 8, "any"),
+                               sign_library=SignLibrary(["HELLO"]))
+    prompt = make_data.to_messages(row, generator)["messages"][1]["content"]
+    assert "MORNING" in prompt and "NIGHT" in prompt and "no sign: hi" in prompt
+    assert "LEAK" not in prompt and "OWN" not in prompt
 
 
 def test_output_inside_the_repository_must_be_under_data():

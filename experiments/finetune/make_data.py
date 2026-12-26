@@ -16,8 +16,11 @@ What it guards against:
     so another folder's pool can hold this folder's test sentences.
   - Reserved documents in training: SignIR's sealed groups are dropped, and so is any other row with the
     same or nearly the same English. They are the only pairs this translator has never been tuned on.
-  - Prompt drift: each training prompt is the one GlossGenerator really sends (no examples, no hints), so
-    the trained model can be scored by run_experiment.py and used by the GenSL service unchanged.
+  - Prompt drift: each training prompt is the one GlossGenerator really sends, so the trained model can be
+    scored by run_experiment.py and used by the GenSL service unchanged. By default that is the bare sentence.
+    With --examples K it also carries the K most similar training pairs, and with --sign-library the hints of
+    signs the avatar can play, as GenSL sends them. Serve the model with the same parts it was trained with.
+  - Answers leaking through the examples: a row never sees itself, the same English, or its own document.
 
 The corpora are research-only: --out must be under a gitignored folder (data/), and stays on this machine.
 """
@@ -32,9 +35,14 @@ from collections import Counter
 from pathlib import Path
 from types import SimpleNamespace
 
+import numpy as np
+
 from aslgloss.baseline import GlossGenerator
+from aslgloss.baseline.sign_library import SignLibrary
 from aslgloss.config import ROOT
 from aslgloss.data.loaders import Example, load_example_pool, save_example_pool
+from aslgloss.retrieval.anonymize import anonymize_text
+from aslgloss.retrieval.index import embed
 
 
 def norm(text: str) -> str:
@@ -74,7 +82,28 @@ class PromptCapture:
         return SimpleNamespace(text="X", prompt_tokens=0, completion_tokens=0, latency_s=0.0, cost_usd=0.0)
 
 
+class OtherDocuments:
+    """The k pairs of `pool` most like a sentence, never from its own document or with the same English.
+    Finds them the way ExampleRetriever does (names removed, cosine, most similar first)."""
+
+    def __init__(self, pool: list[Example], rows: list[Example], k: int, model: str):
+        self.pool, self.k = pool, k
+        texts = list(dict.fromkeys(e.text for e in [*pool, *rows]))
+        vectors = dict(zip(texts, embed([anonymize_text(t) for t in texts], model)))
+        self.vectors, self.matrix = vectors, np.stack([vectors[e.text] for e in pool])
+        self.groups = [group_key(e.source, e.doc_id) for e in pool]
+        self.norms = [norm(e.text) for e in pool]
+        self.row: Example | None = None
+
+    def retrieve(self, query: str) -> list[Example]:
+        own, same = group_key(self.row.source, self.row.doc_id), norm(query)
+        order = np.argsort(-(self.matrix @ self.vectors[query]), kind="stable")
+        return [self.pool[i] for i in order if self.groups[i] != own and self.norms[i] != same][:self.k]
+
+
 def to_messages(example: Example, generator: GlossGenerator) -> dict:
+    if generator.retriever is not None:
+        generator.retriever.row = example
     generator.generate(Example(text=example.text, gloss=""))
     return {"messages": [*generator.llm.messages, {"role": "assistant", "content": example.gloss}]}
 
@@ -142,6 +171,10 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--reserved", required=True, help="SignIR's reports/heldout-v1/manifest.json")
     p.add_argument("--out", required=True)
     p.add_argument("--prompt", default="finetuned_gloss.md")
+    p.add_argument("--examples", type=int, default=0, help="similar training pairs to put in every prompt")
+    p.add_argument("--embedding-model", default="sentence-transformers/all-MiniLM-L6-v2")
+    p.add_argument("--sign-library", help="the avatar's motion library index.json: adds its hints to every prompt")
+    p.add_argument("--sign-synonyms", help="synonyms.json for the hints, if the service uses one")
     p.add_argument("--val-frac", type=float, default=0.08)
     p.add_argument("--near-dup", type=float, default=0.8)
     p.add_argument("--seed", type=int, default=7)
@@ -163,7 +196,9 @@ def main() -> None:
     kept, final, dropped = select(rows, test, reserved, args.near_dup)
     train, val = split_by_document(kept, args.val_frac, args.seed)
 
-    generator = GlossGenerator(llm=PromptCapture(), prompt_file=args.prompt)
+    retriever = OtherDocuments(train, train + val, args.examples, args.embedding_model) if args.examples else None
+    library = SignLibrary.from_motion_index(args.sign_library, args.sign_synonyms) if args.sign_library else None
+    generator = GlossGenerator(llm=PromptCapture(), prompt_file=args.prompt, retriever=retriever, sign_library=library)
     out.mkdir(parents=True)
     hashes, longest = {}, 0
     for name, part in (("train", train), ("val", val)):
@@ -178,6 +213,7 @@ def main() -> None:
     stats = {"read": len(rows), "dropped": dict(dropped), "train": len(train), "val": len(val),
              "trainBySource": dict(Counter(e.source for e in train)), "reservedPairs": len(final),
              "prompt": args.prompt, "promptSha256": hashlib.sha256(generator.system.encode()).hexdigest()[:12],
+             "examples": args.examples, "signLibraryGlosses": len(library.glosses) if library else 0,
              "longestRowChars": longest,
              "nearDup": args.near_dup, "seed": args.seed, "sha256": hashes}
     (out / "stats.json").write_text(json.dumps(stats, indent=2), encoding="utf-8")

@@ -6,7 +6,8 @@ shown 50 similar examples?** If yes, GenSL gets a better translator with a much 
 
 **Status, December 2026:** the first runs are on a laptop, in the Unsloth Studio app (`studio/README.md`). Training on
 rented cloud GPUs is a separate, later plan. The data and comparison steps are tested on made-up sentences.
-The first full run finished on 2026-12-26 and has been scored on the validation pairs and on the 643 test sentences (below). `train.py` is the same recipe as code, for that later stage; it has not run on a GPU.
+The first full run finished on 2026-12-26 and has been scored on the validation pairs, on the 643 test sentences
+and inside GenSL (below). **It does not replace GenSL's translator.** `train.py` is the same recipe as code, for that later stage; it has not run on a GPU.
 
 ## Rules for this experiment
 
@@ -100,6 +101,30 @@ sentences are from 15 documents, none of them in the training pairs.
 - **Negation:** of 188 negative English sentences, the gloss has no negative sign in 10 references, 6 of B, 4 of D and 5 of E. Of 21 sentences
   that start with "No", the gloss opens with a negative sign in 15 references, 14 of B, 13 of D and 7 of E.
 - One written gloss per sentence is the yardstick. This does not show that signers would notice or prefer the difference.
+
+## Inside GenSL, on 48 caption sentences (2026-12-26)
+
+`eval_translation.py` on `gensl/pipeline/eval/captions-dev.jsonl`, first gloss only, before GenSL picks among several.
+
+| | L. GenSL as run on the laptop | E. Trained + 8 examples | P. Plain + 50 examples |
+|---|---|---|---|
+| Sentences with a SignIR alarm | **2** | 13 | 5 |
+| of those, with a high-confidence alarm | 2 | 9 | 2 |
+| Sentences failing the sanity check | 0 | 2 | 0 |
+| Signs the avatar cannot play, per sentence | 0.54 | 1.02 | 0.96 |
+| Seconds, median / 90th percentile | 1.8 / 2.3 | 2.2 / 3.3 | 3.4 / 4.4 |
+
+After GenSL's rules and picking, 0, 7 and 2 sentences still have an alarm.
+
+- **B above is not what GenSL runs.** GenSL on this laptop uses 8 examples plus the sign list and the memory of earlier sentences, with the rule
+  sheet. The lead and the speed-up on the 643 are against plain + 50 examples only.
+- **E fails the second win condition.** Some alarms are false ("FIVE THOUSAND" for 5,000). Read side by side by one reader who knew which was
+  which, E was better on 9, worse on 9, the same on 30. Its worst errors lose people or an "or".
+- The sentences are few, were used to develop GenSL, and SignIR is the main judge here.
+- The sanity check caught 23 of the 26 repeating answers from the 643 run and wrongly flagged 3 of 1,260 others. The three it missed repeat a
+  group of two or three signs.
+- A likely reason, untested: run 01 never saw examples or sign hints in training. `make_data.py --examples 8 --sign-library <index.json>`
+  builds a set that has them. Those rows need a context length of about 1,024 or more, so check first that they fit in memory.
 
 ## What counts as a win
 
