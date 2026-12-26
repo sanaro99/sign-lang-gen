@@ -6,7 +6,7 @@ shown 50 similar examples?** If yes, GenSL gets a better translator with a much 
 
 **Status, December 2026:** the first runs are on a laptop, in the Unsloth Studio app (`studio/README.md`). Training on
 rented cloud GPUs is a separate, later plan. The data and comparison steps are tested on made-up sentences.
-The first full run finished on 2026-12-26 and has a first score on the validation pairs (below). `train.py` is the same recipe as code, for that later stage; it has not run on a GPU.
+The first full run finished on 2026-12-26 and has been scored on the validation pairs and on the 643 test sentences (below). `train.py` is the same recipe as code, for that later stage; it has not run on a GPU.
 
 ## Rules for this experiment
 
@@ -83,9 +83,28 @@ Copying the gloss of the most similar training sentence scores 0.346.
   negative sign: B does so in 12, C in 3, D in 10. Only 7 training sentences start with "No", and 2 of their glosses open with the sign. That is a gap in the data.
 - **Repetition loops:** C on 2 sentences, D on 1, E on 2, the plain arms never. Serving needs a guard for this.
 
+## Check on the 643 test sentences (2026-12-26)
+
+Arms, data and the main question (D minus B) were fixed before the run. Examples come from the same 1,343 training pairs for every arm. The 643
+sentences are from 15 documents, none of them in the training pairs.
+
+| Arm | Sign F1 | Difference from B | Same, resampling documents | Order | chrF | BLEU-4 | Median s | 90th pct s |
+|---|---|---|---|---|---|---|---|---|
+| **B. Plain + 50 examples** | 0.644 | | | 0.895 | 0.399 | 0.100 | 3.1 | 5.0 |
+| D. Trained + 50 examples | 0.655 | +0.012 (+0.003 to +0.020) | +0.002 to +0.022 | 0.898 | 0.413 | 0.117 | 4.1 | 7.0 |
+| **E. Trained + 8 examples, short prompt** | 0.656 | +0.012 (+0.002 to +0.022) | +0.001 to +0.023 | 0.900 | 0.396 | 0.116 | 1.7 | 3.5 |
+
+- **The lead holds and is small**, half of what the validation pairs suggested for D. E matches D at under half its time, so E is the version to develop.
+- **Repetition:** 12 answers of D and 14 of E get stuck repeating (about 2%), none of B's. They are counted in the scores. GenSL's own sanity check
+  (`voice/gloss_check.py`) looks for repeated signs; whether it catches these is untested.
+- **Negation:** of 188 negative English sentences, the gloss has no negative sign in 10 references, 6 of B, 4 of D and 5 of E. Of 21 sentences
+  that start with "No", the gloss opens with a negative sign in 15 references, 14 of B, 13 of D and 7 of E.
+- One written gloss per sentence is the yardstick. This does not show that signers would notice or prefer the difference.
+
 ## What counts as a win
 
-1. C beats B on sign F1, and the 95% interval of the difference is above zero.
+1. C beats B on sign F1, and the 95% interval of the difference is above zero. (C only tied on the validation pairs and was not
+   run on the 643. E, which adds 8 examples, does meet this on the 643; it was added after the validation result.)
 2. SignIR raises no more alarms with the trained model than with today's on the caption sentences.
 3. A fluent signer, not told which is which, prefers C's gloss at least as often as today's.
 
