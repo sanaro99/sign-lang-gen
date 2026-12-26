@@ -1,7 +1,7 @@
 # Training in Unsloth Studio on the laptop
 
 Two settings files, `smoke.yaml` (does it work here?) and `run-01.yaml` (the first real run). They were checked
-against the settings validator inside Unsloth 2026.12.16. `smoke.yaml` passed on the laptop on 2026-12-24 (see "What the smoke run showed"). `run-01.yaml` has not been run yet.
+against the settings validator inside Unsloth 2026.12.16. `smoke.yaml` passed on the laptop on 2026-12-24 (see "What the smoke run showed"). `run-01.yaml` finished on 2026-12-26 (see "What run 01 showed").
 
 ## Steps
 
@@ -66,6 +66,28 @@ Laptop with Intel Arc 140T and 32 GB, driver 32.0.101.9261, PyTorch 2.10.0+xpu, 
 | Free RAM | 21.9 GB before the start, close to 0 at the lowest |
 
 This shows that training works here. Ten steps say nothing about gloss quality.
+
+## What run 01 showed
+
+Training stopped by itself at step 234 of 252, after three checks without improvement. Studio kept the weights from step 156.
+
+| Step | Training loss (mean of the last 26 steps) | Validation loss |
+|---|---|---|
+| 26 | 3.94 | 2.191 |
+| 52 | 1.99 | 1.557 |
+| 78 | 1.58 | 1.330 |
+| 104 | 1.30 | 1.230 |
+| 130 | 1.08 | 1.167 |
+| **156** | **1.01** | **1.119 (kept)** |
+| 182 | 0.89 | 1.172 |
+| 208 | 0.77 | 1.146 |
+| 234 | 0.81 | 1.146 |
+
+It took 98 minutes at about 21.6 s per step, and free RAM touched zero. After step 156 only the training loss kept falling, so
+more epochs on the same data are unlikely to help. The model has not been scored for gloss quality yet.
+
+**Do not judge the model in Studio's chat on this laptop.** With the generation cache on, PyTorch on this chip writes nonsense,
+also with the untrained Gemma. Score it through llama.cpp, which GenSL uses, or with the cache off.
 
 ## If it does not work
 

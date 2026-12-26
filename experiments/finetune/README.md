@@ -6,7 +6,7 @@ shown 50 similar examples?** If yes, GenSL gets a better translator with a much 
 
 **Status, December 2026:** the first runs are on a laptop, in the Unsloth Studio app (`studio/README.md`). Training on
 rented cloud GPUs is a separate, later plan. The data and comparison steps are tested on made-up sentences.
-**No training run has been made yet.** `train.py` is the same recipe as code, for that later stage; it has not run on a GPU.
+The first full run finished on 2026-12-26 and has not been scored yet. `train.py` is the same recipe as code, for that later stage; it has not run on a GPU.
 
 ## Rules for this experiment
 
