@@ -89,6 +89,16 @@ more epochs on the same data are unlikely to help. Scores are in `../README.md`.
 **Do not judge the model in Studio's chat on this laptop.** With the generation cache on, PyTorch on this chip writes nonsense,
 also with the untrained Gemma. Score it through llama.cpp, which GenSL uses, or with the cache off.
 
+## What run 02 showed
+
+`run-02.yaml`, 2026-12-28: every prompt carries 4 similar training pairs and the sign hints. It ran all 168 steps in 3 hours 9 minutes. Validation loss
+fell from 1.998 at step 17 to 1.092 at step 168, the step kept, and had almost stopped falling. It cannot be compared with run 01's 1.119, because
+the prompts differ. Not scored for quality yet.
+
+**Memory fix.** These longer rows first left almost no free RAM, with 8 examples and with 4. Unsloth empties PyTorch's cache only every 250 steps, so
+unused memory stays taken. With `torch_empty_cache_steps` set to 1 the peak fell from 19.2 to 16.0 GB, 5.5 to 9.5 GB of RAM stayed free, steps took about 10% longer and
+the losses were identical. Studio has no setting for it. We set it from a small startup file that only our own Studio process loaded.
+
 ## If it does not work
 
 | What you see | Try |

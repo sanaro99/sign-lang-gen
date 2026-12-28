@@ -157,7 +157,7 @@ def test_the_trained_model_is_scored_with_the_prompt_it_was_trained_on():
     assert config["static_shots"] == 0 and not config["retrieval"]["enabled"] and not config["context"]["enabled"]
 
 
-@pytest.mark.parametrize("name", ["smoke", "run-01"])
+@pytest.mark.parametrize("name", ["smoke", "run-01", "run-02"])
 def test_studio_settings_avoid_the_presets_that_would_hurt(name):
     settings = yaml.safe_load((KIT / "studio" / f"{name}.yaml").read_text(encoding="utf-8"))
     assert set(settings) == {"training", "lora", "logging"}  # Studio ignores any other section
