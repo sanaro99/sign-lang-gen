@@ -126,6 +126,38 @@ After GenSL's rules and picking, 0, 7 and 2 sentences still have an alarm.
 - A likely reason, untested: run 01 never saw examples or sign hints in training. `make_data.py --examples 8 --sign-library <index.json>`
   builds a set that has them. Those rows need a context length of about 1,024 or more, so check first that they fit in memory.
 
+## Run 02: trained on prompts like GenSL's (2026-12-28)
+
+Every training prompt carried 4 similar training pairs and the avatar's sign hints (`studio/run-02.yaml`). This time the bar is the setup GenSL runs.
+
+**48 caption sentences inside GenSL** (GenSL's and run 01's columns are the runs of 2026-12-26)
+
+| | GenSL as run on the laptop | Run 02 | Plain, run 02's prompt | Run 01 + 8 examples |
+|---|---|---|---|---|
+| First gloss: sentences with a SignIR alarm | **2** | 7 | 2 | 13 |
+| First gloss: stuck repeating | 0 | 2 | 0 | 2 |
+| First gloss: seconds, median / 90th pct | 1.8 / 2.3 | 1.8 / 3.0 | 1.3 / 1.8 | 2.2 / 3.3 |
+| After picking: sentences with a SignIR alarm | **0** | 1 | 1 | 7 |
+| After picking: signs the avatar cannot play, per sentence | 0.44 | 0.77 | 0.54 | 0.96 |
+| After picking: seconds, median / 90th pct | 1.8 / 3.7 | 2.0 / 6.4 | 1.2 / 3.6 | 2.5 / 7.1 |
+
+On meaning after picking, run 02 read better on 9, worse on 8 and the same on 31. The pairs were unlabelled and in random order, but the reader had
+seen GenSL's answers before and is not a fluent signer.
+
+**126 validation pairs** (sign hints on in the first three rows, library swaps off)
+
+| | Sign F1 | Against GenSL's prompt (95% interval) | "No" kept first, of 20 | Prompt tokens | Median s |
+|---|---|---|---|---|---|
+| GenSL's prompt, plain model | 0.612 | | 11 | 1,304 | 1.3 |
+| **Run 02** | 0.656 | +0.044 (+0.018 to +0.069) | 5 | 367 | 1.5 |
+| Plain, run 02's prompt | 0.551 | -0.061 (-0.083 to -0.041) | 19 | 367 | 1.1 |
+| Run 01 + 8 examples, no hints | 0.679 | +0.067 (+0.039 to +0.094) | 11 | 410 | 1.9 |
+
+- **Run 02 ties with GenSL on captions and does not replace it.** It is far better there than run 01.
+- Training adds 0.106 sign F1 (+0.077 to +0.134) over the plain model with the same prompt. This set also chose the training step.
+- Still open: repetition, and a "No" that opens an answer. Both point to the data, not to more passes. Run 02 was not scored on the 643.
+- Next: a blind comparison by fluent signers, then more pairs (caption-style sentences, answers with "No") before any larger training.
+
 ## What counts as a win
 
 1. C beats B on sign F1, and the 95% interval of the difference is above zero. (C only tied on the validation pairs and was not
