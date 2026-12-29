@@ -79,10 +79,10 @@ class LocalGenerator:
         from aslgloss.baseline.gloss import resolve_prompt
         self.llm = {**config.load()["llm"], **(llm or {})}
         self.model = self.llm["model"]
-        self.prompt = resolve_prompt("asllrp_gloss.md")
         self.limit = asyncio.Semaphore(1)
         self.budget = DailyBudget(self.llm.get("dailyCalls", 0))
         self.gloss_cfg = {**config.DEFAULTS["gloss"], **config.load().get("gloss", {})}
+        self.prompt = resolve_prompt(self.gloss_cfg["promptFile"])
         self.sign_library, self.memory, self.retriever = self._extras(self.gloss_cfg)
         # Versioned text appended to the library's system prompt (voice/translate.py).
         self.system_addition = ""
@@ -241,7 +241,7 @@ class LocalGenerator:
             complete = lambda system, user: inner(system + "\n\n" + addition, user)
         llm = LLM()
         result = GlossGenerator(llm=llm, static_shots=[], retriever=self.retriever, context_builder=self.memory,
-                                prompt_file="asllrp_gloss.md", sign_library=self.sign_library,
+                                prompt_file=self.gloss_cfg["promptFile"], sign_library=self.sign_library,
                                 snap_to_library=bool(self.gloss_cfg.get("snapToLibrary", True)),
                                 snap_synonyms=bool(self.gloss_cfg.get("snapSynonyms", False))).generate(
             # sent_idx None: live memory reads this stream's remembered history, not a corpus document.

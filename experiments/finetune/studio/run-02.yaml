@@ -1,0 +1,38 @@
+# Unsloth Studio settings for the second run: prompts with 4 similar examples and the avatar's sign hints, as GenSL sends them.
+# Data: make_data.py with --examples 4 --sign-library <index.json>. Needs the memory fix in studio/README.md on the laptop.
+training:
+  max_seq_length: 896
+  num_epochs: 2
+  max_steps: 0
+  learning_rate: 0.0001
+  batch_size: 1
+  gradient_accumulation_steps: 16
+  warmup_steps: 8
+  lr_scheduler_type: cosine
+  optim: adamw_torch
+  weight_decay: 0.01
+  packing: false
+  train_on_completions: true
+  gradient_checkpointing: unsloth
+  eval_steps: 0.1
+  early_stopping_patience: 3
+  save_steps: 17
+  save_total_limit: 2
+  random_seed: 3407
+
+lora:
+  lora_r: 16
+  lora_alpha: 32
+  lora_dropout: 0.05
+  target_modules: [q_proj, k_proj, v_proj, o_proj, gate_proj, up_proj, down_proj]
+  use_rslora: false
+  use_loftq: false
+  use_dora: false
+  finetune_vision_layers: false
+  finetune_language_layers: true
+  finetune_attention_modules: true
+  finetune_mlp_modules: true
+
+logging:
+  enable_wandb: false
+  enable_tensorboard: false

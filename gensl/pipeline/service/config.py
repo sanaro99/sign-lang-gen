@@ -55,7 +55,8 @@ DEFAULTS = {
     "publicUrl": "",
     "pageOrigins": [],
     # sign_language_gen additions for the live translator, all off by default. Paths are relative to glossRepo.
-    "gloss": {"signLibrary": False, "signSynonyms": "data/sign_library/synonyms.json", "snapToLibrary": True,
+    "gloss": {"promptFile": "asllrp_gloss.md",  # a fine-tuned model needs the prompt it was trained on
+              "signLibrary": False, "signSynonyms": "data/sign_library/synonyms.json", "snapToLibrary": True,
               "snapSynonyms": False, "discourseMemory": False,
               "retrieval": {"k": 0, "embeddingModel": "sentence-transformers/all-MiniLM-L6-v2", "anonymize": True,
                             "indexPath": "data/processed/asllrp_strat/example_pool.anon.faiss",

@@ -1,0 +1,39 @@
+# Unsloth Studio settings for the first real run: Gemma 4 E4B on 1,343 English-gloss pairs.
+# Load it with the Upload button beside the training settings. Why each value: studio/README.md.
+# Studio reads only training, lora and logging from a file. Pick the model, method and data by hand.
+training:
+  max_seq_length: 512
+  num_epochs: 3
+  max_steps: 0
+  learning_rate: 0.0001
+  batch_size: 2
+  gradient_accumulation_steps: 8
+  warmup_steps: 13
+  lr_scheduler_type: cosine
+  optim: adamw_torch
+  weight_decay: 0.01
+  packing: false
+  train_on_completions: true
+  gradient_checkpointing: unsloth
+  eval_steps: 0.1
+  early_stopping_patience: 3
+  save_steps: 40
+  save_total_limit: 2
+  random_seed: 3407
+
+lora:
+  lora_r: 16
+  lora_alpha: 32
+  lora_dropout: 0.05
+  target_modules: [q_proj, k_proj, v_proj, o_proj, gate_proj, up_proj, down_proj]
+  use_rslora: false
+  use_loftq: false
+  use_dora: false
+  finetune_vision_layers: false
+  finetune_language_layers: true
+  finetune_attention_modules: true
+  finetune_mlp_modules: true
+
+logging:
+  enable_wandb: false
+  enable_tensorboard: false
